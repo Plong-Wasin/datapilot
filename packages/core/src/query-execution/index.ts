@@ -1,0 +1,248 @@
+import { randomUUID } from 'node:crypto';
+import { guard, type ResultColumn, type TableName, type Value } from '@datapilot/connectors';
+import { allowedTables, dataSources, queryExecutions, queryResults } from '@datapilot/db';
+import { and, desc, eq, gt, isNull, lte, sql } from 'drizzle-orm';
+import { type Actor, can } from '../access/access.ts';
+import { forbidden, notFound, parseId } from '../access/errors.ts';
+import { type Db, requireWorkspace } from '../access/load.ts';
+import {
+  allowedObjects,
+  cleanError,
+  type DataDeps,
+  DIALECTS,
+  openConnector,
+  ownerColumns,
+  requireDataSource,
+} from '../data-sources/index.ts';
+import { acquireSlot } from './slots.ts';
+
+export * from './slots.ts';
+
+export type ExecutionReport = {
+  executionId: string;
+  outcome: 'succeeded' | 'failed' | 'refused';
+  durationMs: number;
+  /** Set when it succeeded. */
+  resultId: string | null;
+  rowCount: number | null;
+  truncated: boolean;
+  /** Set when it failed or was refused. The code is stable; the UI translates by it. */
+  error: { code: string; message: string } | null;
+};
+
+/** Connector failures that are DataPilot saying no, not the database failing. */
+const REFUSALS = new Set(['write_capable', 'address_refused']);
+
+const BUSY = {
+  code: 'busy',
+  message: 'Too many queries are running on this data source. Try again shortly.',
+};
+
+/** Longest SQL kept in a record; the guard refuses anything longer. */
+const MAX_RECORDED_SQL = 100_000;
+
+/**
+ * The only way a statement reaches a customer database: access, guard, connector, stored
+ * result, record. The text that is checked is the text that runs (Q6).
+ */
+export async function executeQuery(
+  deps: DataDeps,
+  actor: Actor,
+  workspaceId: string,
+  dataSourceId: string,
+  statement: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<ExecutionReport> {
+  const { db, limits } = deps;
+  const workspace = await requireWorkspace(db, actor, workspaceId);
+  const [source] = await db
+    .select()
+    .from(dataSources)
+    .where(
+      and(
+        eq(dataSources.id, parseId(dataSourceId)),
+        eq(dataSources.organizationId, actor.organizationId),
+        eq(dataSources.workspaceId, workspace.id),
+        isNull(dataSources.deletedAt),
+      ),
+    );
+  if (!source) throw notFound();
+
+  const started = performance.now();
+  const executionId = randomUUID();
+  await db.insert(queryExecutions).values({
+    id: executionId,
+    ...ownerColumns(source),
+    actorUserId: actor.userId,
+    sql: statement.slice(0, MAX_RECORDED_SQL).replaceAll('\0', '').toWellFormed(),
+  });
+
+  let tables: TableName[] = [];
+  const finish = async (
+    outcome: ExecutionReport['outcome'],
+    rest: Partial<Pick<ExecutionReport, 'error' | 'resultId' | 'rowCount' | 'truncated'>>,
+  ): Promise<ExecutionReport> => {
+    const report = {
+      executionId,
+      outcome,
+      durationMs: Math.round(performance.now() - started),
+      resultId: null,
+      rowCount: null,
+      truncated: false,
+      error: null,
+      ...rest,
+    };
+    await db
+      .update(queryExecutions)
+      .set({
+        outcome,
+        tables,
+        durationMs: report.durationMs,
+        rowCount: report.rowCount,
+        truncated: report.truncated,
+        errorCode: report.error?.code,
+        errorMessage: report.error?.message.replaceAll('\0', '').toWellFormed(),
+      })
+      .where(eq(queryExecutions.id, executionId));
+    return report;
+  };
+
+  if (!can(actor, 'query.run', { organizationId: actor.organizationId, workspaceId })) {
+    const error = forbidden();
+    await finish('refused', { error: { code: error.code, message: error.message } });
+    throw error;
+  }
+
+  let release: (() => Promise<void>) | undefined;
+  let connector: Awaited<ReturnType<typeof openConnector>> | undefined;
+  try {
+    const allowed = await allowedObjects(db, source.id);
+    const verdict = await guard(statement, {
+      dialect: DIALECTS[source.type],
+      parser: deps.parser,
+      tables: allowed.map(({ schema, name, columns }) => ({
+        schema,
+        name,
+        columns: columns.map((column) => column.name),
+      })),
+    });
+    if (!verdict.ok) {
+      const { code, message } = verdict;
+      return await finish('refused', { error: { code, message } });
+    }
+    tables = verdict.tables;
+
+    release = await acquireSlot(deps, source);
+    if (!release) return await finish('refused', { error: BUSY });
+    connector = await openConnector(deps, source);
+    const result = await connector.runQuery(statement, {
+      signal: options.signal,
+      timeoutMs: limits.queryTimeoutMs,
+      maxRows: limits.maxRows,
+      maxBytes: limits.maxBytes,
+    });
+
+    await db.delete(queryResults).where(lte(queryResults.expiresAt, sql`now()`));
+    const resultId = randomUUID();
+    await db.insert(queryResults).values({
+      id: resultId,
+      ...ownerColumns(source),
+      executionId,
+      actorUserId: actor.userId,
+      tables,
+      columns: JSON.stringify(result.columns),
+      rows: JSON.stringify(result.rows),
+      truncated: result.truncated,
+      expiresAt: sql`now() + ${limits.resultTtlMs} * interval '1 millisecond'`,
+    });
+    return await finish('succeeded', {
+      resultId,
+      rowCount: result.rows.length,
+      truncated: result.truncated,
+    });
+  } catch (cause) {
+    const error = cleanError(cause);
+    const report = await finish(REFUSALS.has(error.code) ? 'refused' : 'failed', { error });
+    if (error.code === 'internal') throw cause;
+    return report;
+  } finally {
+    await connector?.close();
+    await release?.();
+  }
+}
+
+const key = ({ schema, name }: TableName) => JSON.stringify([schema, name]);
+
+/**
+ * A page of a stored result: only for the actor who ran it, while they may still query the data
+ * source and every table it read is still allowed (Q9).
+ */
+export async function readResult(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  resultId: string,
+  page: { offset: number; limit: number },
+) {
+  const workspace = await requireWorkspace(db, actor, workspaceId, 'query.run');
+  const [result] = await db
+    .select()
+    .from(queryResults)
+    .where(
+      and(
+        eq(queryResults.id, parseId(resultId)),
+        eq(queryResults.organizationId, actor.organizationId),
+        eq(queryResults.workspaceId, workspace.id),
+        eq(queryResults.actorUserId, actor.userId),
+        gt(queryResults.expiresAt, sql`now()`),
+      ),
+    );
+  if (!result) throw notFound();
+  // Also for a result that read no table: a deleted data source takes its results with it.
+  await requireDataSource(db, actor, workspaceId, result.dataSourceId, 'query.run');
+  const allowed = await db
+    .select()
+    .from(allowedTables)
+    .where(eq(allowedTables.dataSourceId, result.dataSourceId));
+  const names = new Set(allowed.map(key));
+  if (!result.tables.every((table) => names.has(key(table)))) throw notFound();
+  const rows = JSON.parse(result.rows) as Value[][];
+  return {
+    resultId: result.id,
+    dataSourceId: result.dataSourceId,
+    columns: JSON.parse(result.columns) as ResultColumn[],
+    rows: rows.slice(page.offset, page.offset + page.limit),
+    offset: page.offset,
+    totalRows: rows.length,
+    truncated: result.truncated,
+    expiresAt: result.expiresAt,
+  };
+}
+
+/** Newest first. SQL text is shown only to people who may query the data source (Q8). */
+export async function listExecutions(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  dataSourceId: string,
+) {
+  const source = await requireDataSource(db, actor, workspaceId, dataSourceId, 'query.run');
+  return db
+    .select({
+      id: queryExecutions.id,
+      actorUserId: queryExecutions.actorUserId,
+      sql: queryExecutions.sql,
+      tables: queryExecutions.tables,
+      outcome: queryExecutions.outcome,
+      errorCode: queryExecutions.errorCode,
+      errorMessage: queryExecutions.errorMessage,
+      durationMs: queryExecutions.durationMs,
+      rowCount: queryExecutions.rowCount,
+      truncated: queryExecutions.truncated,
+      createdAt: queryExecutions.createdAt,
+    })
+    .from(queryExecutions)
+    .where(eq(queryExecutions.dataSourceId, source.id))
+    .orderBy(desc(queryExecutions.createdAt))
+    .limit(100);
+}

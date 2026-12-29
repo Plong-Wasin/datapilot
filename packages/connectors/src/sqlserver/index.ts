@@ -1,6 +1,7 @@
 import { connect, type Socket } from 'node:net';
 import sql from 'mssql';
 import { ConnectorError } from '../errors.ts';
+import { TSQL_SESSION_SETTINGS } from '../guard/index.ts';
 import { resolveAddress } from '../network.ts';
 import {
   type Connector,
@@ -198,6 +199,11 @@ export function createSqlServerConnector(
           transaction.on('rollback', () => {});
           await unlessStopped(stop.signal, transaction.begin());
           try {
+            // The guard parsed the statement under these settings (Q6).
+            await unlessStopped(
+              stop.signal,
+              new sql.Request(transaction).batch(TSQL_SESSION_SETTINGS),
+            );
             const stopped = stopError(stop.signal);
             if (stopped) throw stopped;
             const collector = new RowCollector(maxRows, maxBytes);

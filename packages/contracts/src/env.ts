@@ -10,6 +10,34 @@ const encryptionKey = z
     'must be 32 random bytes in base64 (openssl rand -base64 32)',
   );
 
+const KEY_ID = /^[A-Za-z0-9_-]+$/;
+
+const list = z
+  .string()
+  .default('')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  );
+
+/** `id:base64key` pairs, kept to decrypt what an earlier key encrypted. */
+const oldKeys = list
+  .pipe(
+    z.array(
+      z.string().refine((entry) => {
+        const [id = '', key = ''] = entry.split(':');
+        return KEY_ID.test(id) && encryptionKey.safeParse(key).success;
+      }, 'must be a list of id:key pairs'),
+    ),
+  )
+  .transform((entries) =>
+    Object.fromEntries(entries.map((entry) => entry.split(':') as [string, string])),
+  );
+
+const address = z.union([z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()]);
+
 const url = (...protocols: string[]) =>
   z.url({ protocol: new RegExp(`^(${protocols.join('|')})$`) });
 
@@ -34,7 +62,16 @@ const schema = z.object({
   REDIS_URL: url('redis', 'rediss'),
   BETTER_AUTH_SECRET: z.string().min(32, 'must be at least 32 characters'),
   ENCRYPTION_KEY: encryptionKey,
-  ENCRYPTION_KEY_ID: z.string().min(1).default('1'),
+  ENCRYPTION_KEY_ID: z.string().regex(KEY_ID, 'may hold letters, digits, - and _').default('1'),
+  ENCRYPTION_OLD_KEYS: oldKeys,
+  /** The T-SQL parser service. Without it SQL Server queries are refused. */
+  SQL_PARSER_URL: url('http', 'https').optional(),
+  /** Private addresses or CIDR ranges that data sources may connect to (D6). */
+  DATASOURCE_ALLOWED_ADDRESSES: list.pipe(z.array(address)),
+  /** How long a query result can be read. */
+  RESULT_TTL_SECONDS: z.coerce.number().int().min(60).default(86_400),
+  /** Concurrent queries per data source, across all processes. */
+  QUERY_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(4),
 });
 
 export type Env = z.infer<typeof schema>;

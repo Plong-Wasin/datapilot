@@ -265,3 +265,11 @@ test('verifies the certificate by default', async () => {
   const { tls: _, ...settings } = await fixture.reader();
   await expect(connect(settings).testConnection()).rejects.toMatchObject({ code: 'tls_failed' });
 });
+
+test('a statement runs with the session settings the guard parsed it under', async () => {
+  const connector = connect(await fixture.reader());
+  const result = await connector.runQuery(
+    "select sessionproperty('QUOTED_IDENTIFIER') as q, sessionproperty('ANSI_NULLS') as a",
+  );
+  expect(result.rows).toEqual([[1, 1]]);
+});

@@ -12,12 +12,29 @@ beforeAll(async () => {
 });
 afterAll(() => database?.drop());
 
-type Ids = { organizationId: string; workspaceId: string; memberId: string; invitationId: string };
+type DataIds = { dataSourceId: string; resultId: string };
+type Ids = {
+  organizationId: string;
+  workspaceId: string;
+  memberId: string;
+  invitationId: string;
+} & DataIds;
 
 async function json<T>(response: Response): Promise<T> {
   expect(response.status).toBe(200);
   return (await response.json()) as T;
 }
+
+const dataSource = {
+  name: 'Shop',
+  type: 'postgresql',
+  host: 'db.invalid',
+  port: 5432,
+  database: 'shop',
+  user: 'reader',
+  password: 'reader-password',
+  modelSharing: 'schema_only',
+};
 
 /** An organization built through the API: an owner, a workspace, a colleague in it, an invite. */
 async function tenant() {
@@ -67,7 +84,15 @@ async function tenant() {
       body: { email: `${unique('pending')}@test.local`, role: 'member' },
     }),
   );
+  const source = await json<{ id: string }>(
+    await api.send('POST', `${base}/workspaces/${workspace.id}/data-sources`, {
+      cookie,
+      body: dataSource,
+    }),
+  );
   const ids: Ids = {
+    dataSourceId: source.id,
+    resultId: crypto.randomUUID(),
     organizationId: organization.id,
     workspaceId: workspace.id,
     memberId: colleague.memberId,
@@ -79,6 +104,7 @@ async function tenant() {
 // Every route with an id in its path, with a body that would be valid.
 const ORG = '/api/organizations/:organizationId';
 const WS = `${ORG}/workspaces/:workspaceId`;
+const SOURCE = `${WS}/data-sources/:dataSourceId`;
 const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['GET', ORG],
   ['PATCH', ORG, () => ({ name: 'Taken' })],
@@ -100,6 +126,21 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['PATCH', `${WS}/members/:memberId`, () => ({ role: 'admin' })],
   ['DELETE', `${WS}/members/:memberId`],
   ['GET', `${WS}/audit`],
+  ['GET', `${WS}/data-sources`],
+  ['POST', `${WS}/data-sources`, () => dataSource],
+  ['POST', `${WS}/data-sources/test`, () => dataSource],
+  ['GET', SOURCE],
+  ['PATCH', SOURCE, () => ({ name: 'Taken' })],
+  ['DELETE', SOURCE],
+  ['POST', `${SOURCE}/test`],
+  ['POST', `${SOURCE}/syncs`],
+  ['GET', `${SOURCE}/syncs`],
+  ['GET', `${SOURCE}/schema`],
+  ['GET', `${SOURCE}/allowed-tables`],
+  ['PUT', `${SOURCE}/allowed-tables`, () => ({ tables: [] })],
+  ['POST', `${SOURCE}/queries`, () => ({ sql: 'select 1' })],
+  ['GET', `${SOURCE}/queries`],
+  ['GET', `${WS}/query-results/:resultId`],
 ];
 
 const fill = (path: string, ids: Ids) => path.replace(/:(\w+)/g, (_, key: keyof Ids) => ids[key]);

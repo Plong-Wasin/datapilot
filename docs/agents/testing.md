@@ -6,11 +6,14 @@
 
 Tests use servers that are already running and never start containers.
 
-| Variable            | Default (matches `compose.yaml`)                                  |
-| ------------------- | ----------------------------------------------------------------- |
-| `TEST_DATABASE_URL` | `postgres://datapilot:datapilot-dev-only@127.0.0.1:5442/postgres` |
-| `TEST_REDIS_URL`    | `redis://127.0.0.1:6389`                                          |
-| `TEST_MSSQL_URL`    | `mssql://sa:Datapilot_Dev_Only1@127.0.0.1:14339`                  |
+| Variable              | Default (matches `compose.yaml`)                                  |
+| --------------------- | ----------------------------------------------------------------- |
+| `TEST_DATABASE_URL`   | `postgres://datapilot:datapilot-dev-only@127.0.0.1:5442/postgres` |
+| `TEST_REDIS_URL`      | `redis://127.0.0.1:6389`                                          |
+| `TEST_MSSQL_URL`      | `mssql://sa:Datapilot_Dev_Only1@127.0.0.1:14339`                  |
+| `TEST_SQL_PARSER_URL` | `http://127.0.0.1:58080`                                          |
+
+The T-SQL parser is not published by `compose.yaml`; `apps/sql-parser/README.md` shows how to run one for tests.
 
 The database user needs `CREATEDB`. The SQL Server user needs `sysadmin`: the tests create
 databases and logins. That server runs under the `test` profile of `compose.yaml`. Bun reads `.env` from the repo root.

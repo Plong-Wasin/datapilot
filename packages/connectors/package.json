@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing/postgres": "./src/postgres/testing.ts",
+    "./testing/sqlserver": "./src/sqlserver/testing.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
