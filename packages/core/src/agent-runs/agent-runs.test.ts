@@ -111,9 +111,8 @@ test('the database refuses a run or event naming another organization (T1)', asy
       (failure: { cause?: { constraint?: string } }) => failure.cause?.constraint,
     );
   const organizationId = other.organization.id;
-  expect(
-    await refused(db.insert(agentRuns).values({ ...run, id: crypto.randomUUID(), organizationId })),
-  ).toBe('agent_runs_conversation_fk');
+  const copy = { ...run, id: crypto.randomUUID(), status: 'completed' as const, organizationId };
+  expect(await refused(db.insert(agentRuns).values(copy))).toBe('agent_runs_conversation_fk');
   expect(
     await refused(
       db.insert(runEvents).values({
