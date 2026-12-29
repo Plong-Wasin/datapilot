@@ -4,14 +4,51 @@ An analytics workspace where people ask questions about their own databases in n
 
 ## Requirements
 
-- [Bun](https://bun.sh) 1.4.2
 - Docker with Compose
+- [Bun](https://bun.sh) 1.4.2, for development
 
 ## Setup
 
+With Docker only:
+
 ```sh
-cp .env.example .env
-docker compose up -d --wait      # PostgreSQL and Redis, on 127.0.0.1 only
+./docker/setup.sh                              # writes .env with generated secrets, once
+docker compose --profile sample up --wait      # builds and starts everything
+```
+
+Open <http://localhost:3001> (use `localhost`, not `127.0.0.1`: sign-in is tied to that origin) and create an account. Published ports listen on 127.0.0.1 only. The sign-in cookie is marked secure, which Chromium accepts on `http://localhost`; for any other address, serve DataPilot over HTTPS and set `APP_URL`.
+
+`setup.sh` never overwrites an existing `.env`. An `.env` copied from `.env.example` holds placeholders, which the images refuse. Its passwords also stay in the database volumes, so `docker compose down -v` before writing a new one (this deletes all data).
+
+### Sample data source
+
+A shop with Thai and English products and 14 months of orders. In a workspace, connect a data source with:
+
+| Field    | Value                                      |
+| -------- | ------------------------------------------ |
+| Type     | PostgreSQL                                 |
+| Host     | `sample-db`                                |
+| Port     | `5432`                                     |
+| Database | `shop`                                     |
+| User     | `shop_reader` (read-only)                  |
+| Password | `SAMPLE_DB_PASSWORD` in `.env`             |
+| TLS      | off (it has no certificate and no way out) |
+
+`.env` sets `COMPOSE_PROFILES=sample`, so plain `docker compose up` starts the sample too and `docker compose down -v` removes it. Delete that line to run without it.
+
+### Data, restarts and private addresses
+
+`docker compose down` and `up` keep the data. `docker compose down -v` removes all of it. Keep `.env`: saved data source passwords need its `ENCRYPTION_KEY`.
+
+Data sources on private addresses are refused. To reach your own, list its address or range in `DATASOURCE_ALLOWED_ADDRESSES`; never a range that holds DataPilot's own PostgreSQL, Redis or parser. If a subnet or the port collides with yours, set `FRONTEND_SUBNET`, `FRONTEND_IP_RANGE`, `WEB_ADDRESS`, `SAMPLE_SUBNET`, `SAMPLE_IP_RANGE`, `SAMPLE_DB_ADDRESS` or `WEB_PORT`.
+
+To check a running stack: `bun docker/smoke.ts` (creates a `smoke@datapilot.test` account, so use a throwaway stack; `--verify` after a restart) and `./docker/check-images.sh`.
+
+## Development
+
+```sh
+./docker/setup.sh                              # or: cp .env.example .env
+docker compose up -d --wait postgres redis     # PostgreSQL and Redis, on 127.0.0.1 only
 bun install
 bun run db:migrate
 ```
@@ -38,7 +75,7 @@ bun run build
 docker compose config -q
 ```
 
-SQL Server is only for tests: `docker compose --profile test up -d --wait`.
+SQL Server is only for tests: `docker compose --profile test up -d --wait mssql`.
 
 ## Layout
 
