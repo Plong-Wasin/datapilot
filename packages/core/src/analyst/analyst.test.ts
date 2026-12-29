@@ -103,7 +103,12 @@ async function setup(
   let conversationId: string | undefined;
 
   /** Asks in the one conversation of this setup, and runs it. */
-  async function ask(question: string, script: (model: () => Model) => FakeTurn[]) {
+  async function ask(
+    question: string,
+    script: (model: () => Model) => FakeTurn[],
+    /** Awaited before the second call to the model. */
+    between?: () => Promise<void>,
+  ) {
     let runId: string;
     if (conversationId) {
       runId = (
@@ -115,6 +120,13 @@ async function setup(
       runId = started.run.id;
     }
     const model: Model = createFakeAdapter(script(() => model));
+    if (between) {
+      const { chatStream } = model.adapter;
+      model.adapter.chatStream = async function* (request) {
+        if (model.calls.length === 1) await between();
+        yield* chatStream.call(model.adapter, request);
+      };
+    }
     return { run: await runAnalyst(data, runId, model, options.limits), model };
   }
 
@@ -477,7 +489,7 @@ test('what was said about a database stays here once the data source points to a
   expect(sent(again.model)).toContain('old_database_fact');
 
   const other = await createPostgresFixture();
-  try {
+  const repoint = async () => {
     const { host, port, database, user, password } = await other.reader();
     await updateDataSource(at.data, at.at.admin, at.at.workspaceId, at.source.id, {
       host,
@@ -486,6 +498,19 @@ test('what was said about a database stays here once the data source points to a
       user,
       password,
     });
+  };
+  try {
+    // While a run is under way, which looks at the schema again after it.
+    await at.ask(
+      'Look twice?',
+      () =>
+        turns(
+          call('get_table_info', { dataSourceId: at.source.id, tables }),
+          call('search_schema', { query: 'customers' }),
+          call('answer', { limit: 'An old_database_fact.' }),
+        ),
+      repoint,
+    );
     await world.sync(at.data, at.at, at.source.id);
     await setAllowedTables(at.data.db, at.at.admin, at.at.workspaceId, at.source.id, tables);
     const next = await at.ask('And now?', () => limit('New.'));
@@ -631,6 +656,8 @@ function taught(prompt: string, database: 'PostgreSQL' | 'SQL Server', column: s
   return {
     month: example('Month'),
     storedMonth: example('Month of a column without a time zone'),
+    week: example('Week, from Monday'),
+    storedWeek: example('Week of a column without a time zone'),
     thisMonth: example('This month'),
     today: example('Today'),
   };
@@ -696,6 +723,8 @@ test('PostgreSQL: with the SQL the prompt teaches, 20:00 UTC on 31 December is J
   expect([before, inZone(new Date(), 'Asia/Bangkok')]).toContain(today as string);
   // Without a zone there is nothing to convert: it is counted as stored.
   expect(prompt).toContain('has no time zone');
+  // A Friday in Bangkok, in the week of Monday 28 December.
+  expect(await rows(`select ${sql.week} from shop.visits`)).toEqual([['2026-12-28']]);
   // A date, as `date_trunc` alone makes a time with a zone of one, which the screen would shift.
   for (const column of ['noted', 'day']) {
     const { storedMonth } = taught(prompt, 'PostgreSQL', column);
@@ -708,7 +737,9 @@ test('SQL Server: with the SQL the prompt teaches, 20:00 UTC on 31 December is J
   try {
     await sqlServer.run(`
       create table shop.visits (at datetimeoffset not null, noted datetime2 not null, day date not null);
-      insert into shop.visits values ('2026-12-31T20:00:00+00:00', '2026-12-31T20:00:00', '2026-12-31');`);
+      insert into shop.visits values ('2026-12-31T20:00:00+00:00', '2026-12-31T20:00:00', '2026-12-31');
+      create table shop.days (day date);
+      insert into shop.days values ('0001-01-01'), ('2026-12-27'), (null);`);
     const at = await world.tenant();
     const data = world.deps(
       {},
@@ -722,6 +753,7 @@ test('SQL Server: with the SQL the prompt teaches, 20:00 UTC on 31 December is J
     await world.sync(data, at, source.id);
     await setAllowedTables(data.db, at.admin, at.workspaceId, source.id, [
       { schema: 'shop', name: 'visits' },
+      { schema: 'shop', name: 'days' },
     ]);
     const rows = (statement: string) => rowsOf(data, at, source.id, statement);
     const sql = taught(promptIn('Asia/Bangkok'), 'SQL Server', 'at');
@@ -729,10 +761,20 @@ test('SQL Server: with the SQL the prompt teaches, 20:00 UTC on 31 December is J
     expect(
       await rows(`select ${sql.month} as month, count(*) from shop.visits group by ${sql.month}`),
     ).toEqual([['2027-01-01', 1]]);
+    expect(await rows(`select ${sql.week} from shop.visits`)).toEqual([['2026-12-28']]);
     for (const column of ['noted', 'day']) {
       const { storedMonth } = taught(promptIn('Asia/Bangkok'), 'SQL Server', column);
       expect(await rows(`select ${storedMonth} from shop.visits`)).toEqual([['2026-12-01']]);
     }
+    // A Sunday ends its week, and a date that stands for "none" does not fail the query.
+    const day = taught(promptIn('Asia/Bangkok'), 'SQL Server', 'day');
+    expect(
+      await rows(`select ${day.storedWeek}, ${day.storedMonth} from shop.days order by day`),
+    ).toEqual([
+      [null, null],
+      ['0001-01-01', '0001-01-01'],
+      ['2026-12-21', '2026-12-01'],
+    ]);
     expect(await rows(`select count(*) from shop.visits where ${sql.thisMonth}`)).toEqual([[1]]);
     const december = taught(promptIn('Asia/Bangkok', NOW), 'SQL Server', 'at').thisMonth;
     expect(await rows(`select count(*) from shop.visits where ${december}`)).toEqual([[0]]);

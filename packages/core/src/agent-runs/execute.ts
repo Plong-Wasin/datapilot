@@ -207,6 +207,7 @@ async function pastExchanges(db: Db, run: AgentRun): Promise<Exchange[]> {
       queryExecutionIds: agentRuns.queryExecutionIds,
       rowExecutionIds: agentRuns.rowExecutionIds,
       seenTables: agentRuns.seenTables,
+      createdAt: agentRuns.createdAt,
     })
     .from(agentRuns)
     .where(
