@@ -56,3 +56,24 @@ describe('logger', () => {
     expect(JSON.parse(lines[0] ?? '')).toMatchObject({ requestId: 'r1', token: '[redacted]' });
   });
 });
+
+test('a failed statement is logged without the values it carried', () => {
+  const lines: string[] = [];
+  const cause = Object.assign(new Error('duplicate key value violates unique constraint "u"'), {
+    code: '23505',
+    detail: 'Key (email)=(ada@example.com) already exists.',
+  });
+  const query = 'insert into "query_results" ("rows") values ($1)';
+  const rows = '[["Somchai\\n    at 1 Main Street"]]\n    at Somchai (x.ts:1:1)';
+  const error = Object.assign(new Error(`Failed query: ${query}\nparams: ${rows}`, { cause }), {
+    query,
+    params: [rows],
+  });
+  createLogger({ write: (line) => lines.push(line) }).error('request failed', { error });
+  const line = lines.join('');
+  expect(line).not.toContain('Somchai');
+  expect(line).not.toContain('ada@example.com');
+  expect(line).toContain('query_results');
+  expect(line).toContain('23505');
+  expect(line).toContain('logger.test.ts');
+});

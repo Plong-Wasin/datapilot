@@ -1,12 +1,20 @@
-import { AppError, type Logger, type ModelDeps } from '@datapilot/core';
+import {
+  type Announcer,
+  AppError,
+  type Enqueue,
+  type Logger,
+  type ModelDeps,
+} from '@datapilot/core';
 import { Elysia } from 'elysia';
 import { authRoutes } from './auth/plugin.ts';
 import { auditRoutes } from './routes/audit/index.ts';
+import { conversationRoutes } from './routes/conversations/index.ts';
 import { type DataRouteDeps, dataSourceRoutes } from './routes/data-sources/index.ts';
 import { invitationRoutes } from './routes/invitations/index.ts';
 import { modelRoutes } from './routes/models/index.ts';
 import { organizationRoutes } from './routes/organizations/index.ts';
 import { queryRoutes } from './routes/queries/index.ts';
+import { runRoutes } from './routes/runs/index.ts';
 import { workspaceRoutes } from './routes/workspaces/index.ts';
 
 export type AppDeps = {
@@ -84,12 +92,20 @@ export type ApiDeps = AppDeps &
     behindProxy?: boolean;
     /** Without it there is no platform access, and addresses follow the data sources' policy. */
     models?: ModelDeps;
+    /** Without it runs stay queued until a worker finds them, and streams poll. */
+    runs?: { enqueue: Enqueue; announcer: Announcer; pollMs?: number };
   };
+
+const NO_RUN_SERVICES: NonNullable<ApiDeps['runs']> = {
+  enqueue: async () => {},
+  announcer: { publish: async () => {}, subscribe: async () => () => {}, close: () => {} },
+};
 
 /** The whole API: `createApp` plus everything under `/api`. */
 export function createApi(deps: ApiDeps) {
   const { db, keyring, network } = deps.data;
   const models = deps.models ?? { db, keyring, network, platform: {} };
+  const runs = deps.runs ?? NO_RUN_SERVICES;
   return createApp(deps)
     .use(authRoutes(deps, deps.behindProxy ?? false))
     .use(organizationRoutes(deps))
@@ -98,7 +114,9 @@ export function createApi(deps: ApiDeps) {
     .use(auditRoutes(deps))
     .use(dataSourceRoutes(deps))
     .use(queryRoutes(deps))
-    .use(modelRoutes({ ...deps, models }));
+    .use(modelRoutes({ ...deps, models }))
+    .use(conversationRoutes({ ...deps, enqueue: runs.enqueue }))
+    .use(runRoutes({ ...deps, ...runs }));
 }
 
 export type App = ReturnType<typeof createApi>;

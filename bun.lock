@@ -24,6 +24,7 @@
         "ioredis": "6.2.0",
       },
       "devDependencies": {
+        "@datapilot/ai": "workspace:*",
         "@datapilot/connectors": "workspace:*",
         "@elysiajs/eden": "1.4.9",
         "drizzle-orm": "0.45.4",
@@ -76,6 +77,10 @@
         "@datapilot/db": "workspace:*",
         "bullmq": "6.9.6",
         "ioredis": "6.2.0",
+      },
+      "devDependencies": {
+        "@datapilot/ai": "workspace:*",
+        "drizzle-orm": "0.45.4",
       },
     },
     "packages/ai": {
@@ -131,10 +136,10 @@
         "@datapilot/connectors": "workspace:*",
         "@datapilot/contracts": "workspace:*",
         "@datapilot/db": "workspace:*",
-        "drizzle-orm": "0.45.4",
-      },
-      "devDependencies": {
         "@tanstack/ai": "1.16.0",
+        "drizzle-orm": "0.45.4",
+        "ioredis": "6.2.0",
+        "zod": "4.6.7",
       },
     },
     "packages/db": {

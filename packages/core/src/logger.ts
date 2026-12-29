@@ -11,6 +11,9 @@ const ORDER: LogLevel[] = ['debug', 'info', 'warn', 'error'];
 const SECRET_KEY = /(password|secret|token|apikey|authorization|cookies?|encryptionkey)$/;
 const URL_CREDENTIALS = /([a-z][a-z0-9+.-]*:\/\/)[^\s/@]*:[^\s/]*@/gi;
 
+/** Fields of a database error that quote the values of the row or of the statement. */
+const VALUE_KEYS = new Set(['params', 'parameters', 'detail', 'where']);
+
 const isSecretKey = (key: string) => SECRET_KEY.test(key.toLowerCase().replace(/[-_]/g, ''));
 
 export function redact(value: unknown, seen = new Set<object>()): unknown {
@@ -25,12 +28,21 @@ export function redact(value: unknown, seen = new Set<object>()): unknown {
   if (Array.isArray(value)) {
     out = value.map((item) => redact(item, seen));
   } else {
-    const entries: [string, unknown][] =
+    let entries: [string, unknown][] =
       value instanceof Map || value instanceof Headers
         ? [...value.entries()].map(([key, item]) => [String(key), item])
         : Object.entries(value);
     if (value instanceof Error) {
-      entries.push(['name', value.name], ['message', value.message], ['stack', value.stack]);
+      // A failed statement carries its parameters, customers' rows among them, in a field, in its
+      // message and at the head of its stack.
+      const stack = value.stack?.replace(value.message, '');
+      const frames = stack?.split('\n').filter((line) => /^\s+at /.test(line));
+      entries = entries.filter(([key]) => !VALUE_KEYS.has(key));
+      entries.push(
+        ['name', value.name],
+        ['message', value.message.replace(/\nparams: [\s\S]*$/, '')],
+        ['stack', frames?.join('\n')],
+      );
       if (value.cause !== undefined) entries.push(['cause', value.cause]);
     }
     out = Object.fromEntries(
