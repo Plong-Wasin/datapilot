@@ -151,6 +151,7 @@ function work(runId: string, steps: FakeStep[], using: Announcer = announcer) {
     logger: createLogger({ write: () => {} }),
     models: async () => ({ adapter: fake.adapter, used: () => undefined }),
     tools: [],
+    systemPrompt: () => 'test',
     limits: { ...DEFAULT_RUN_LIMITS, textBatchChars: 1, heartbeatMs: 50 },
   };
   return executeRun(deps, runId);
