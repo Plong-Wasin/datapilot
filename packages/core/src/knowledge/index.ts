@@ -2,6 +2,7 @@ import {
   type KnowledgeApproveInput,
   type KnowledgeContentInput,
   type KnowledgeItemInput,
+  type KnowledgeRead,
   type KnowledgeSave,
   type KnowledgeType,
   type KnowledgeVersionInput,
@@ -13,7 +14,7 @@ import {
   knowledgeVersionInput,
 } from '@datapilot/contracts';
 import { knowledgeItems, knowledgeVersions } from '@datapilot/db';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Actor } from '../access/access.ts';
 import { notFound } from '../access/errors.ts';
@@ -32,6 +33,7 @@ import {
   viewItem,
 } from './read.ts';
 
+export { confirmDataSourceKnowledge, confirmKnowledge } from './confirm.ts';
 export { findKnowledgeConflicts } from './conflicts.ts';
 export type { Reference } from './content.ts';
 export { getAnswerKnowledge, keepExample } from './correct.ts';
@@ -126,7 +128,10 @@ async function refuseConflict(
 
 const statusOf = { draft: 'draft', submit: 'pending', approve: 'approved' } as const;
 
-const reviewed = (actor: Actor) => ({ reviewerUserId: actor.userId, reviewedAt: new Date() });
+// The database's clock, which `repointed_at` is compared with.
+const now = () => sql`clock_timestamp()`;
+
+const reviewed = (actor: Actor) => ({ reviewerUserId: actor.userId, reviewedAt: now() });
 
 /** Makes a version the one in use. The one before it is kept, superseded (K1). */
 async function use(tx: Tx, item: KnowledgeItem, versionId: string, title: string) {
@@ -149,9 +154,10 @@ async function insertVersion(
   item: KnowledgeItem,
   number: number,
   values: Stored &
-    Partial<typeof knowledgeVersions.$inferInsert> & {
+    Partial<Omit<typeof knowledgeVersions.$inferInsert, 'reviewedAt'>> & {
       authorUserId: string;
       origin: 'person' | 'ai';
+      reviewedAt?: SQL;
     },
 ) {
   const [version] = await tx
@@ -238,6 +244,19 @@ const openVersion = (versions: KnowledgeVersion[]) =>
     (each) => each.origin === 'person' && (each.status === 'draft' || each.status === 'pending'),
   );
 
+/** Refuses a write by someone who has not seen what is there now. */
+function requireRead(item: KnowledgeItem, versions: KnowledgeVersion[], read: KnowledgeRead) {
+  const open = openVersion(versions);
+  if (
+    item.approvedVersionId !== read.approvedVersionId ||
+    open?.id !== read.openVersion?.id ||
+    open?.updatedAt.toISOString() !== read.openVersion?.updatedAt
+  ) {
+    throw moved();
+  }
+  return open;
+}
+
 /**
  * A person's edit. A draft is changed in place. A version that waits for review never changes:
  * its author replaces it, and anyone else is told to wait for it.
@@ -249,7 +268,7 @@ export async function saveKnowledgeVersion(
   itemId: string,
   input: KnowledgeVersionInput,
 ) {
-  const { save, ...content } = parse(knowledgeVersionInput, input);
+  const { save, read, ...content } = parse(knowledgeVersionInput, input);
   const before = await deps.db.transaction((tx) =>
     forWrite(tx, actor, workspaceId, itemId, needed(save)),
   );
@@ -258,7 +277,7 @@ export async function saveKnowledgeVersion(
   return changeOrganization(deps.db, actor, async (tx, current) => {
     const { item, versions, next } = await forWrite(tx, current, workspaceId, itemId, needed(save));
     active(item);
-    const open = openVersion(versions);
+    const open = requireRead(item, versions, read);
     if (open?.status === 'pending' && open.authorUserId !== current.userId) {
       throw waiting(item.id, open.id);
     }
@@ -273,7 +292,10 @@ export async function saveKnowledgeVersion(
     let versionId: string;
     if (open?.status === 'draft') {
       versionId = open.id;
-      await tx.update(knowledgeVersions).set(values).where(eq(knowledgeVersions.id, open.id));
+      await tx
+        .update(knowledgeVersions)
+        .set({ ...values, updatedAt: now() })
+        .where(eq(knowledgeVersions.id, open.id));
     } else {
       if (open) await supersede(tx, open.id);
       versionId = (await insertVersion(tx, item, next, { ...values, origin: 'person' })).id;
@@ -304,7 +326,7 @@ export function submitKnowledgeVersion(
     if (version.status !== 'draft') throw moved();
     await tx
       .update(knowledgeVersions)
-      .set({ status: 'pending' })
+      .set({ status: 'pending', updatedAt: now() })
       .where(eq(knowledgeVersions.id, version.id));
     await audit(tx, current, found.item, 'submitted', ['status']);
     return { id: found.item.id, versionId: version.id };
@@ -410,9 +432,9 @@ export async function restoreKnowledgeVersion(
   workspaceId: string | undefined,
   itemId: string,
   versionId: string,
-  input: { save?: KnowledgeSave },
+  input: { save?: KnowledgeSave; read: KnowledgeRead },
 ) {
-  const { save } = parse(knowledgeRestoreInput, input);
+  const { save, read } = parse(knowledgeRestoreInput, input);
   const before = await deps.db.transaction((tx) =>
     forWrite(tx, actor, workspaceId, itemId, needed(save)),
   );
@@ -426,7 +448,8 @@ export async function restoreKnowledgeVersion(
       title,
       body,
       details,
-      references,
+      // Those its SQL reads are found again.
+      references: references.filter((each) => !each.fromSql),
       evidence,
       reason: reason ?? undefined,
       impact: impact ?? undefined,
@@ -439,7 +462,7 @@ export async function restoreKnowledgeVersion(
     const old = found.version(versionId);
     active(item);
     if (old.status === 'draft' || old.status === 'pending') throw moved();
-    const open = openVersion(found.versions);
+    const open = requireRead(item, found.versions, read);
     if (open) throw waiting(item.id, open.id);
     await refuseConflict(tx, current, item, [stored.title]);
     if (save === 'approve' && item.approvedVersionId) await supersede(tx, item.approvedVersionId);

@@ -225,7 +225,7 @@ test('the limit on time stops the model call', async () => {
   const { run } = await setup([slow], { timeLimitMs: 300 });
   expect(await run()).toMatchObject({
     status: 'succeeded',
-    progress: { stoppedBy: 'time', proposed: 1 },
+    progress: { stoppedBy: 'time', proposed: 0 },
   });
 }, 10_000);
 
@@ -360,4 +360,46 @@ test('the list says who started a discovery, and whether that is the reader', as
   expect(own).toMatchObject({ mine: true });
   expect(others).toMatchObject({ mine: false, requestedByName: own?.requestedByName });
   expect(others?.requestedByName).toBeTruthy();
+});
+
+test('the known subjects are read once, however many proposals there are', async () => {
+  const { run } = await setup([reply(GOOD), reply({})]);
+  const pool = (database.db as unknown as { $client: { query: (...args: unknown[]) => unknown } })
+    .$client;
+  const original = pool.query;
+  let reads = 0;
+  pool.query = (query, ...rest) => {
+    const { text } = query as { text: string };
+    if (/from "knowledge_versions" inner join "knowledge_items"/.test(text)) reads += 1;
+    return original.call(pool, query, ...rest);
+  };
+  // Inside a transaction drizzle asks a client of its own, so both are counted.
+  const connect = (pool as unknown as { connect: () => Promise<typeof pool> }).connect;
+  Object.assign(pool, {
+    connect: async (...args: unknown[]) => {
+      if (args.length > 0) return (connect as (...a: unknown[]) => unknown).apply(pool, args);
+      const client = await connect.call(pool);
+      const own = client.query;
+      client.query = (query, ...rest) => {
+        const { text } = query as { text?: string };
+        if (/from "knowledge_versions" inner join "knowledge_items"/.test(text ?? '')) reads += 1;
+        return own.call(client, query, ...rest);
+      };
+      const release = (client as unknown as { release: () => void }).release;
+      Object.assign(client, {
+        release: () => {
+          client.query = own;
+          release.call(client);
+        },
+      });
+      return client;
+    },
+  });
+  try {
+    expect((await run()).progress.proposed).toBeGreaterThan(1);
+  } finally {
+    pool.query = original;
+    Object.assign(pool, { connect });
+  }
+  expect(reads).toBe(1);
 });

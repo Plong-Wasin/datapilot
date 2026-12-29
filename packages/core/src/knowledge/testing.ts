@@ -2,7 +2,7 @@
 // data sources whose schema snapshot and allowed tables are written directly: no customer database.
 import type { SchemaObject } from '@datapilot/connectors';
 import type { KnowledgeItemInput } from '@datapilot/contracts';
-import { allowedTables, schemaSnapshots } from '@datapilot/db';
+import { allowedTables, knowledgeItems, knowledgeVersions, schemaSnapshots } from '@datapilot/db';
 import {
   createDataSource,
   createMember,
@@ -131,3 +131,19 @@ export const refused = (call: Promise<unknown>) =>
     () => 'accepted',
     (error: { status?: number; code?: string }) => `${error.status} ${error.code}`,
   );
+
+/** What a person had read of an item: a save or a restore names it, and is refused if it moved. */
+export async function readOf(db: TestDatabase['db'], itemId: string) {
+  const [item] = await db.select().from(knowledgeItems).where(eq(knowledgeItems.id, itemId));
+  const versions = await db
+    .select()
+    .from(knowledgeVersions)
+    .where(eq(knowledgeVersions.itemId, itemId));
+  const open = versions.find(
+    (each) => each.origin === 'person' && ['draft', 'pending'].includes(each.status),
+  );
+  return {
+    approvedVersionId: item?.approvedVersionId ?? null,
+    openVersion: open ? { id: open.id, updatedAt: open.updatedAt.toISOString() } : null,
+  };
+}

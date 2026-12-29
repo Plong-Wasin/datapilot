@@ -1,5 +1,6 @@
 import {
   knowledgeApproveInput,
+  knowledgeConfirmInput,
   knowledgeItemInput,
   knowledgeListInput,
   knowledgeRejectInput,
@@ -8,6 +9,8 @@ import {
 } from '@datapilot/contracts';
 import {
   approveKnowledgeVersion,
+  confirmDataSourceKnowledge,
+  confirmKnowledge,
   createKnowledge,
   deleteKnowledge,
   deprecateKnowledge,
@@ -103,6 +106,15 @@ function scoped<const Prefix extends string>(deps: DataRouteDeps, prefix: Prefix
       },
       { body: knowledgeRestoreInput },
     )
+    .post(
+      `${item}/confirm`,
+      async ({ actorFor, params, body }) => {
+        const { organizationId, workspaceId, itemId } = params as Params & { itemId: string };
+        const actor = await actorFor(organizationId);
+        return confirmKnowledge(db, actor, workspaceId, itemId, body);
+      },
+      { body: knowledgeConfirmInput },
+    )
     .post(`${item}/deprecate`, async ({ actorFor, params }) => {
       const { organizationId, workspaceId, itemId } = params as Params & { itemId: string };
       await deprecateKnowledge(db, await actorFor(organizationId), workspaceId, itemId);
@@ -150,6 +162,14 @@ export function knowledgeRoutes(deps: DataRouteDeps) {
         return keepExample(data, await actorFor(organizationId), workspaceId, runId, body);
       },
       { body: knowledgeItemInput },
+    )
+    .post(
+      '/api/organizations/:organizationId/workspaces/:workspaceId/data-sources/:dataSourceId/knowledge/confirm',
+      async ({ actorFor, params }) => {
+        const { organizationId, workspaceId, dataSourceId } = params;
+        const actor = await actorFor(organizationId);
+        return confirmDataSourceKnowledge(db, actor, workspaceId, dataSourceId);
+      },
     )
     .use(scoped(deps, '/api/organizations/:organizationId/knowledge'))
     .use(scoped(deps, '/api/organizations/:organizationId/workspaces/:workspaceId/knowledge'));

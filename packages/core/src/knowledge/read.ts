@@ -1,4 +1,4 @@
-import type { KnowledgeListInput, KnowledgeType } from '@datapilot/contracts';
+import type { KnowledgeListInput, KnowledgeNotUsed, KnowledgeType } from '@datapilot/contracts';
 import { knowledgeListInput } from '@datapilot/contracts';
 import { dataSources, knowledgeItems, knowledgeVersions, user } from '@datapilot/db';
 import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
@@ -6,13 +6,13 @@ import { type Actor, can } from '../access/access.ts';
 import { notFound, parseId } from '../access/errors.ts';
 import { type Db, type Executor, requireOrganization, requireWorkspace } from '../access/load.ts';
 import { allowedObjects } from '../data-sources/index.ts';
-import { parse, type Reference, referencedSource, tableKey } from './content.ts';
+import { parse, type Reference, referencedSource, referenceKey, tableKey } from './content.ts';
 
 export type KnowledgeItem = typeof knowledgeItems.$inferSelect;
 export type KnowledgeVersion = Omit<
   typeof knowledgeVersions.$inferSelect,
-  'organizationId' | 'references'
-> & { references: Reference[] };
+  'organizationId' | 'references' | 'confirmedMissing'
+> & { references: Reference[]; confirmedMissing: string[] };
 
 type KnowledgePermission = 'knowledge.view' | 'knowledge.write' | 'knowledge.approve';
 
@@ -68,20 +68,35 @@ export async function versionsOf(db: Executor, itemIds: string[]) {
     .from(knowledgeVersions)
     .where(inArray(knowledgeVersions.itemId, itemIds))
     .orderBy(desc(knowledgeVersions.number));
-  for (const { organizationId, references, ...row } of rows) {
-    found.get(row.itemId)?.push({ ...row, references: references as Reference[] });
+  for (const { organizationId, references, confirmedMissing, ...row } of rows) {
+    found.get(row.itemId)?.push({
+      ...row,
+      references: references as Reference[],
+      confirmedMissing: confirmedMissing as string[],
+    });
   }
   return found;
 }
 
 /** Of one data source now: whether it exists, and the allowed tables with their columns. */
-type Source = { name: string; gone: boolean; tables: Map<string, Set<string>> };
+type Source = {
+  name: string;
+  gone: boolean;
+  /** When it was last pointed to another database. */
+  repointedAt: Date | null;
+  tables: Map<string, Set<string>>;
+};
 
 async function sourcesOf(db: Executor, ids: string[]): Promise<Map<string, Source>> {
   const wanted = [...new Set(ids)];
   if (wanted.length === 0) return new Map();
   const rows = await db
-    .select({ id: dataSources.id, name: dataSources.name, deletedAt: dataSources.deletedAt })
+    .select({
+      id: dataSources.id,
+      name: dataSources.name,
+      deletedAt: dataSources.deletedAt,
+      repointedAt: dataSources.repointedAt,
+    })
     .from(dataSources)
     .where(inArray(dataSources.id, wanted));
   const found = new Map<string, Source>();
@@ -90,6 +105,7 @@ async function sourcesOf(db: Executor, ids: string[]): Promise<Map<string, Sourc
     found.set(row.id, {
       name: row.name,
       gone: row.deletedAt !== null,
+      repointedAt: row.repointedAt,
       tables: new Map(
         objects.map((object) => [
           tableKey(object),
@@ -144,21 +160,53 @@ function present(
   if (rank === 'reader' && !approved) return undefined;
   if (rank !== 'approver' && blocked(current)) return undefined;
 
-  const needsReview = current.references.some((reference) => {
+  /** The data sources a version speaks about that moved after a person last vouched for it. */
+  const movedSources = (version: KnowledgeVersion) => {
+    const vouched = version.confirmedAt ?? version.reviewedAt;
+    if (!vouched) return [];
+    const about = new Set([
+      ...(item.dataSourceId ? [item.dataSourceId] : []),
+      ...version.references.map((reference) => reference.dataSourceId),
+    ]);
+    return [...about].filter((id) => (sources.get(id)?.repointedAt ?? 0) > vouched);
+  };
+  /** The columns it names that are gone, and that nobody said it holds without. */
+  const missing = current.references.filter((reference) => {
     const columns = sources
       .get(reference.dataSourceId)
       ?.tables.get(tableKey({ schema: reference.schema, name: reference.table }));
-    return columns !== undefined && !!reference.column && !columns.has(reference.column);
+    return (
+      columns !== undefined &&
+      !!reference.column &&
+      !columns.has(reference.column) &&
+      !current.confirmedMissing.includes(referenceKey(reference))
+    );
   });
+  const moved = approved ? movedSources(approved) : [];
+  const [gone] = missing;
+  const notUsed: KnowledgeNotUsed | null = !approved
+    ? null
+    : moved.length > 0
+      ? { reason: 'database_changed' }
+      : gone
+        ? { reason: 'column_removed', column: `${gone.schema}.${gone.table}.${gone.column}` }
+        : null;
   const shown = versions.filter(
     (version) =>
       rank === 'approver' || (!blocked(version) && (rank === 'writer' || wasApproved(version))),
   );
   return {
     hidden: blocked(current),
-    needsReview,
+    needsReview: missing.length > 0,
+    notUsed,
+    moved,
+    missing: missing.map(referenceKey),
     current,
-    versions: shown.map((version) => ({ ...version, hidden: blocked(version) })),
+    versions: shown.map((version) => ({
+      ...version,
+      hidden: blocked(version),
+      moved: movedSources(version).length > 0,
+    })),
   };
 }
 
@@ -219,13 +267,14 @@ export async function getKnowledge(
     ...item,
     hidden: view.hidden,
     needsReview: view.needsReview,
+    notUsed: view.notUsed,
     sourceNames: Object.fromEntries(
       spoken.flatMap((id) => {
         const source = id ? view.sources.get(id) : undefined;
         return source ? [[id as string, source.name]] : [];
       }),
     ),
-    versions: view.versions.map((version) => ({
+    versions: view.versions.map(({ confirmedMissing, moved, ...version }) => ({
       ...version,
       authorName: names.get(version.authorUserId ?? '') ?? null,
       reviewerName: names.get(version.reviewerUserId ?? '') ?? null,
@@ -239,21 +288,21 @@ const width = (item: KnowledgeItem) => (item.dataSourceId ? 2 : item.workspaceId
 const sameName = (type: KnowledgeType, title: string) =>
   JSON.stringify([type, normaliseTitle(title)]);
 
-/**
- * The items of the organization, and with a workspace those of the workspace and its data
- * sources. An item with the same type and title in a narrower scope overrides a wider one; a
- * data source's items override only when the list is narrowed to it.
- */
-export async function listKnowledge(
-  db: Db,
+/** Every item of the organization, and with a workspace of the workspace, as the actor sees it. */
+export async function readKnowledge(
+  db: Executor,
   actor: Actor,
   workspaceId: string | undefined,
-  query: KnowledgeListInput = {},
+  { type, dataSourceId }: { type?: KnowledgeType; dataSourceId?: string } = {},
 ) {
-  const { type, q, dataSourceId } = parse(knowledgeListInput, query);
   await requireScope(db, actor, workspaceId, 'knowledge.view');
   if (dataSourceId !== undefined) {
-    await referencedSource({ db }, actor, { workspaceId: workspaceId ?? null }, dataSourceId);
+    await referencedSource(
+      { db: db as Db },
+      actor,
+      { workspaceId: workspaceId ?? null },
+      dataSourceId,
+    );
   }
   const items = await db
     .select()
@@ -273,65 +322,91 @@ export async function listKnowledge(
         type ? eq(knowledgeItems.type, type) : undefined,
       ),
     );
-  const views = await presentAll(db, actor, items);
+  return presentAll(db, actor, items);
+}
 
+export type KnowledgeView = Awaited<ReturnType<typeof readKnowledge>>[number];
+
+/**
+ * The list entries of what was read, for the whole workspace or one of its data sources. An item
+ * with the same type and title in a narrower scope overrides a wider one; a data source's items
+ * override only when the list is narrowed to it, and are else named on the wider item.
+ */
+export function entriesOf(all: KnowledgeView[], dataSourceId?: string) {
+  const views = dataSourceId
+    ? all.filter(({ item }) => !item.dataSourceId || item.dataSourceId === dataSourceId)
+    : all;
   // Only what is in use overrides.
-  const inUse = views.filter(
-    (view) =>
-      view.item.approvedVersionId &&
-      view.item.state === 'active' &&
-      !view.hidden &&
-      (dataSourceId !== undefined || !view.item.dataSourceId),
-  );
-  const part = normaliseTitle(q ?? '');
+  const inUse = new Map<string, KnowledgeView[]>();
+  for (const view of views) {
+    const { item, current, hidden, notUsed } = view;
+    if (!item.approvedVersionId || item.state !== 'active' || hidden || notUsed) continue;
+    const name = sameName(item.type, current.title);
+    const others = inUse.get(name);
+    if (others) others.push(view);
+    else inUse.set(name, [view]);
+  }
+  for (const others of inUse.values()) others.sort((a, b) => width(b.item) - width(a.item));
 
+  return views.map(({ item, sources, current, versions, hidden, needsReview, notUsed }) => {
+    const open = versions.filter(
+      (version) => version.status === 'draft' || version.status === 'pending',
+    );
+    const waiting = open.find((version) => version.status === 'pending') ?? open[0];
+    const approved = item.approvedVersionId ? current : undefined;
+    const narrower = approved
+      ? (inUse.get(sameName(item.type, approved.title)) ?? []).filter(
+          (other) => width(other.item) > width(item),
+        )
+      : [];
+    const instead = narrower.find((other) => dataSourceId || !other.item.dataSourceId);
+    return {
+      id: item.id,
+      type: item.type,
+      state: item.state,
+      workspaceId: item.workspaceId,
+      dataSourceId: item.dataSourceId,
+      approvedVersionId: item.approvedVersionId,
+      title: current.title,
+      approvedByUserId: approved?.reviewerUserId ?? null,
+      approvedAt: approved?.reviewedAt ?? null,
+      dataSourceName: item.dataSourceId ? (sources.get(item.dataSourceId)?.name ?? null) : null,
+      openVersion: waiting
+        ? { id: waiting.id, status: waiting.status, origin: waiting.origin, title: waiting.title }
+        : null,
+      hidden,
+      needsReview,
+      notUsed,
+      overriddenByItemId: instead?.item.id ?? null,
+      overriddenFor: dataSourceId
+        ? []
+        : narrower.flatMap((other) =>
+            other.item.dataSourceId
+              ? [{ dataSourceId: other.item.dataSourceId, itemId: other.item.id }]
+              : [],
+          ),
+    };
+  });
+}
+
+export async function listKnowledge(
+  db: Db,
+  actor: Actor,
+  workspaceId: string | undefined,
+  query: KnowledgeListInput = {},
+) {
+  const { type, q, dataSourceId } = parse(knowledgeListInput, query);
+  const views = await readKnowledge(db, actor, workspaceId, { type, dataSourceId });
   const names = await namesOf(
     db,
     views.flatMap((view) => view.current.reviewerUserId),
   );
-
-  return views
-    .map(({ item, sources, current, versions, hidden, needsReview }) => {
-      const open = versions.filter(
-        (version) => version.status === 'draft' || version.status === 'pending',
-      );
-      const waiting = open.find((version) => version.status === 'pending') ?? open[0];
-      const approved = item.approvedVersionId ? current : undefined;
-      const narrower =
-        approved &&
-        inUse
-          .filter(
-            (other) =>
-              width(other.item) > width(item) &&
-              sameName(other.item.type, other.current.title) ===
-                sameName(item.type, approved.title),
-          )
-          .sort((a, b) => width(b.item) - width(a.item))[0];
-      return {
-        id: item.id,
-        type: item.type,
-        state: item.state,
-        workspaceId: item.workspaceId,
-        dataSourceId: item.dataSourceId,
-        approvedVersionId: item.approvedVersionId,
-        title: current.title,
-        approvedByUserId: approved?.reviewerUserId ?? null,
-        approvedByName: names.get(approved?.reviewerUserId ?? '') ?? null,
-        approvedAt: approved?.reviewedAt ?? null,
-        dataSourceName: item.dataSourceId ? (sources.get(item.dataSourceId)?.name ?? null) : null,
-        openVersion: waiting
-          ? {
-              id: waiting.id,
-              status: waiting.status,
-              origin: waiting.origin,
-              title: waiting.title,
-            }
-          : null,
-        hidden,
-        needsReview,
-        overriddenByItemId: narrower?.item.id ?? null,
-      };
-    })
+  const part = normaliseTitle(q ?? '');
+  return entriesOf(views, dataSourceId)
+    .map((entry) => ({
+      ...entry,
+      approvedByName: names.get(entry.approvedByUserId ?? '') ?? null,
+    }))
     .filter(
       (entry) =>
         !part ||
@@ -343,9 +418,23 @@ export async function listKnowledge(
 }
 
 /**
- * What an answer may rest on (K5, K8): approved, not deprecated, not hidden from anyone, and not
- * overridden by a narrower scope.
+ * What an answer may rest on (K5, K8): approved, not deprecated, not hidden from anyone, not
+ * waiting for a person to say it still holds, and not overridden by a narrower scope.
  */
+export function retrievableOf<Entry extends ReturnType<typeof entriesOf>[number]>(
+  entries: Entry[],
+) {
+  return entries.flatMap((entry) =>
+    entry.approvedVersionId &&
+    entry.state === 'active' &&
+    !entry.hidden &&
+    !entry.notUsed &&
+    !entry.overriddenByItemId
+      ? [{ ...entry, versionId: entry.approvedVersionId }]
+      : [],
+  );
+}
+
 export async function retrievableKnowledge(
   db: Db,
   actor: Actor,
@@ -353,24 +442,15 @@ export async function retrievableKnowledge(
   dataSourceId?: string,
 ) {
   const found = await listKnowledge(db, actor, workspaceId, { dataSourceId });
-  return found
-    .flatMap(
-      (entry) =>
-        entry.approvedVersionId &&
-        entry.state === 'active' &&
-        !entry.hidden &&
-        !entry.overriddenByItemId
-          ? [{ ...entry, versionId: entry.approvedVersionId }]
-          : [],
-      // Who approved is for the screens, never for a model.
-    )
-    .map(({ approvedByName, ...entry }) => entry);
+  // Who approved is for the screens, never for a model.
+  return retrievableOf(found).map(({ approvedByName, ...entry }) => entry);
 }
 
 /**
  * Those of these versions that are not hidden from the actor now (K9): of the organization or of
  * this workspace, readable by them, and about no closed table or gone data source. `current` is
- * false once another version is in use or the item was deprecated.
+ * false once another version is in use, the item was deprecated or it is not used. `moved` says
+ * that its database moved after a person last vouched for it.
  */
 export async function openVersions(
   db: Executor,
@@ -378,7 +458,13 @@ export async function openVersions(
   workspaceId: string,
   versionIds: string[],
 ) {
-  type Open = { itemId: string; title: string; approvedAt: Date | null; current: boolean };
+  type Open = {
+    itemId: string;
+    title: string;
+    approvedAt: Date | null;
+    current: boolean;
+    moved: boolean;
+  };
   const open = new Map<string, Open>();
   if (versionIds.length === 0) return open;
   const rows = await db
@@ -393,7 +479,7 @@ export async function openVersions(
       ),
     );
   const items = [...new Map(rows.map(({ item }) => [item.id, item])).values()];
-  for (const { item, versions, hidden } of await presentAll(db, actor, items)) {
+  for (const { item, versions, hidden, notUsed } of await presentAll(db, actor, items)) {
     if (hidden) continue;
     for (const version of versions) {
       if (version.hidden || !versionIds.includes(version.id)) continue;
@@ -401,7 +487,8 @@ export async function openVersions(
         itemId: item.id,
         title: version.title,
         approvedAt: wasApproved(version) ? version.reviewedAt : null,
-        current: item.state === 'active' && item.approvedVersionId === version.id,
+        current: item.state === 'active' && item.approvedVersionId === version.id && !notUsed,
+        moved: version.moved,
       });
     }
   }
@@ -419,5 +506,6 @@ export async function getKnowledgeVersion(
   const id = parseId(versionId);
   const found = (await openVersions(db, actor, workspaceId, [id])).get(id);
   if (!found) throw notFound();
-  return found;
+  const { moved, ...version } = found;
+  return version;
 }

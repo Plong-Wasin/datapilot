@@ -140,7 +140,9 @@ async function tenant() {
 const ORG = '/api/organizations/:organizationId';
 const WS = `${ORG}/workspaces/:workspaceId`;
 const SOURCE = `${WS}/data-sources/:dataSourceId`;
+const read = { approvedVersionId: null, openVersion: null };
 const wording = () => ({ title: 'Taken', body: 'Taken', save: 'approve' });
+const changed = () => ({ ...wording(), read });
 /** The knowledge routes, the same for the organization and for a workspace. */
 const knowledge = (
   base: string,
@@ -152,11 +154,12 @@ const knowledge = (
     ['POST', `${base}/knowledge`, () => ({ ...wording(), type: 'term' })],
     ['GET', item],
     ['DELETE', item],
-    ['POST', `${item}/versions`, wording],
+    ['POST', `${item}/versions`, changed],
     ['POST', `${version}/submit`],
     ['POST', `${version}/approve`, () => ({ approvedVersionId: null })],
     ['POST', `${version}/reject`, () => ({ note: 'No' })],
-    ['POST', `${version}/restore`, () => ({ save: 'draft' })],
+    ['POST', `${version}/restore`, () => ({ save: 'draft', read })],
+    ['POST', `${item}/confirm`, () => ({ versionId: crypto.randomUUID() })],
     ['POST', `${item}/deprecate`],
     ['POST', `${item}/reactivate`],
   ];
@@ -166,6 +169,7 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ...knowledge(WS),
   ['GET', `${WS}/knowledge/versions/:versionId`],
   ['GET', `${WS}/knowledge/conflicts`],
+  ['POST', `${SOURCE}/knowledge/confirm`],
   ['GET', `${WS}/runs/:runId/knowledge`],
   [
     'POST',

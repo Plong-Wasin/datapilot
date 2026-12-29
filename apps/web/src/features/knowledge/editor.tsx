@@ -1,15 +1,28 @@
 // Writing a new item and changing one.
 import type { KnowledgeSave } from '@datapilot/contracts';
+import { useRef } from 'react';
 import { LoadFailure, Loading, NoPermission, Page } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import { type ApiError, call } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
-import { type Access, currentVersion, getItem, itemApi, knowledgeApi, type Place } from './api';
-import { Conflict } from './conflict';
+import {
+  type Access,
+  currentVersion,
+  getItem,
+  type Item,
+  itemApi,
+  knowledgeApi,
+  type Place,
+  readOf,
+} from './api';
+import { Conflict, Moved } from './conflict';
 import { contentOf, type Draft, draftOf, emptyDraft, isSource } from './draft';
 import { FeedbackContext } from './feedback';
 import { type Action, KnowledgeForm } from './form';
 import type { Nav } from './nav';
+
+/** The item being changed, and where to note that its writer has now seen it as it is. */
+export type Seen = { itemId: string; onRead: (item: Item) => void };
 
 function useActions(access: Access) {
   const t = useI18n().t.knowledge;
@@ -30,11 +43,14 @@ const helpFor = (t: ReturnType<typeof useI18n>['t']['knowledge'], access: Access
       : t.saveHelpOrganization;
 
 /** A refusal that names what stood in the way. */
-export function useRefusal(nav: Nav) {
+export function useRefusal(nav: Nav, seen?: Seen) {
   const { t } = useI18n();
   return (place: Place) =>
     (error: ApiError, draft: Draft, save: KnowledgeSave, close: () => void) => {
       const itemId = error.details?.itemId;
+      if (error.code === 'KNOWLEDGE_MOVED' && seen) {
+        return <Moved place={place} draft={draft} {...seen} />;
+      }
       if (error.code === 'KNOWLEDGE_CONFLICT') {
         return (
           <Conflict
@@ -125,7 +141,13 @@ export function KnowledgeEdit({
 }) {
   const t = useI18n().t.knowledge;
   const actions = useActions(access);
-  const refusal = useRefusal(nav);
+  const read = useRef<ReturnType<typeof readOf>>(null);
+  const refusal = useRefusal(nav, {
+    itemId,
+    onRead: (item) => {
+      read.current = readOf(item);
+    },
+  });
   const loaded = useLoad(`edit/${itemId}`, () => getItem(place, itemId));
   if (!access.write) return <NoPermission />;
   if (loaded.error) {
@@ -155,7 +177,13 @@ export function KnowledgeEdit({
         actions={actions}
         help={helpFor(t, access, place)}
         send={async (draft, save) => {
-          await call(itemApi(place, itemId).versions.post({ ...contentOf(draft), save }));
+          await call(
+            itemApi(place, itemId).versions.post({
+              ...contentOf(draft),
+              save,
+              read: read.current ?? readOf(item),
+            }),
+          );
           nav.go({ screen: 'item', place, itemId });
         }}
         refusal={refusal(place)}

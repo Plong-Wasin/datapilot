@@ -13,7 +13,14 @@ import {
   saveKnowledgeVersion,
   submitKnowledgeVersion,
 } from './index.ts';
-import { createKnowledgeWorld, type KnowledgeWorld, refused, term, write } from './testing.ts';
+import {
+  createKnowledgeWorld,
+  type KnowledgeWorld,
+  readOf,
+  refused,
+  term,
+  write,
+} from './testing.ts';
 
 let database: TestDatabase;
 beforeAll(async () => {
@@ -36,6 +43,7 @@ describe('versions', () => {
     const next = await saveKnowledgeVersion(w.deps, w.people.analyst, w.workspaceId, item.id, {
       ...edit,
       save: 'submit',
+      read: await readOf(w.db, item.id),
     });
     const seen = await read(w, item.id);
     expect(seen.approvedVersionId).toBe(item.versionId);
@@ -58,6 +66,7 @@ describe('versions', () => {
       title: 'Churn',
       body: 'Lost customers.',
       save: 'draft',
+      read: await readOf(w.db, item.id),
     });
     expect(again.versionId).toBe(item.versionId);
     await submitKnowledgeVersion(w.db, w.people.analyst, w.workspaceId, item.id, item.versionId);
@@ -73,6 +82,7 @@ describe('versions', () => {
       title: 'AOV',
       body: 'Another reading.',
       save: 'submit',
+      read: await readOf(w.db, item.id),
     });
     await expect(second).rejects.toMatchObject({
       status: 409,
@@ -83,6 +93,7 @@ describe('versions', () => {
       title: 'AOV',
       body: 'Better.',
       save: 'submit',
+      read: await readOf(w.db, item.id),
     });
     expect(await statuses(w, item.id)).toEqual(['2 pending', '1 superseded']);
   });
@@ -126,7 +137,7 @@ describe('versions', () => {
       w.workspaceId,
       item.id,
       item.versionId,
-      { save: 'draft' },
+      { save: 'draft', read: await readOf(w.db, item.id) },
     );
     expect(await statuses(w, item.id)).toEqual(['2 draft', '1 rejected']);
     expect(again.versionId).not.toBe(item.versionId);
@@ -138,10 +149,12 @@ describe('versions', () => {
     await saveKnowledgeVersion(w.deps, w.people.admin, w.workspaceId, item.id, {
       ...edit,
       save: 'approve',
+      read: await readOf(w.db, item.id),
     });
     const before = (await read(w, item.id)).versions;
     await restoreKnowledgeVersion(w.deps, w.people.admin, w.workspaceId, item.id, item.versionId, {
       save: 'approve',
+      read: await readOf(w.db, item.id),
     });
     const after = (await read(w, item.id)).versions;
     expect(after[0]).toMatchObject({ number: 3, status: 'approved', body: 'What it means.' });
@@ -189,6 +202,7 @@ describe('approval of what was read (K2)', () => {
       title: 'Refund',
       body: 'Changed.',
       save: 'submit',
+      read: await readOf(w.db, item.id),
     });
     const approve = (versionId: string, approvedVersionId: string | null) =>
       approveKnowledgeVersion(w.deps, w.people.admin, w.workspaceId, item.id, versionId, {
@@ -236,6 +250,7 @@ describe('conflicts, deletion and deprecation (K11, K13)', () => {
       title: 'ONE',
       body: '',
       save: 'draft',
+      read: await readOf(w.db, other.id),
     });
     expect(await refused(rename)).toBe('409 KNOWLEDGE_CONFLICT');
     const rejected = await write(w, term('Three', { save: 'submit' }), w.people.analyst);
@@ -269,6 +284,7 @@ describe('conflicts, deletion and deprecation (K11, K13)', () => {
       title: 'Old',
       body: 'New text.',
       save: 'submit',
+      read: await readOf(w.db, item.id),
     });
     await deprecateKnowledge(w.db, w.people.admin, w.workspaceId, item.id);
     const seen = await read(w, item.id);
@@ -277,6 +293,7 @@ describe('conflicts, deletion and deprecation (K11, K13)', () => {
     const onDeprecated = saveKnowledgeVersion(w.deps, w.people.admin, w.workspaceId, item.id, {
       ...edit,
       save: 'approve',
+      read: await readOf(w.db, item.id),
     });
     expect(await refused(onDeprecated)).toBe('409 KNOWLEDGE_DEPRECATED');
 
@@ -304,7 +321,7 @@ describe('conflicts, deletion and deprecation (K11, K13)', () => {
       w.workspaceId,
       item.id,
       item.versionId,
-      { save: 'submit' },
+      { save: 'submit', read: await readOf(w.db, item.id) },
     );
     await approveKnowledgeVersion(
       w.deps,
@@ -332,5 +349,66 @@ describe('conflicts, deletion and deprecation (K11, K13)', () => {
     ]);
     expect(entries[0]?.changedFields).toContain('title');
     expect(JSON.stringify(entries)).not.toContain('Audited');
+  });
+});
+
+describe('saving names what was read', () => {
+  const save = (
+    w: KnowledgeWorld,
+    id: string,
+    read: Awaited<ReturnType<typeof readOf>>,
+    body: string,
+    how: 'draft' | 'submit' | 'approve',
+    actor = w.people.admin,
+  ) =>
+    saveKnowledgeVersion(w.deps, actor, w.workspaceId, id, {
+      title: 'Net sales',
+      body,
+      save: how,
+      read,
+    });
+  const moved = '409 KNOWLEDGE_MOVED';
+
+  test('a save from an older approved version overwrites nothing', async () => {
+    const w = await world();
+    const item = await write(w, term('Net sales'));
+    const read = await readOf(w.db, item.id);
+    await save(w, item.id, read, 'A: excludes VAT', 'approve');
+    for (const how of ['draft', 'submit', 'approve'] as const) {
+      expect(await refused(save(w, item.id, read, 'B', how, w.people.owner))).toBe(moved);
+    }
+    const restore = restoreKnowledgeVersion(
+      w.deps,
+      w.people.admin,
+      w.workspaceId,
+      item.id,
+      item.versionId,
+      { save: 'approve', read },
+    );
+    expect(await refused(restore)).toBe(moved);
+    expect(await statuses(w, item.id)).toEqual(['2 approved', '1 superseded']);
+  });
+
+  test('a draft changed by another is not overwritten', async () => {
+    const w = await world();
+    const item = await write(w, term('Net sales'));
+    await save(w, item.id, await readOf(w.db, item.id), 'analyst draft', 'draft', w.people.analyst);
+    const read = await readOf(w.db, item.id);
+    await save(w, item.id, read, 'admin other draft', 'draft');
+    expect(await refused(save(w, item.id, read, 'stale', 'draft', w.people.analyst))).toBe(moved);
+    // Nor one that was made while they wrote.
+    const none = { approvedVersionId: item.versionId, openVersion: null };
+    expect(await refused(save(w, item.id, none, 'stale', 'draft', w.people.analyst))).toBe(moved);
+  });
+
+  test('a request without it is not accepted', async () => {
+    const w = await world();
+    const item = await write(w, term('Net sales'));
+    const call = saveKnowledgeVersion(w.deps, w.people.admin, w.workspaceId, item.id, {
+      title: 'Net sales',
+      body: '',
+      save: 'draft',
+    } as never);
+    expect(await refused(call)).toBe('422 VALIDATION');
   });
 });

@@ -14,6 +14,7 @@ import {
   itemApi,
   knowledgeApi,
   type Place,
+  readOf,
 } from '../knowledge/api';
 import { contentOf, type Draft, draftOf, emptyDraft, isSource } from '../knowledge/draft';
 import { useRefusal } from '../knowledge/editor';
@@ -65,7 +66,18 @@ export function Correct(props: {
   const [note, setNote] = useState(() => props.evidence.slice(0, NOTE));
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const refusal = useRefusal(props.nav);
+  const read = useRef<ReturnType<typeof readOf>>(null);
+  const refusal = useRefusal(
+    props.nav,
+    itemId
+      ? {
+          itemId,
+          onRead: (now) => {
+            read.current = readOf(now);
+          },
+        }
+      : undefined,
+  );
   const loaded = useLoad(`correct/${itemId}`, async () => (itemId ? getItem(place, itemId) : null));
 
   useEffect(() => heading.current?.focus(), []);
@@ -96,8 +108,15 @@ export function Correct(props: {
             save,
           }),
       );
-    } else if (itemId) await call(itemApi(place, itemId).versions.post({ ...content, save }));
-    else {
+    } else if (itemId && item) {
+      await call(
+        itemApi(place, itemId).versions.post({
+          ...content,
+          save,
+          read: read.current ?? readOf(item),
+        }),
+      );
+    } else {
       await call(
         knowledgeApi(placeFor(draft)).post({
           ...content,

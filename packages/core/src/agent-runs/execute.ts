@@ -229,7 +229,9 @@ async function pastExchanges(db: Db, actor: Actor, run: AgentRun) {
   const exchanges = found.reverse().map((past): Exchange => {
     const question = { role: 'user' as const, content: past.question };
     const seenTables = shareable(past);
-    if (!seenTables || !past.knowledgeVersionIds.every((id) => knowledge.has(id))) {
+    // What was said from a definition of a database that has moved since is not said again.
+    const usable = (id: string) => knowledge.get(id)?.moved === false;
+    if (!seenTables || !past.knowledgeVersionIds.every(usable)) {
       const messages = [question, { role: 'assistant' as const, content: WITHHELD }];
       return { messages, rowExecutionIds: [], seenTables: [], knowledgeVersionIds: [] };
     }

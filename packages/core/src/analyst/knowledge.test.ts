@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { createFakeAdapter, type FakeStep, type FakeTurn } from '@datapilot/ai/testing';
 import type { KnowledgeItemInput } from '@datapilot/contracts';
-import { agentRuns, workspaceMembers } from '@datapilot/db';
-import { eq } from 'drizzle-orm';
+import { agentRuns, dataSources, workspaceMembers } from '@datapilot/db';
+import { eq, sql } from 'drizzle-orm';
 import { DEFAULT_RUN_LIMITS, executeRun } from '../agent-runs/execute.ts';
 import { silentAnnouncer } from '../agent-runs/testing.ts';
 import type { RunTool } from '../agent-runs/tools.ts';
@@ -10,6 +10,7 @@ import { askQuestion, startConversation } from '../conversations/index.ts';
 import { setAllowedTables, updateDataSource } from '../data-sources/index.ts';
 import { createWorld } from '../data-sources/testing.ts';
 import {
+  confirmKnowledge,
   createKnowledge,
   deprecateKnowledge,
   getKnowledge,
@@ -17,6 +18,7 @@ import {
   rejectKnowledgeVersion,
   saveKnowledgeVersion,
 } from '../knowledge/index.ts';
+import { readOf } from '../knowledge/testing.ts';
 import { createLogger } from '../logger.ts';
 import { createAnalyst } from './index.ts';
 
@@ -320,6 +322,7 @@ test('a changed or deprecated definition keeps the earlier answer, and the agent
     title: 'Refund',
     body: 'Changed.',
     save: 'approve',
+    read: await readOf(data.db, changed.id),
   });
   await deprecateKnowledge(data.db, at.admin, at.workspaceId, gone.id);
   const { run, model } = await ask('Still true?', turns(limit()));
@@ -504,4 +507,93 @@ test('the analyst is told what a query example is and not to copy its dates', as
   const system = JSON.stringify(model.calls[0]?.systemPrompts);
   expect(system).toContain('`query` is a query people checked');
   expect(system).toContain('never copy a date written in it');
+});
+
+test('after a move the old definition is not seen, and after the confirmation it is', async () => {
+  const at = await setup();
+  const item = await at.write('moved_term', {
+    body: 'status 3 means old_database_refund',
+    dataSourceId: at.source.id,
+  });
+  const look = () => turns(search('moved_term'), get(item.id), call('answer', { limit: 'Seen.' }));
+  const before = await at.ask('What is it?', look);
+  expect(sent(before.model)).toContain('old_database_refund');
+
+  await at.data.db
+    .update(dataSources)
+    .set({ repointedAt: sql`clock_timestamp()` })
+    .where(eq(dataSources.id, at.source.id));
+  const moved = await at.ask('And now?', look);
+  expect(sent(moved.model)).not.toContain('old_database_refund');
+
+  await confirmKnowledge(at.data.db, at.at.admin, at.at.workspaceId, item.id, {
+    versionId: item.versionId,
+  });
+  const after = await at.ask('Confirmed?', look);
+  expect(sent(after.model)).toContain('old_database_refund');
+});
+
+test('an answer that rests on a definition states only its numbers and the question’s', async () => {
+  const at = await setup();
+  const item = await at.write('Grace', { body: 'Refunds are open for ๓๐ days, up to 1,500.' });
+  const says = (text: string) =>
+    `root = Stack([t, used])\nt = Text(${JSON.stringify(text)})\nused = KnowledgeCard(${JSON.stringify(item.versionId)})`;
+  const answer = (text: string) => call('answer', { program: says(text) });
+  const { run, model } = await at.ask('Is 7 days within the grace period?', () =>
+    turns(
+      get(item.id),
+      answer('Revenue last month was 9,000,000 THB.'),
+      answer('1. Yes: 7 days is within 30 days.\n2. Up to 1500.'),
+    ),
+  );
+  expect(results(model).join()).toContain('it states 9000000');
+  expect(results(model).join()).toContain('The answer was not accepted');
+  expect(run.answer).toContain('within 30 days');
+});
+
+test('without a data source, a wider item says where a narrower one applies', async () => {
+  const at = await setup();
+  const wide = await at.write('Net sales');
+  const narrow = await at.write('Net sales', { dataSourceId: at.source.id });
+  const { model } = await at.ask('Net sales?', () =>
+    turns(search('Net sales'), get(wide.id), limit()),
+  );
+  const overridden = `"overriddenFor":[{"dataSourceId":"${at.source.id}","itemId":"${narrow.id}"}]`;
+  const [searched, read] = results(model);
+  expect(searched).toContain(overridden);
+  expect(read).toContain(overridden);
+  expect(JSON.stringify(model.calls[0]?.systemPrompts)).toContain('overriddenFor');
+});
+
+test('one search reads the list of items once', async () => {
+  const at = await setup();
+  for (const title of ['one', 'two', 'three'])
+    await at.write(title, { dataSourceId: at.source.id });
+  const pool = (at.data.db as unknown as { $client: { query: (...args: unknown[]) => unknown } })
+    .$client;
+  const original = pool.query;
+  let reads = 0;
+  const { run } = await at.ask('Look', () => turns(search('one'), limit()), {
+    tools: (tools) =>
+      tools.map((each) =>
+        each.name !== 'search_knowledge'
+          ? each
+          : {
+              ...each,
+              run: async (input, context) => {
+                pool.query = (query, ...rest) => {
+                  if (/from "knowledge_items"/.test((query as { text: string }).text)) reads += 1;
+                  return original.call(pool, query, ...rest);
+                };
+                try {
+                  return await each.run(input, context);
+                } finally {
+                  pool.query = original;
+                }
+              },
+            },
+      ),
+  });
+  expect(run.status).toBe('completed');
+  expect(reads).toBe(1);
 });

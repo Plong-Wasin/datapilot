@@ -226,6 +226,7 @@ describe('the definitions an answer used', () => {
       title: 'Net sales',
       body: 'Sales less tax.',
       save: 'approve',
+      read: { approvedVersionId: made.versionId, openVersion: null },
     });
     thread(at.place, run.conversationId);
     await see(words.changed);
@@ -344,6 +345,7 @@ describe('a correction', () => {
       title: 'Net sales',
       body: 'Sales less tax.',
       save: 'submit',
+      read: { approvedVersionId: made.versionId, openVersion: null },
     });
     const run = await at.answered(at.actor, [made.versionId]);
     thread(at.place, run.conversationId);

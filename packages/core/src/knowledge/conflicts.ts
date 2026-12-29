@@ -10,12 +10,12 @@ import { dataSources } from '@datapilot/db';
 import { inArray } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { allowedObjects, type DataDeps, DIALECTS } from '../data-sources/index.ts';
-import { listKnowledge, versionsOf } from './read.ts';
+import { entriesOf, type KnowledgeView, readKnowledge } from './read.ts';
 
-type Entry = Awaited<ReturnType<typeof listKnowledge>>[number];
+type Entry = ReturnType<typeof entriesOf>[number];
 
 const isInUse = (entry: Entry) =>
-  !!entry.approvedVersionId && entry.state === 'active' && !entry.hidden;
+  !!entry.approvedVersionId && entry.state === 'active' && !entry.hidden && !entry.notUsed;
 
 /** What one list says is overridden in it, added to `into` once for each pair of items. */
 function collectOverrides(entries: Entry[], into: Map<string, KnowledgeOverride>) {
@@ -119,8 +119,16 @@ export async function findKnowledgeConflicts(
   actor: Actor,
   workspaceId: string,
 ): Promise<KnowledgeConflicts> {
+  return conflictsOf(deps, await readKnowledge(deps.db, actor, workspaceId));
+}
+
+/** The same, for a caller that has read the whole workspace already. */
+export async function conflictsOf(
+  deps: DataDeps,
+  views: KnowledgeView[],
+): Promise<KnowledgeConflicts> {
   const { db } = deps;
-  const all = await listKnowledge(db, actor, workspaceId);
+  const all = entriesOf(views);
   const sourceIds = [
     ...new Set(all.flatMap((entry) => (entry.hidden ? [] : (entry.dataSourceId ?? [])))),
   ];
@@ -132,17 +140,15 @@ export async function findKnowledgeConflicts(
   collectOverrides(all, overrides);
 
   for (const source of sources) {
-    const entries = await listKnowledge(db, actor, workspaceId, { dataSourceId: source.id });
+    const entries = entriesOf(views, source.id);
     collectOverrides(entries, overrides);
     const inUse = entries.filter(
       (entry) => isInUse(entry) && !entry.overriddenByItemId && entry.dataSourceId === source.id,
     );
-    const versions = await versionsOf(
-      db,
-      inUse.map((entry) => entry.id),
-    );
     const items = inUse.flatMap((entry) => {
-      const version = versions.get(entry.id)?.find((each) => each.id === entry.approvedVersionId);
+      const version = views
+        .find((view) => view.item.id === entry.id)
+        ?.versions.find((each) => each.id === entry.approvedVersionId);
       return version
         ? [{ itemId: entry.id, versionId: version.id, title: entry.title, entry, version }]
         : [];
