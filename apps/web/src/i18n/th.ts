@@ -1,4 +1,5 @@
 import { dataSourceErrorsTh, dataSourcesTh } from '../features/data-sources/messages.th';
+import { modelErrorsTh, modelsTh } from '../features/models/messages.th';
 import type { Messages } from './en';
 
 // Compounds that Thai line breaking splits mid-word, with `|` at syllable boundaries.
@@ -207,8 +208,10 @@ const written: Messages = {
     noToken: 'หน้านี้ต้องเปิดจากลิงก์คำเชิญ ให้เปิดลิงก์เต็มที่คุณได้รับ',
   },
   dataSources: dataSourcesTh,
+  models: modelsTh,
   errors: {
     ...dataSourceErrorsTh,
+    ...modelErrorsTh,
     generic: 'เกิดข้อผิดพลาด ลองอีกครั้ง',
     network: 'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจการเชื่อมต่อแล้วลองอีกครั้ง',
     noPermissionTitle: 'คุณไม่มีสิทธิ์เข้าหน้านี้',

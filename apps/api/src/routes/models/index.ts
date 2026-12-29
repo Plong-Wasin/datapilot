@@ -1,23 +1,31 @@
 import {
   modelChoiceInput,
   modelChoiceQuery,
+  modelTestInput,
   providerConnectionInput,
   providerConnectionUpdateInput,
 } from '@datapilot/contracts';
 import {
   createProviderConnection,
+  currentModel,
   deleteProviderConnection,
   getOrganizationModelChoice,
   getWorkspaceModelChoice,
   listProviderConnections,
   type ModelDeps,
   setModelChoice,
+  testModel,
   updateProviderConnection,
 } from '@datapilot/core';
 import { Elysia } from 'elysia';
+import type { Server } from 'elysia/universal';
 import { type IdentityDeps, session } from '../../auth/plugin.ts';
 
 export type ModelRouteDeps = IdentityDeps & { models: ModelDeps };
+
+/** A test waits up to 20 seconds for the provider; the server's own limit is shorter. */
+const patient = ({ server, request }: { server: Server | null; request: Request }) =>
+  server?.timeout(request, 30);
 
 export function modelRoutes(deps: ModelRouteDeps) {
   const { db, models } = deps;
@@ -48,6 +56,23 @@ export function modelRoutes(deps: ModelRouteDeps) {
       await deleteProviderConnection(db, actor, params.connectionId);
       return { ok: true };
     })
+    .post(
+      '/model-test',
+      async ({ actorFor, params, body }) =>
+        testModel(models, await actorFor(params.organizationId), {}, body),
+      { body: modelTestInput, beforeHandle: patient },
+    )
+    .post(
+      '/workspaces/:workspaceId/model-test',
+      async ({ actorFor, params, body }) => {
+        const actor = await actorFor(params.organizationId);
+        return testModel(models, actor, { workspaceId: params.workspaceId }, body);
+      },
+      { body: modelTestInput, beforeHandle: patient },
+    )
+    .get('/workspaces/:workspaceId/current-model', async ({ actorFor, params }) =>
+      currentModel(models, await actorFor(params.organizationId), params.workspaceId),
+    )
     .get('/model-choice', async ({ actorFor, params }) =>
       getOrganizationModelChoice(db, await actorFor(params.organizationId)),
     )

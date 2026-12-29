@@ -24,6 +24,8 @@ const server = Bun.serve({
     if (pathname.startsWith('/api/')) {
       // An event stream may stay quiet for longer than the idle timeout.
       if (request.headers.get('accept') === 'text/event-stream') server.timeout(request, 0);
+      // A model test waits up to 20 seconds for the provider.
+      else if (pathname.endsWith('/model-test')) server.timeout(request, 30);
       try {
         return await proxyToApi(request, apiUrl, server.requestIP(request)?.address);
       } catch {

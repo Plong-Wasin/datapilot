@@ -139,11 +139,46 @@ describe('provider keys', () => {
           .from(auditEntries)
           .where(eq(auditEntries.organizationId, at.organizationId)),
       ];
-      expect(JSON.stringify(answers)).not.toContain(KEY);
-      expect(Bun.inspect(logged)).not.toContain(KEY);
+      // Admins see the last four characters of a key, and nothing longer.
+      expect(JSON.stringify(answers)).not.toContain(KEY.slice(-5));
+      expect(Bun.inspect(logged)).not.toContain(KEY.slice(-4));
     } finally {
       for (const spy of spies) spy.mockRestore();
     }
+  });
+
+  test('admins see the last four characters of a long key, and nobody else any', async () => {
+    const at = await tenant();
+    const long = await createProviderConnection(
+      deps(),
+      at.owner,
+      local('long', 'key-0123456-wxyz'),
+    );
+    const short = await createProviderConnection(
+      deps(),
+      at.owner,
+      local('short', 'key-012345-wxyz'),
+    );
+    expect(long).toMatchObject({ keyTail: 'wxyz', keyUnreadable: false });
+    expect(short).toMatchObject({ hasKey: true, keyTail: null, keyUnreadable: false });
+    const others = [
+      await getWorkspaceModelChoice(deps(), at.owner, at.workspaceId),
+      await database.db
+        .select()
+        .from(auditEntries)
+        .where(eq(auditEntries.organizationId, at.organizationId)),
+    ];
+    expect(JSON.stringify(others)).not.toContain('wxyz');
+
+    // A key this server can no longer read does not break the list.
+    const changed = deps({
+      keyring: { currentId: '1', keys: new Map([['1', Buffer.alloc(32, 9)]]) },
+    });
+    const { connections } = await listProviderConnections(changed, at.owner);
+    expect(connections.map((each) => [each.keyTail, each.keyUnreadable])).toEqual([
+      [null, true],
+      [null, true],
+    ]);
   });
 
   test('a ciphertext moved to another connection fails to decrypt', async () => {
