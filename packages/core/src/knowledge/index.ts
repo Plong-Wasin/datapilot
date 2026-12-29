@@ -34,6 +34,12 @@ import {
 
 export type { Reference } from './content.ts';
 export {
+  type ProposalContent,
+  type ProposalSource,
+  proposeKnowledge,
+  proposeKnowledgeUpdate,
+} from './propose.ts';
+export {
   getKnowledge,
   type KnowledgeItem,
   type KnowledgeVersion,
@@ -77,11 +83,12 @@ const audit = (
 /** K11: one item in use or in the making per type, scope and normalised title. */
 async function refuseConflict(
   tx: Tx,
+  actor: Actor,
   item: Scope & { id?: string; organizationId: string; type: KnowledgeType },
   titles: string[],
 ) {
   const rows = await tx
-    .select({ id: knowledgeItems.id, title: knowledgeVersions.title })
+    .select({ item: knowledgeItems, title: knowledgeVersions.title })
     .from(knowledgeItems)
     .innerJoin(knowledgeVersions, eq(knowledgeVersions.itemId, knowledgeItems.id))
     .where(
@@ -99,11 +106,18 @@ async function refuseConflict(
       ),
     );
   const wanted = new Set(titles.map(normaliseTitle));
-  const other = rows.find((row) => row.id !== item.id && wanted.has(normaliseTitle(row.title)));
+  const other = rows.find(
+    (row) => row.item.id !== item.id && wanted.has(normaliseTitle(row.title)),
+  );
   if (other) {
-    throw new AppError(409, 'KNOWLEDGE_CONFLICT', 'An item with this title already exists here', {
-      itemId: other.id,
-    });
+    // One the actor cannot see is not named.
+    const seen = await viewItem(tx, actor, other.item).catch(() => undefined);
+    throw new AppError(
+      409,
+      'KNOWLEDGE_CONFLICT',
+      'An item with this title already exists here',
+      seen && { itemId: other.item.id },
+    );
   }
 }
 
@@ -171,7 +185,7 @@ export async function createKnowledge(
   return changeOrganization(deps.db, actor, async (tx, current) => {
     await requireScope(tx, current, workspaceId, needed(save));
     const place = { ...scope, organizationId: current.organizationId, type };
-    await refuseConflict(tx, place, [stored.title]);
+    await refuseConflict(tx, current, place, [stored.title]);
     const [item] = await tx
       .insert(knowledgeItems)
       .values({ ...place, subject: normaliseTitle(stored.title) })
@@ -242,7 +256,7 @@ export async function saveKnowledgeVersion(
     if (open?.status === 'pending' && open.authorUserId !== current.userId) {
       throw waiting(item.id, open.id);
     }
-    await refuseConflict(tx, item, [stored.title]);
+    await refuseConflict(tx, current, item, [stored.title]);
     const values = {
       ...stored,
       authorUserId: current.userId,
@@ -329,7 +343,7 @@ export async function approveKnowledgeVersion(
       throw moved();
     }
     const title = stored?.title ?? version.title;
-    await refuseConflict(tx, item, [title]);
+    await refuseConflict(tx, current, item, [title]);
     if (item.approvedVersionId) await supersede(tx, item.approvedVersionId);
     let approved = version.id;
     if (stored) {
@@ -421,7 +435,7 @@ export async function restoreKnowledgeVersion(
     if (old.status === 'draft' || old.status === 'pending') throw moved();
     const open = openVersion(found.versions);
     if (open) throw waiting(item.id, open.id);
-    await refuseConflict(tx, item, [stored.title]);
+    await refuseConflict(tx, current, item, [stored.title]);
     if (save === 'approve' && item.approvedVersionId) await supersede(tx, item.approvedVersionId);
     const version = await insertVersion(tx, item, found.next, {
       ...stored,
@@ -496,7 +510,7 @@ export function reactivateKnowledge(
     const titles = versions
       .filter((each) => ['draft', 'pending', 'approved'].includes(each.status))
       .map((each) => each.title);
-    await refuseConflict(tx, item, titles);
+    await refuseConflict(tx, current, item, titles);
     await tx.update(knowledgeItems).set({ state: 'active' }).where(eq(knowledgeItems.id, item.id));
     await audit(tx, current, item, 'reactivated', ['state']);
   });

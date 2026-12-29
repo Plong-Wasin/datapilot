@@ -110,6 +110,18 @@ _Avoid_: Suggestion, recommendation
 A person's decision that a knowledge version is true and may be used in analysis. Only people approve.
 _Avoid_: Verify, confirm, publish
 
+**Send back**:
+A person's decision that a waiting version is not right, with a note. Someone who may write can start again from it.
+_Avoid_: Decline, return
+
+**Deprecate**:
+Marking an approved knowledge item as no longer true. It stays readable and is not used in analysis.
+_Avoid_: Archive, retire, delete
+
+**Discovery**:
+A search by DataPilot through a data source's schema that ends in proposals.
+_Avoid_: Scan, learning, training
+
 **Origin**:
 How a knowledge version came to exist: written by a person, inferred by AI, discovered in a database, or imported.
 _Avoid_: Source (it reads as data source)
