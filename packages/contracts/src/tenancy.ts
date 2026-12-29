@@ -5,7 +5,12 @@ import { organizationRole, workspaceRole } from './roles.ts';
 const name = z.string().trim().min(1).max(100);
 
 export const organizationInput = z.object({ name });
-export const workspaceInput = z.object({ name });
+/** Which names are zones is the runtime's to say: `timeZoneName`. */
+const timeZone = z.string().max(64);
+export const workspaceInput = z.object({ name, timeZone: timeZone.optional() });
+export const workspaceUpdateInput = z
+  .object({ name: name.optional(), timeZone: timeZone.optional() })
+  .refine((input) => input.name !== undefined || input.timeZone !== undefined);
 export const memberRoleInput = z.object({ role: organizationRole });
 export const workspaceMemberInput = z.object({ memberId: z.string(), role: workspaceRole });
 export const workspaceMemberRoleInput = z.object({ role: workspaceRole });
@@ -17,3 +22,16 @@ export const invitationInput = z.object({
 });
 export const acceptInvitationInput = z.object({ token: z.string().min(1).max(200) });
 export const previewInvitationInput = acceptInvitationInput;
+
+/**
+ * The runtime's spelling of an IANA time zone name, older names included, or `undefined` for one
+ * it does not know. An offset such as `+07:00` is not a name.
+ */
+export function timeZoneName(value: string): string | undefined {
+  try {
+    const { timeZone } = new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions();
+    return /^[+-]/.test(timeZone) ? undefined : timeZone;
+  } catch {
+    return undefined;
+  }
+}

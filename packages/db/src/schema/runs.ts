@@ -37,6 +37,8 @@ export const agentRuns = pgTable(
     authorUserId: text('author_user_id').notNull(),
     status: agentRunStatusEnum('status').notNull().default('queued'),
     question: text('question').notNull(),
+    /** The workspace's zone when the run counted, so that a later change cannot relabel it. */
+    timeZone: text('time_zone').notNull().default('UTC'),
     answer: text('answer'),
     /** The model messages of the completed run, as JSON text, for later questions. */
     transcript: text('transcript'),

@@ -54,6 +54,8 @@ export const workspaces = pgTable(
     id: id(),
     organizationId: organizationId(),
     name: text('name').notNull(),
+    /** IANA name. Days and months of the workspace's answers and screens are counted in it. */
+    timeZone: text('time_zone').notNull().default('UTC'),
     createdAt: createdAt(),
   },
   // Children of a workspace point at this pair, never at `id` alone (T1).

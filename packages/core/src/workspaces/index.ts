@@ -1,4 +1,4 @@
-import type { WorkspaceRole } from '@datapilot/contracts';
+import { timeZoneName, type WorkspaceRole } from '@datapilot/contracts';
 import { organizationMembers, user, workspaceMembers, workspaces } from '@datapilot/db';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
@@ -13,12 +13,26 @@ import {
 import { recordAudit } from '../audit/index.ts';
 import { AppError } from '../errors.ts';
 
-export function createWorkspace(db: Db, actor: Actor, input: { name: string }) {
+function knownTimeZone(value: string) {
+  const name = timeZoneName(value);
+  if (!name) throw new AppError(422, 'UNKNOWN_TIME_ZONE', 'This time zone is not known');
+  return name;
+}
+
+export function createWorkspace(
+  db: Db,
+  actor: Actor,
+  input: { name: string; timeZone?: string },
+) {
   return changeOrganization(db, actor, async (tx, current) => {
     requireOrganization(current, 'workspace.create');
     const [workspace] = await tx
       .insert(workspaces)
-      .values({ organizationId: current.organizationId, name: input.name })
+      .values({
+        organizationId: current.organizationId,
+        name: input.name,
+        timeZone: knownTimeZone(input.timeZone ?? 'UTC'),
+      })
       .returning();
     if (!workspace) throw new Error('workspace was not inserted');
     await recordAudit(tx, current, {
@@ -26,7 +40,7 @@ export function createWorkspace(db: Db, actor: Actor, input: { name: string }) {
       targetType: 'workspace',
       targetId: workspace.id,
       workspaceId: workspace.id,
-      changedFields: ['name'],
+      changedFields: ['name', 'timeZone'],
     });
     return workspace;
   });
@@ -52,26 +66,33 @@ export function getWorkspace(db: Db, actor: Actor, workspaceId: string) {
   return requireWorkspace(db, actor, workspaceId);
 }
 
-export function renameWorkspace(
+export function updateWorkspace(
   db: Db,
   actor: Actor,
   workspaceId: string,
-  input: { name: string },
+  input: { name?: string; timeZone?: string },
 ) {
   return changeOrganization(db, actor, async (tx, current) => {
     const workspace = await requireWorkspace(tx, current, workspaceId, 'workspace.manage');
+    const name = input.name;
+    const timeZone = input.timeZone === undefined ? undefined : knownTimeZone(input.timeZone);
+    const zoned = timeZone !== undefined && timeZone !== workspace.timeZone;
+    if (name === undefined && !zoned) return workspace;
     const [updated] = await tx
       .update(workspaces)
-      .set({ name: input.name })
+      .set({ name, timeZone })
       .where(eq(workspaces.id, workspace.id))
       .returning();
-    await recordAudit(tx, current, {
-      action: 'workspace.renamed',
-      targetType: 'workspace',
-      targetId: workspace.id,
-      workspaceId: workspace.id,
-      changedFields: ['name'],
-    });
+    const record = (action: string, field: string) =>
+      recordAudit(tx, current, {
+        action,
+        targetType: 'workspace',
+        targetId: workspace.id,
+        workspaceId: workspace.id,
+        changedFields: [field],
+      });
+    if (name !== undefined) await record('workspace.renamed', 'name');
+    if (zoned) await record('workspace.time_zone_changed', 'timeZone');
     return updated;
   });
 }
