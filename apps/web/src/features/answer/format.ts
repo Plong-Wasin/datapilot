@@ -2,7 +2,7 @@
 // text and integers; a float is made only to place a mark on a chart.
 import { NUMERIC_TYPES } from '@datapilot/answer-ui';
 import type { Language } from '@/i18n';
-import { monthLabels } from './axis';
+import { MONTH_COLUMN, monthLabels } from './axis';
 import { wallClock } from './wall-clock';
 
 export type Value = string | number | boolean | null;
@@ -73,8 +73,6 @@ function formatDate(value: string, language: Language, timeZone: string) {
   return { text: shown, ...(read.seconds ? { full: value } : {}) };
 }
 
-const MONTH_COLUMN = /month|เดือน/i;
-
 export interface Shown {
   text: string;
   /** The stored value, when `text` shows less than it. */
@@ -99,9 +97,9 @@ export function formatter(column: Column, values: Value[], language: Language, t
         ...(isRounded(value) ? { full: String(value) } : {}),
       };
     }
+    const month = byMonth.get(value);
+    if (month) return { text: month };
     if (DATE_TYPES.includes(column.type)) {
-      const month = byMonth.get(value);
-      if (month) return { text: month };
       return formatDate(String(value), language, timeZone) ?? { text: String(value) };
     }
     return { text: String(value) };

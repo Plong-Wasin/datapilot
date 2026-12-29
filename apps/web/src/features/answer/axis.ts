@@ -47,6 +47,9 @@ export function tickFormat({ min, max }: Axis, language: Language) {
   return (tick: number) => format.format(tick);
 }
 
+export const MONTH_COLUMN = /month|เดือน/i;
+const MONTH_TEXT = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 /** The labels of a month series in the reader's language, or `null` when it is not one. */
 export function monthLabels(
   values: Value[],
@@ -54,7 +57,9 @@ export function monthLabels(
   language: Language,
   timeZone = 'UTC',
 ): string[] | null {
-  if (!['date', 'timestamp', 'timestamptz'].includes(column.type)) return null;
+  const dated = ['date', 'timestamp', 'timestamptz'].includes(column.type);
+  // Text such as `2026-01` can be a code, so the column has to say that it is a month.
+  if (!dated && !(column.type === 'string' && MONTH_COLUMN.test(column.name))) return null;
   const format = new Intl.DateTimeFormat(language === 'th' ? 'th-TH' : 'en-GB', {
     month: 'short',
     year: 'numeric',
@@ -62,7 +67,8 @@ export function monthLabels(
   });
   const labels: string[] = [];
   for (const value of values) {
-    const read = wallClock(String(value), timeZone);
+    if (!dated && !MONTH_TEXT.test(String(value))) return null;
+    const read = wallClock(dated ? String(value) : `${value}-01`, timeZone);
     // Midnight on the first: a day's length divides what is left.
     if (read?.at.getUTCDate() !== 1 || read.at.getTime() % 86_400_000 !== 0) return null;
     labels.push(format.format(read.at));

@@ -83,3 +83,13 @@ test('a time without a zone and a date are never shifted', () => {
     expect(formatter(column, ['2027-01-01'], 'en', timeZone)('2027-01-01')?.text).toBe('Jan 2027');
   }
 });
+
+test('a month written as text reads as a month, when its column says month', () => {
+  const values = ['2026-01', null, '2026-12'];
+  const show = (name: string, stored: (string | null)[] = values) =>
+    formatter({ name, type: 'string' }, stored, 'th', 'Asia/Bangkok')(stored[0] ?? null)?.text;
+  expect(show('month')).toBe('ม.ค. 2569');
+  // A code can look the same, and a thirteenth month is not one.
+  expect(show('batch_no')).toBe('2026-01');
+  expect(show('month', ['2026-01', '2026-13'])).toBe('2026-01');
+});

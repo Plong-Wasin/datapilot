@@ -13,6 +13,7 @@ import { createLogger } from '../logger.ts';
 import { executeQuery, readResult } from '../query-execution/index.ts';
 import { updateWorkspace } from '../workspaces/index.ts';
 import { createAnalyst, MAX_FAILED_QUERIES } from './index.ts';
+import { analystPrompt } from './prompt.ts';
 import { windowsZone } from './windows-zones.ts';
 
 /** Row values that appear nowhere but in the customer database's rows. */
@@ -646,4 +647,10 @@ test('every zone a workspace can have is one PostgreSQL knows', async () => {
   const { rows } = await world.customer.admin.query('select name from pg_timezone_names');
   const known = new Set(rows.map((row: { name: string }) => row.name));
   expect(Intl.supportedValuesOf('timeZone').filter((zone) => !known.has(zone))).toEqual([]);
+});
+
+test('the prompt asks for months as dates, and for no talk about the work itself', () => {
+  const prompt = analystPrompt(new Date('2026-12-29T00:00:00Z'), 'Asia/Bangkok');
+  expect(prompt).toContain('Return a day, week, month or year column as a date');
+  expect(prompt).toContain('Write about the data, not about yourself');
 });
