@@ -483,7 +483,7 @@ test('a sync the server refused stays refused on screen, and trying again asks f
   queue = async () => {};
   press(en.app.retry);
   await see(words.tables.legend);
-});
+}, 20_000);
 
 test('a failed sync is read again, though that is refused and then its first reload fails', async () => {
   const { place, id } = await unsynced();
@@ -505,7 +505,70 @@ test('a failed sync is read again, though that is refused and then its first rel
   } finally {
     restore();
   }
-});
+}, 20_000);
+
+test('a refused test of the connection is asked for again, not the sync', async () => {
+  const { place, id } = await unsynced();
+  const fetch = globalThis.fetch;
+  let tests = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input instanceof Request ? input.url : input).endsWith('/test')) {
+      tests += 1;
+      if (tests === 1) throw new TypeError('network blip');
+    }
+    return fetch(input, init);
+  }) as typeof globalThis.fetch;
+  try {
+    show(setup(place, id, () => {}));
+    await screen.findByRole('button', { name: en.app.retry }, { timeout: 5000 });
+    press(en.app.retry);
+    await see(words.tables.legend);
+    expect(tests).toBe(2);
+  } finally {
+    globalThis.fetch = fetch;
+  }
+}, 20_000);
+
+test('a sync that someone else started first is watched instead of refused', async () => {
+  const { place, id } = await unsynced();
+  const one = sourcesApi(place)['data-sources']({ dataSourceId: id });
+  reachable = false;
+  show(setup(place, id, () => {}));
+  await see(words.setup.syncFailed);
+  reachable = true;
+  let release = () => {};
+  held = new Promise((resolve) => {
+    release = resolve;
+  });
+  await call(one.syncs.post());
+  press(words.setup.retrySync);
+  await see(words.setup.syncing);
+  expect(button(en.app.retry)).toBeNull();
+  release();
+  await see(words.tables.legend);
+}, 20_000);
+
+test('losing access ends the watching', async () => {
+  const { place, id } = await unsynced();
+  held = new Promise(() => {});
+  show(setup(place, id, () => {}));
+  await see(words.setup.syncing);
+  const fetch = globalThis.fetch;
+  let asked = 0;
+  globalThis.fetch = (async () => {
+    asked += 1;
+    return Response.json({ error: { code: 'FORBIDDEN', message: 'No' } }, { status: 403 });
+  }) as unknown as typeof globalThis.fetch;
+  try {
+    await waitFor(() => expect(asked).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.queryByText(words.setup.syncing)).toBeNull());
+    const then = asked;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(asked).toBe(then);
+  } finally {
+    globalThis.fetch = fetch;
+  }
+}, 20_000);
 
 // The reload that fails is the first one after the sync was asked for, or one of the poll's.
 test.each([

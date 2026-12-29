@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorText, LoadFailure, Loading, Page } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
-import { call } from '@/lib/api';
+import { ApiError, call } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
 import { type Place, sourceApi, syncOpen, type TestResult } from './api';
@@ -54,7 +54,8 @@ export function SetupSource(
     latest?.status !== 'failed';
   // The server took this sync; the reload that shows it may have failed.
   const [taken, setTaken] = useState<string>();
-  const coming = taken !== undefined && !data?.syncs.some((sync) => sync.id === taken);
+  const coming =
+    taken !== undefined && data !== undefined && !data.syncs.some((sync) => sync.id === taken);
 
   /** What was asked for last, to ask for it again when it was refused. */
   const last = useRef(() => {});
@@ -69,7 +70,12 @@ export function SetupSource(
     });
   const sync = () =>
     attempt(async () => {
-      setTaken((await call(api.syncs.post())).id);
+      try {
+        setTaken((await call(api.syncs.post())).id);
+      } catch (error) {
+        // Someone else's is on its way: that one is watched.
+        if (!(error instanceof ApiError && error.code === 'SYNC_IN_PROGRESS')) throw error;
+      }
       await loaded.reload();
     });
 
