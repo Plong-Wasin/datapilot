@@ -485,6 +485,8 @@ describe('the review queue', () => {
     await see('People ask for it often.');
     await see('Questions about sales.');
     await see('Seen in the order totals.');
+    // Found by a discovery, not while somebody asked.
+    await see(fill(words.history.byDiscovery, { name: 'Ann Analyst' }));
     await see(fill(words.review.confidence, { level: words.review.levels.medium }));
     await press(words.review.editFirst);
     type(words.body, 'Ordered in 60 days.');

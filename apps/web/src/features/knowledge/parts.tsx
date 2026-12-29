@@ -2,6 +2,7 @@ import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTimeZone } from '@/components/shell/organization-context';
 import { fill, useI18n } from '@/i18n';
+import type { Version } from './api';
 
 export function useDay() {
   const { language } = useI18n();
@@ -27,6 +28,20 @@ export function useTrust() {
   const day = useDay();
   return (name: string | null, date: string | null) =>
     fill(t.knowledge.trust, { name: name ?? t.knowledge.someone, date: day(date) });
+}
+
+/** Who wrote a version: a person, or DataPilot and on whose behalf. */
+export function useAuthor() {
+  const t = useI18n().t.knowledge;
+  return (version: Version) => {
+    const message =
+      version.origin !== 'ai'
+        ? t.history.byPerson
+        : version.discoveryId
+          ? t.history.byDiscovery
+          : t.history.byAi;
+    return fill(message, { name: version.authorName ?? t.someone });
+  };
 }
 
 /** Something that keeps answers from using an item, or wants a second look. */

@@ -8,7 +8,7 @@ import { fill, useI18n } from '@/i18n';
 import type { Access, Item, Place, Version } from './api';
 import { Difference } from './difference';
 import type { Nav } from './nav';
-import { useDay } from './parts';
+import { useAuthor, useDay } from './parts';
 
 export function History(props: {
   place: Place;
@@ -21,6 +21,7 @@ export function History(props: {
 }) {
   const t = useI18n().t.knowledge;
   const day = useDay();
+  const author = useAuthor();
   const { item, access } = props;
   const active = item.state === 'active';
   const [picked, setPicked] = useState<{ from?: string; to?: string }>({});
@@ -43,9 +44,7 @@ export function History(props: {
                 <span className="text-muted-foreground">{day(version.createdAt)}</span>
               </p>
               <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                {fill(version.origin === 'ai' ? t.history.byAi : t.history.byPerson, {
-                  name: version.authorName ?? t.someone,
-                })}
+                {author(version)}
               </p>
               {version.reviewerEdited ? (
                 <p className="text-sm text-muted-foreground">{t.history.reviewerEdited}</p>

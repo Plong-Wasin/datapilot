@@ -129,6 +129,7 @@ export const knowledgeEn = {
     row: 'Version {number}',
     byPerson: 'Written by {name}',
     byAi: 'Proposed by DataPilot while {name} was asking',
+    byDiscovery: 'Found by DataPilot in a search that {name} started',
     note: 'Note from the reviewer: {note}',
     reviewerEdited: 'Changed by the reviewer before approval',
     compare: 'Compare versions',

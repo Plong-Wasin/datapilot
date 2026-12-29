@@ -31,7 +31,7 @@ import { contentOf, draftOf } from './draft';
 import { KnowledgeForm } from './form';
 import { waitingHere } from './list';
 import type { Nav } from './nav';
-import { useWhere } from './parts';
+import { useAuthor, useWhere } from './parts';
 
 function Said({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -88,6 +88,7 @@ function Proposal(props: {
   const k = t.knowledge;
   const r = k.review;
   const where = useWhere();
+  const author = useAuthor();
   const { place, access, item, version } = props;
   const { busy, error, run } = useAction();
   const [mode, setMode] = useState<'read' | 'edit' | 'back'>('read');
@@ -116,11 +117,7 @@ function Proposal(props: {
           <span>{k.types[item.type]}</span>
           <span>{where(item, source)}</span>
         </p>
-        <p className="text-sm text-muted-foreground">
-          {fill(version.origin === 'ai' ? k.history.byAi : k.history.byPerson, {
-            name: version.authorName ?? k.someone,
-          })}
-        </p>
+        <p className="text-sm text-muted-foreground">{author(version)}</p>
       </header>
       {mode === 'edit' ? (
         <KnowledgeForm

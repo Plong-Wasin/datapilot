@@ -130,6 +130,7 @@ export const knowledgeTh: KnowledgeMessages = {
     row: 'รุ่นที่ {number}',
     byPerson: 'เขียนโดย {name}',
     byAi: 'DataPilot เสนอขณะที่ {name} ถามคำถาม',
+    byDiscovery: 'DataPilot พบจากการค้นที่ {name} สั่งเริ่ม',
     note: 'หมายเหตุจากผู้ตรวจ: {note}',
     reviewerEdited: 'ผู้ตรวจแก้ไขก่อนอนุมัติ',
     compare: 'เปรียบเทียบรุ่น',
