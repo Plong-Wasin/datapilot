@@ -185,6 +185,9 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['PUT', `${ORG}/model-choice`, () => ({ entries: [] })],
   ['GET', `${WS}/model-choice`],
   ['PUT', `${WS}/model-choice`, () => ({ entries: [] })],
+  ['POST', `${ORG}/model-test`, () => ({ connection: { platform: 'openai' }, model: 'm' })],
+  ['POST', `${WS}/model-test`, () => ({ connection: { platform: 'openai' }, model: 'm' })],
+  ['GET', `${WS}/current-model`],
 ];
 
 const fill = (path: string, ids: Ids) => path.replace(/:(\w+)/g, (_, key: keyof Ids) => ids[key]);

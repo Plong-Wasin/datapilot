@@ -23,7 +23,16 @@ export function useChat() {
   return {
     place,
     access,
-    models: { manage: organization.role !== 'member', contacts },
+    // An organization's admins connect providers; a workspace admin may choose its model.
+    models: {
+      href:
+        organization.role !== 'member'
+          ? `/o/${organization.id}/models`
+          : workspace.role === 'admin'
+            ? `/o/${organization.id}/w/${workspace.id}/models`
+            : undefined,
+      contacts,
+    },
   };
 }
 

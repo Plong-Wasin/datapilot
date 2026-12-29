@@ -168,12 +168,15 @@ function answerCiting(program: (resultId: string) => string): FakeTurn {
   return tool('answer', { program: { toJSON: () => program(lastResult()) } });
 }
 
-const owners = { manage: true, contacts: [{ name: 'Olan Owner', email: 'olan@test.local' }] };
-const others = { ...owners, manage: false };
+const others = {
+  href: undefined as string | undefined,
+  contacts: [{ name: 'Olan Owner', email: 'olan@test.local' }],
+};
+const owners = { ...others, href: '/o/o/models' };
 
 const start = (
   place: Awaited<ReturnType<typeof workspace>>['place'],
-  more: { models?: typeof owners; manageSources?: boolean; onStarted?: (id: string) => void } = {},
+  more: { models?: typeof others; manageSources?: boolean; onStarted?: (id: string) => void } = {},
 ) =>
   show(
     <Start
@@ -228,7 +231,7 @@ describe('before a question can be asked', () => {
     start(at.place);
     await see(words.setup.noModel);
     const link = screen.getByRole('link', { name: words.setup.setModel });
-    expect(link.getAttribute('href')).toBe(`/o/${at.place.organizationId}/models`);
+    expect(link.getAttribute('href')).toBe('/o/o/models');
     expect(composer()).toBeNull();
     cleanup();
     start(at.place, { models: others });
@@ -369,7 +372,6 @@ test('a failed run says why, what to do, and can be asked again', async () => {
 });
 
 describe('each reason for failure has a next step', () => {
-  const place = { organizationId: 'o', workspaceId: 'w' };
   const codes: [string, keyof typeof words.failure][] = [
     ['access_lost', 'access_lost'],
     ['time_limit', 'time_limit'],
@@ -394,19 +396,19 @@ describe('each reason for failure has a next step', () => {
     ['internal', 'unknown'],
   ];
   test.each(codes)('%s', (code, key) => {
-    show(<Failure code={code} place={place} models={others} />);
+    show(<Failure code={code} models={others} />);
     const said = words.failure as Record<string, string>;
     expect(screen.getByText(said[key] ?? '')).toBeTruthy();
     expect(screen.getByText(said[`${key}Next`] ?? '')).toBeTruthy();
   });
 
   test('the model settings are linked for who can change them, else names are given', () => {
-    show(<Failure code="model_auth_failed" place={place} models={owners} />);
+    show(<Failure code="model_auth_failed" models={owners} />);
     expect(screen.getByRole('link', { name: words.setup.setModel }).getAttribute('href')).toBe(
       '/o/o/models',
     );
     cleanup();
-    show(<Failure code="no_model" place={place} models={others} />);
+    show(<Failure code="no_model" models={others} />);
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.getByText('olan@test.local', { exact: false })).toBeTruthy();
   });

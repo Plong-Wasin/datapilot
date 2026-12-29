@@ -1,17 +1,20 @@
 import {
   modelChoiceInput,
   modelChoiceQuery,
+  modelTestInput,
   providerConnectionInput,
   providerConnectionUpdateInput,
 } from '@datapilot/contracts';
 import {
   createProviderConnection,
+  currentModel,
   deleteProviderConnection,
   getOrganizationModelChoice,
   getWorkspaceModelChoice,
   listProviderConnections,
   type ModelDeps,
   setModelChoice,
+  testModel,
   updateProviderConnection,
 } from '@datapilot/core';
 import { Elysia } from 'elysia';
@@ -48,6 +51,23 @@ export function modelRoutes(deps: ModelRouteDeps) {
       await deleteProviderConnection(db, actor, params.connectionId);
       return { ok: true };
     })
+    .post(
+      '/model-test',
+      async ({ actorFor, params, body }) =>
+        testModel(models, await actorFor(params.organizationId), {}, body),
+      { body: modelTestInput },
+    )
+    .post(
+      '/workspaces/:workspaceId/model-test',
+      async ({ actorFor, params, body }) => {
+        const actor = await actorFor(params.organizationId);
+        return testModel(models, actor, { workspaceId: params.workspaceId }, body);
+      },
+      { body: modelTestInput },
+    )
+    .get('/workspaces/:workspaceId/current-model', async ({ actorFor, params }) =>
+      currentModel(models, await actorFor(params.organizationId), params.workspaceId),
+    )
     .get('/model-choice', async ({ actorFor, params }) =>
       getOrganizationModelChoice(db, await actorFor(params.organizationId)),
     )

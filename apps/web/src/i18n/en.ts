@@ -1,5 +1,6 @@
 import { chatEn } from '../features/chat/messages.en';
 import { dataSourceErrorsEn, dataSourcesEn } from '../features/data-sources/messages.en';
+import { modelErrorsEn, modelsEn } from '../features/models/messages.en';
 /** The source of the message shape: `th.ts` must hold exactly these keys. */
 export const en = {
   app: {
@@ -177,8 +178,10 @@ export const en = {
   },
   dataSources: dataSourcesEn,
   chat: chatEn,
+  models: modelsEn,
   errors: {
     ...dataSourceErrorsEn,
+    ...modelErrorsEn,
     RUN_ACTIVE: 'This conversation is still answering. Wait for the answer or stop it.',
     generic: 'Something went wrong. Try again.',
     network: 'The server cannot be reached. Check your connection and try again.',

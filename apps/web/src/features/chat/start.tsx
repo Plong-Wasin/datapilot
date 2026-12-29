@@ -109,11 +109,11 @@ export function Start(props: {
       {setup && !setup.hasModel ? (
         <Missing
           text={words.setup.noModel}
-          {...(models.manage
+          {...(models.href
             ? {
                 fix: (
                   <Button asChild variant="outline" className="justify-self-start text-foreground">
-                    <a href={`/o/${place.organizationId}/models`}>{words.setup.setModel}</a>
+                    <a href={models.href}>{words.setup.setModel}</a>
                   </Button>
                 ),
               }

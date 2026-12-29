@@ -1,5 +1,6 @@
 import { chatTh } from '../features/chat/messages.th';
 import { dataSourceErrorsTh, dataSourcesTh } from '../features/data-sources/messages.th';
+import { modelErrorsTh, modelsTh } from '../features/models/messages.th';
 import type { Messages } from './en';
 
 // Compounds that Thai line breaking splits mid-word, with `|` at syllable boundaries.
@@ -217,9 +218,11 @@ const written: Messages = {
   },
   dataSources: dataSourcesTh,
   chat: chatTh,
+  models: modelsTh,
   errors: {
     RUN_ACTIVE: 'บทสนทนานี้กำลังตอบอยู่ รอคำตอบหรือกดหยุดก่อน',
     ...dataSourceErrorsTh,
+    ...modelErrorsTh,
     generic: 'เกิดข้อผิดพลาด ลองอีกครั้ง',
     network: 'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจการเชื่อมต่อแล้วลองอีกครั้ง',
     noPermissionTitle: 'คุณไม่มีสิทธิ์เข้าหน้านี้',

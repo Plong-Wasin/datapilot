@@ -4,6 +4,7 @@ import {
   createModelAdapter,
   createRoutedAdapter,
   ModelError,
+  type ModelErrorCode,
   type RoutingOptions,
 } from '@datapilot/ai';
 import { ConnectorError, resolveAddress } from '@datapilot/connectors';
@@ -18,8 +19,9 @@ import {
   type ProviderConnectionUpdateInput,
   SUGGESTED_MODELS,
 } from '@datapilot/contracts';
-import { modelChoices, providerConnections } from '@datapilot/db';
-import { and, asc, eq, isNull, or } from 'drizzle-orm';
+import { auditEntries, modelChoices, providerConnections } from '@datapilot/db';
+import { chat, EventType } from '@tanstack/ai';
+import { and, asc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { forbidden, notFound, parseId } from '../access/errors.ts';
 import {
@@ -46,15 +48,28 @@ function requireModelAdmin(actor: Actor): void {
   if (actor.organizationRole === 'member') throw forbidden();
 }
 
-/** Everything about a connection except its key and the ciphertext. */
-const details = ({ id, name, provider, baseUrl, keyCiphertext, createdAt }: Connection) => ({
-  id,
-  name,
-  provider,
-  baseUrl,
-  hasKey: keyCiphertext !== null,
-  createdAt,
-});
+/** A key shorter than this gives away too much in its last four characters. */
+const TAIL_FROM = 16;
+
+/**
+ * Everything about a connection except its key and the ciphertext, but for the key's last four
+ * characters, by which its owner knows it. These are for the organization's admins only.
+ */
+function details(deps: ModelDeps, connection: Connection) {
+  const { id, name, provider, baseUrl, keyCiphertext, createdAt } = connection;
+  let keyTail: string | null = null;
+  let keyUnreadable = false;
+  if (keyCiphertext) {
+    try {
+      const key = decryptSecret(deps.keyring, keyCiphertext, keyContext(id));
+      if (key.length >= TAIL_FROM) keyTail = key.slice(-4);
+    } catch {
+      keyUnreadable = true;
+    }
+  }
+  const hasKey = keyCiphertext !== null;
+  return { id, name, provider, baseUrl, hasKey, keyTail, keyUnreadable, createdAt };
+}
 
 const platformProviders = (deps: ModelDeps) =>
   MODEL_PROVIDERS.filter((provider) => deps.platform[provider] !== undefined);
@@ -83,7 +98,9 @@ async function requireConnection(db: Executor, actor: Actor, id: string): Promis
 export async function listProviderConnections(deps: ModelDeps, actor: Actor) {
   requireModelAdmin(actor);
   return {
-    connections: (await connectionsOf(deps.db, actor.organizationId)).map(details),
+    connections: (await connectionsOf(deps.db, actor.organizationId)).map((found) =>
+      details(deps, found),
+    ),
     platform: platformProviders(deps),
     suggestedModels: SUGGESTED_MODELS,
   };
@@ -136,7 +153,7 @@ export async function createProviderConnection(
       .returning();
     if (!created) throw new Error('provider connection was not inserted');
     await audit(tx, current, id, 'provider_connection.created', Object.keys(input));
-    return details(created);
+    return details(deps, created);
   });
 }
 
@@ -164,7 +181,7 @@ export async function updateProviderConnection(
     const changed = Object.keys(input).filter(
       (key) => input[key as keyof typeof input] !== undefined,
     );
-    if (changed.length === 0) return details(found);
+    if (changed.length === 0) return details(deps, found);
     const moves =
       baseUrl !== undefined && new URL(baseUrl).origin !== new URL(found.baseUrl ?? '').origin;
     // The saved key must not be sent to a server it was not entered for.
@@ -187,7 +204,7 @@ export async function updateProviderConnection(
       .returning();
     if (!updated) throw notFound();
     await audit(tx, current, found.id, 'provider_connection.updated', changed);
-    return details(updated);
+    return details(deps, updated);
   });
 }
 
@@ -255,7 +272,7 @@ function choiceOf(rows: Choice[], workspaceId: string | null) {
  * The models for a task, in order. The workspace's choice comes before the organization's, and in
  * each the choice for the task before the default.
  */
-function effective(rows: Choice[], workspaceId: string | null, task: ModelTask): Choice[] {
+function effective(rows: Choice[], workspaceId: string | null, task: ModelTask | null): Choice[] {
   for (const scope of [workspaceId, null]) {
     for (const wanted of [task, null]) {
       const found = rows.filter((row) => row.workspaceId === scope && row.task === wanted);
@@ -401,4 +418,129 @@ export async function modelsForRun(
     throw new AppError(409, 'NO_MODEL', 'No model is chosen. Ask an administrator to choose one.');
   }
   return createRoutedAdapter(candidates, routing);
+}
+
+/** Tests cost money and reach outside, so an organization gets only a few each minute. */
+const TESTS_PER_MINUTE = 5;
+const TEST_TIMEOUT_MS = 20_000;
+const TEST_ACTIONS = ['provider_connection.tested'];
+
+/** The smallest answer every API accepts, under the name each one gives the cap. */
+const OUTPUT_CAP: Record<ModelProvider, Record<string, unknown>> = {
+  anthropic: { max_tokens: 16 },
+  openai: { max_output_tokens: 16 },
+  gemini: { maxOutputTokens: 16 },
+  openrouter: { maxCompletionTokens: 16 },
+  ollama: { options: { num_predict: 16 } },
+};
+
+export type ModelTestResult = { ok: true } | { ok: false; code: ModelErrorCode };
+
+async function ping(found: Candidate, timeoutMs: number): Promise<ModelTestResult> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), timeoutMs);
+  const failed = (code: ModelErrorCode): ModelTestResult => ({
+    ok: false,
+    code: abort.signal.aborted ? 'timeout' : code,
+  });
+  try {
+    for await (const event of chat({
+      adapter: await found.adapter(),
+      threadId: randomUUID(),
+      messages: [{ role: 'user', content: 'Reply with OK.' }],
+      modelOptions: OUTPUT_CAP[found.provider] as never,
+      abortController: abort,
+    })) {
+      if (event.type === EventType.RUN_ERROR) {
+        return failed(((event as { code?: string }).code ?? 'failed') as ModelErrorCode);
+      }
+    }
+    return abort.signal.aborted ? failed('timeout') : { ok: true };
+  } catch (error) {
+    return failed(error instanceof ModelError ? error.code : 'failed');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * One small request to one model, with no fallback. The organization's choice is tested by its
+ * owners and admins, a workspace's by whoever manages that workspace.
+ */
+export async function testModel(
+  deps: ModelDeps,
+  actor: Actor,
+  scope: { workspaceId?: string },
+  { connection, model }: ModelChoiceEntry,
+  { timeoutMs = TEST_TIMEOUT_MS } = {},
+): Promise<ModelTestResult> {
+  // The entry is written under the organization's lock, so that two requests cannot both take
+  // the last test of the minute. The provider is called after the lock is given back.
+  const found = await changeOrganization(deps.db, actor, async (tx, current) => {
+    let workspaceId: string | undefined;
+    if (scope.workspaceId === undefined) requireModelAdmin(current);
+    else {
+      workspaceId = (await requireWorkspace(tx, current, scope.workspaceId, 'workspace.manage')).id;
+    }
+    let saved: Connection | undefined;
+    let platformProvider: ModelProvider | null = null;
+    if ('connectionId' in connection) {
+      saved = await requireConnection(tx, current, connection.connectionId);
+    } else {
+      platformProvider = connection.platform;
+      if (!deps.platform[platformProvider]) {
+        throw new AppError(422, 'NOT_OFFERED', 'The platform does not offer this provider');
+      }
+    }
+    const recent = await tx
+      .select({ id: auditEntries.id })
+      .from(auditEntries)
+      .where(
+        and(
+          eq(auditEntries.organizationId, current.organizationId),
+          inArray(auditEntries.action, TEST_ACTIONS),
+          gt(auditEntries.createdAt, sql`clock_timestamp() - interval '1 minute'`),
+        ),
+      )
+      .limit(TESTS_PER_MINUTE);
+    if (recent.length >= TESTS_PER_MINUTE) {
+      throw new AppError(429, 'TOO_MANY_REQUESTS', 'Too many tests. Try again in a minute.');
+    }
+    await recordAudit(tx, current, {
+      targetType: 'provider_connection',
+      targetId: saved?.id ?? `platform:${platformProvider}`,
+      workspaceId,
+      action: 'provider_connection.tested',
+    });
+    const row = { model, platformProvider } as Choice;
+    return candidate(deps, row, saved);
+  });
+  if (!found) throw new Error('no model to test');
+  return ping(found, timeoutMs);
+}
+
+/**
+ * What answers in a workspace, for anyone in it. Names only: no address, key or connection id.
+ */
+export async function currentModel(deps: ModelDeps, actor: Actor, workspaceId: string) {
+  const workspace = await requireWorkspace(deps.db, actor, workspaceId, 'knowledge.view');
+  const rows = await rowsFor(deps.db, actor.organizationId, workspace.id);
+  const connections = new Map(
+    (await connectionsOf(deps.db, actor.organizationId)).map((found) => [found.id, found]),
+  );
+  const named = (task: ModelTask | null) =>
+    effective(rows, workspace.id, task).flatMap((row) => {
+      const saved = connections.get(row.connectionId ?? '');
+      const found = candidate(deps, row, saved);
+      return found
+        ? [{ provider: found.provider, model: found.model, connectionName: saved?.name ?? null }]
+        : [];
+    });
+  const tasks = Object.fromEntries(MODEL_TASKS.map((task) => [task, named(task)])) as Record<
+    ModelTask,
+    ReturnType<typeof named>
+  >;
+  const chosen = Object.values(tasks).some((list) => list.length > 0);
+  // What a task without a choice of its own uses.
+  return { chosen, default: named(null), tasks };
 }

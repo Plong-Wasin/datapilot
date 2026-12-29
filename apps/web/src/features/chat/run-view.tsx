@@ -12,8 +12,8 @@ import type { Progress, Step } from './use-run-events';
 
 export type Who = { name: string; email: string };
 
-/** Who can set up the model, and whether the reader is one of them. */
-export type ModelHelp = { manage: boolean; contacts: Who[] };
+/** Where the reader sets up the model, if they can, and otherwise whom to ask. */
+export type ModelHelp = { href?: string; contacts: Who[] };
 
 export const names = (people: Who[]) =>
   people.map((person) => `${person.name} (${person.email})`).join(', ');
@@ -32,15 +32,7 @@ const GROUPS: Record<string, string> = {
   model_bad_request: 'model_setup',
 };
 
-export function Failure({
-  code,
-  place,
-  models,
-}: {
-  code: string;
-  place: Place;
-  models: ModelHelp;
-}) {
+export function Failure({ code, models }: { code: string; models: ModelHelp }) {
   const { t } = useI18n();
   const words = t.chat.failure as Record<string, string>;
   const grouped = GROUPS[code] ?? code;
@@ -54,12 +46,12 @@ export function Failure({
       </p>
       <p>{words[known]}</p>
       <p>{words[`${known}Next`]}</p>
-      {aboutModel && models.manage ? (
+      {aboutModel && models.href ? (
         <Button asChild variant="outline" className="justify-self-start">
-          <a href={`/o/${place.organizationId}/models`}>{t.chat.setup.setModel}</a>
+          <a href={models.href}>{t.chat.setup.setModel}</a>
         </Button>
       ) : null}
-      {aboutModel && !models.manage && models.contacts.length > 0 ? (
+      {aboutModel && !models.href && models.contacts.length > 0 ? (
         <p className="text-muted-foreground [overflow-wrap:anywhere]">
           {fill(t.chat.failure.contacts, { names: names(models.contacts) })}
         </p>
@@ -254,7 +246,7 @@ export function RunView(props: {
           <Completed run={run} place={place} onAskAgain={askAgain} />
         ) : null}
         {run.status === 'failed' ? (
-          <Failure code={run.error?.code ?? 'unknown'} place={place} models={props.models} />
+          <Failure code={run.error?.code ?? 'unknown'} models={props.models} />
         ) : null}
         {run.status === 'cancelled' ? (
           <p className="text-muted-foreground">{t.chat.stopped}</p>

@@ -77,6 +77,8 @@ export const modelChoiceInput = z.object({ entries: z.array(modelChoiceEntry).ma
 
 export const modelChoiceQuery = z.object({ task: modelTask.optional() });
 
+export const modelTestInput = modelChoiceEntry;
+
 export type ProviderConnectionInput = z.infer<typeof providerConnectionInput>;
 export type ProviderConnectionUpdateInput = z.infer<typeof providerConnectionUpdateInput>;
 export type ConnectionRef = z.infer<typeof connectionRef>;
