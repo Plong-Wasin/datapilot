@@ -25,15 +25,19 @@ export function Heading({ children }: { children: string }) {
 export function Page({
   title,
   help,
+  back,
   children,
 }: {
   title: string;
   help?: string;
+  /** The way back, which stands above the title. */
+  back?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="grid max-w-3xl gap-10">
       <header className="grid gap-1">
+        {back ? <div>{back}</div> : null}
         <Heading>{title}</Heading>
         {help ? <p className="max-w-prose text-muted-foreground">{help}</p> : null}
       </header>

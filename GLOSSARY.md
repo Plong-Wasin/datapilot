@@ -110,6 +110,38 @@ _Avoid_: Suggestion, recommendation
 A person's decision that a knowledge version is true and may be used in analysis. Only people approve.
 _Avoid_: Verify, confirm, publish
 
+**Send back**:
+A person's decision that a waiting version is not right, with a note. Someone who may write can start again from it.
+_Avoid_: Decline, return
+
+**Reject**:
+A person's decision that a waiting version is wrong. It ends there: nobody starts again from it.
+_Avoid_: Decline, refuse
+
+**Still right**:
+A person's word that an approved item holds after its data source was pointed to another database, or after a column it names was removed. Until then answers do not use it.
+_Avoid_: Re-approve, verify
+
+**Deprecate**:
+Marking an approved knowledge item as no longer true. It stays readable and is not used in analysis.
+_Avoid_: Archive, retire, delete
+
+**Discovery**:
+A search by DataPilot through a data source's schema that ends in proposals.
+_Avoid_: Scan, learning, training
+
+**Override**:
+What an approved item does to one with the same type and title in a wider scope: the narrower one is used.
+_Avoid_: Shadow, replace
+
+**Conflict**:
+Two approved items that disagree and apply to the same data, or an item that disagrees with the database. A person settles it.
+_Avoid_: Clash, duplicate
+
+**Correction**:
+A new version of a knowledge item written from an answer that used the item wrongly or had it wrong. It is approved like any other version.
+_Avoid_: Fix, edit
+
 **Origin**:
 How a knowledge version came to exist: written by a person, inferred by AI, discovered in a database, or imported.
 _Avoid_: Source (it reads as data source)
@@ -123,6 +155,10 @@ _Avoid_: Chat, session
 **Example question**:
 A question the start screen offers, built from the allowed tables without asking a model.
 _Avoid_: Suggestion, suggested question
+
+**Example**:
+A question and its query that a person kept from a right answer. Once approved, later questions like it start from the query.
+_Avoid_: Template, saved query
 
 **Agent run**:
 The work done to answer one message, from question to finished answer.
@@ -139,6 +175,10 @@ _Avoid_: Retry (as a noun)
 **Answer**:
 What an agent run shows the member: text and components that refer to query results and to the knowledge used.
 _Avoid_: Response, output
+
+**Answer feedback**:
+What the member who asked says about an answer: right, or wrong and why. It approves nothing and changes no knowledge.
+_Avoid_: Rating, vote, review
 
 **Answer component**:
 One approved building block of an answer, such as a chart or a table, that names a query result instead of holding its values.

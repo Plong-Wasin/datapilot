@@ -217,7 +217,7 @@ test('another month is chosen; a workspace shows prices without a way to change 
 test('model tests of the organization stand apart from work with no workspace, and runs are questions', async () => {
   const at = await organization();
   const owner = await api.signIn('Olan');
-  const spent = (kind: 'run' | 'model_test') =>
+  const spent = (kind: 'run' | 'model_test' | 'discovery') =>
     recordUsage(api.database.db, {
       organizationId: at.organizationId,
       workspaceId: null,
@@ -233,9 +233,14 @@ test('model tests of the organization stand apart from work with no workspace, a
   await at.spend('m1');
   await spent('run');
   await spent('model_test');
+  await spent('discovery');
   api.as(at.owner);
   show(at.organizationId);
   await see('Organization settings');
   expect(section('By workspace').getByText('No workspace')).toBeTruthy();
-  expect(section('Estimated cost').getByText('Questions: 2 · Model tests: 1')).toBeTruthy();
+  expect(
+    section('Estimated cost').getByText(
+      'Questions: 2 · Searches for definitions: 1 · Model tests: 1',
+    ),
+  ).toBeTruthy();
 });

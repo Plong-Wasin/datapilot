@@ -37,8 +37,13 @@ export function can(actor: Actor, permission: Permission, resource: Resource): b
   const grant = GRANTS[permission];
   if (grant.organization.includes(actor.organizationRole)) return true;
   if (resource.workspaceId === undefined) {
-    // K3: organization-scope knowledge is approved by an organization owner or admin.
-    return permission === 'knowledge.approve' && actor.organizationRole === 'admin';
+    // Organization-scope knowledge: owners and admins write and approve it (K3), and everyone
+    // with a role in any workspace reads it.
+    if (permission === 'knowledge.view') {
+      return actor.organizationRole === 'admin' || actor.workspaceRoles.size > 0;
+    }
+    const knowledge = permission === 'knowledge.write' || permission === 'knowledge.approve';
+    return knowledge && actor.organizationRole === 'admin';
   }
   const role = actor.workspaceRoles.get(resource.workspaceId);
   return role !== undefined && grant.workspace.includes(role);

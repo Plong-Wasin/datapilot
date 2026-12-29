@@ -6,6 +6,7 @@ import {
   agentRuns,
   allowedTables,
   dataSources,
+  knowledgeVersions,
   queryExecutions,
   queryResults,
   reportResults,
@@ -22,6 +23,7 @@ import { cleanText } from '../agent-runs/store.ts';
 import { recordAudit } from '../audit/index.ts';
 import type { DataDeps } from '../data-sources/index.ts';
 import { AppError } from '../errors.ts';
+import type { Reference } from '../knowledge/content.ts';
 import { executeQuery, readResult } from '../query-execution/index.ts';
 
 type Report = typeof reports.$inferSelect;
@@ -175,6 +177,32 @@ async function tablesRead(db: Db, run: typeof agentRuns.$inferSelect): Promise<S
   );
 }
 
+/** The tables that the definitions the run used speak of: its words may repeat them (D-2). */
+async function definitionTables(
+  db: Db,
+  { knowledgeVersionIds, organizationId }: typeof agentRuns.$inferSelect,
+): Promise<SeenTable[]> {
+  if (knowledgeVersionIds.length === 0) return [];
+  const versions = await db
+    .select({ references: knowledgeVersions.references })
+    .from(knowledgeVersions)
+    .where(
+      and(
+        inArray(knowledgeVersions.id, knowledgeVersionIds),
+        eq(knowledgeVersions.organizationId, organizationId),
+      ),
+    );
+  // Without its record, what a definition speaks of cannot be told.
+  if (versions.length < new Set(knowledgeVersionIds).size) throw unreadable();
+  return versions.flatMap(({ references }) =>
+    (references as Reference[]).map(({ dataSourceId, schema, table }) => ({
+      dataSourceId,
+      schema,
+      name: table,
+    })),
+  );
+}
+
 async function names(db: Executor, userIds: (string | null)[]) {
   const wanted = [...new Set(userIds.filter((id) => id !== null))];
   const found = await db
@@ -309,7 +337,10 @@ export async function saveReport(
     copies.push({ resultId, ...copy });
   }
   const { answer: program, timeZone } = run;
-  const readTables = await tablesRead(db, run);
+  const readTables = distinctTables([
+    ...(await tablesRead(db, run)),
+    ...(await definitionTables(db, run)),
+  ]);
   const sources = [...copies, ...readTables].map((each) => each.dataSourceId);
   return changeOrganization(db, actor, async (tx, current) => {
     await requireWorkspace(tx, current, workspace.id, 'report.write');

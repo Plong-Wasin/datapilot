@@ -18,7 +18,12 @@ beforeAll(async () => {
 });
 afterAll(() => database?.drop());
 
-type DataIds = { dataSourceId: string; resultId: string };
+type DataIds = {
+  dataSourceId: string;
+  resultId: string;
+  discoveryId: string;
+  feedbackId: string;
+};
 type Ids = {
   organizationId: string;
   workspaceId: string;
@@ -27,6 +32,11 @@ type Ids = {
   connectionId: string;
   conversationId: string;
   runId: string;
+  /** A knowledge item of the workspace and its version, and one of the organization. */
+  itemId: string;
+  versionId: string;
+  organizationItemId: string;
+  organizationVersionId: string;
   reportId: string;
 } & DataIds;
 
@@ -112,6 +122,13 @@ async function tenant() {
       body: { question: 'How many?' },
     }),
   );
+  const term = { type: 'term', title: 'Net sales', body: 'Sales less refunds.', save: 'submit' };
+  const item = await json<{ id: string; versionId: string }>(
+    await api.send('POST', `${base}/workspaces/${workspace.id}/knowledge`, { cookie, body: term }),
+  );
+  const organizationItem = await json<{ id: string; versionId: string }>(
+    await api.send('POST', `${base}/knowledge`, { cookie, body: term }),
+  );
   // A report of the owner's, put there directly: saving one needs an answered question.
   const [report] = await database.db
     .insert(reports)
@@ -124,12 +141,18 @@ async function tenant() {
     })
     .returning();
   const ids: Ids = {
+    itemId: item.id,
+    versionId: item.versionId,
+    organizationItemId: organizationItem.id,
+    organizationVersionId: organizationItem.versionId,
     reportId: report?.id as string,
     conversationId: asked.conversation.id,
     runId: asked.run.id,
     connectionId: connection.id,
     dataSourceId: source.id,
     resultId: crypto.randomUUID(),
+    discoveryId: crypto.randomUUID(),
+    feedbackId: crypto.randomUUID(),
     organizationId: organization.id,
     workspaceId: workspace.id,
     memberId: colleague.memberId,
@@ -142,7 +165,46 @@ async function tenant() {
 const ORG = '/api/organizations/:organizationId';
 const WS = `${ORG}/workspaces/:workspaceId`;
 const SOURCE = `${WS}/data-sources/:dataSourceId`;
+const read = { approvedVersionId: null, openVersion: null };
+const wording = () => ({ title: 'Taken', body: 'Taken', save: 'approve' });
+const changed = () => ({ ...wording(), read });
+/** The knowledge routes, the same for the organization and for a workspace. */
+const knowledge = (
+  base: string,
+): [method: string, path: string, body?: (ids: Ids) => unknown][] => {
+  const item = `${base}/knowledge/:itemId`;
+  const version = `${item}/versions/:versionId`;
+  return [
+    ['GET', `${base}/knowledge`],
+    ['POST', `${base}/knowledge`, () => ({ ...wording(), type: 'term' })],
+    ['GET', item],
+    ['DELETE', item],
+    ['POST', `${item}/versions`, changed],
+    ['POST', `${version}/submit`],
+    ['POST', `${version}/approve`, () => ({ approvedVersionId: null })],
+    ['POST', `${version}/reject`, () => ({ note: 'No' })],
+    ['POST', `${version}/restore`, () => ({ save: 'draft', read })],
+    ['POST', `${item}/confirm`, () => ({ versionId: crypto.randomUUID(), repointedAt: {} })],
+    ['POST', `${item}/deprecate`],
+    ['POST', `${item}/reactivate`],
+  ];
+};
 const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
+  ...knowledge(ORG),
+  ...knowledge(WS),
+  ['GET', `${WS}/knowledge/versions/:versionId`],
+  ['GET', `${WS}/knowledge/conflicts`],
+  ['POST', `${SOURCE}/knowledge/confirm`, () => ({ repointedAt: null })],
+  ['GET', `${WS}/runs/:runId/knowledge`],
+  [
+    'POST',
+    `${WS}/runs/:runId/examples`,
+    () => ({ type: 'query', title: 'Planted', body: 'Planted', save: 'submit' }),
+  ],
+  ['GET', `${WS}/runs/:runId/feedback`],
+  ['PUT', `${WS}/runs/:runId/feedback`, () => ({ verdict: 'right' })],
+  ['GET', `${WS}/answer-feedback`],
+  ['POST', `${WS}/answer-feedback/:feedbackId/done`],
   ['GET', ORG],
   ['GET', `${ORG}/me`],
   ['PATCH', ORG, () => ({ name: 'Taken' })],
@@ -178,6 +240,10 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['GET', `${SOURCE}/schema`],
   ['GET', `${SOURCE}/allowed-tables`],
   ['PUT', `${SOURCE}/allowed-tables`, () => ({ tables: [] })],
+  ['GET', `${SOURCE}/discoveries`],
+  ['POST', `${SOURCE}/discoveries`],
+  ['GET', `${SOURCE}/discoveries/estimate`],
+  ['POST', `${SOURCE}/discoveries/:discoveryId/cancel`],
   ['POST', `${SOURCE}/queries`, () => ({ sql: 'select 1' })],
   ['GET', `${SOURCE}/queries`],
   ['GET', `${WS}/query-results/:resultId`],
@@ -231,7 +297,13 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['DELETE', `${ORG}/usage/prices`, () => ({ provider: 'openai', model: 'm' })],
 ];
 
-const fill = (path: string, ids: Ids) => path.replace(/:(\w+)/g, (_, key: keyof Ids) => ids[key]);
+const fill = (path: string, ids: Ids) => {
+  // Outside a workspace, a knowledge item is the organization's.
+  const filled = path.startsWith(WS)
+    ? ids
+    : { ...ids, itemId: ids.organizationItemId, versionId: ids.organizationVersionId };
+  return path.replace(/:(\w+)/g, (_, key: keyof Ids) => filled[key]);
+};
 
 async function statusOf(cookie: string, [method, path, body]: (typeof routes)[number], ids: Ids) {
   const response = await api.send(method, fill(path, ids), { cookie, body: body?.(ids) });
@@ -412,6 +484,82 @@ describe('what a person can read about themselves and an invitation', () => {
     const unknown = await api.send('POST', '/api/invitations/preview', { body: { token: 'no' } });
     expect(unknown.status).toBe(404);
     expect(await unknown.json()).toMatchObject({ error: { code: 'INVITATION_INVALID' } });
+  });
+});
+
+describe('knowledge over HTTP', () => {
+  test('a refused save names the item and version in the way', async () => {
+    const { base, ids, owner } = await tenant();
+    const workspace = `${base}/workspaces/${ids.workspaceId}`;
+    const response = await api.send('POST', `${workspace}/knowledge`, {
+      cookie: owner.cookie,
+      body: { type: 'term', title: 'NET SALES', body: '', save: 'draft' },
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'KNOWLEDGE_CONFLICT', details: { itemId: ids.itemId } },
+    });
+  });
+
+  test('a viewer reads the conflicts and overrides of a workspace', async () => {
+    const { base, ids, owner, colleague } = await tenant();
+    const workspace = `${base}/workspaces/${ids.workspaceId}`;
+    for (const path of [`${base}/knowledge`, `${workspace}/knowledge`]) {
+      await json(
+        await api.send('POST', path, {
+          cookie: owner.cookie,
+          body: { type: 'term', title: 'Margin', body: '', save: 'approve' },
+        }),
+      );
+    }
+    expect(
+      await json(
+        await api.send('GET', `${workspace}/knowledge/conflicts`, { cookie: colleague.cookie }),
+      ),
+    ).toMatchObject({ conflicts: [], overrides: [{ overrides: { title: 'Margin' } }] });
+  });
+
+  test('a viewer reads what is approved and may not write', async () => {
+    const { base, ids, owner, colleague } = await tenant();
+    const workspace = `${base}/workspaces/${ids.workspaceId}`;
+    await json(
+      await api.send(
+        'POST',
+        `${workspace}/knowledge/${ids.itemId}/versions/${ids.versionId}/approve`,
+        { cookie: owner.cookie, body: { approvedVersionId: null } },
+      ),
+    );
+    const listed = await json<{ id: string }[]>(
+      await api.send('GET', `${workspace}/knowledge?q=sales&type=term`, {
+        cookie: colleague.cookie,
+      }),
+    );
+    expect(listed.map((entry) => entry.id)).toEqual([ids.itemId]);
+    const write = await api.send('POST', `${workspace}/knowledge`, {
+      cookie: colleague.cookie,
+      body: { type: 'term', title: 'Mine', body: '', save: 'draft' },
+    });
+    expect(write.status).toBe(403);
+  });
+
+  test('a version an answer cites is read by its id, once it may be read', async () => {
+    const { base, ids, owner, colleague } = await tenant();
+    const workspace = `${base}/workspaces/${ids.workspaceId}`;
+    const cited = `${workspace}/knowledge/versions/${ids.versionId}`;
+    // Not approved yet: a viewer does not see it.
+    expect((await api.send('GET', cited, { cookie: colleague.cookie })).status).toBe(404);
+    await json(
+      await api.send(
+        'POST',
+        `${workspace}/knowledge/${ids.itemId}/versions/${ids.versionId}/approve`,
+        { cookie: owner.cookie, body: { approvedVersionId: null } },
+      ),
+    );
+    expect(await json(await api.send('GET', cited, { cookie: colleague.cookie }))).toMatchObject({
+      itemId: ids.itemId,
+      current: true,
+      approvedAt: expect.any(String),
+    });
   });
 });
 

@@ -1,5 +1,6 @@
 import { conversationsEn } from '../features/conversations/messages.en';
 import { dataSourceErrorsEn, dataSourcesEn } from '../features/data-sources/messages.en';
+import { knowledgeEn, knowledgeErrorsEn } from '../features/knowledge/messages.en';
 import { modelErrorsEn, modelsEn } from '../features/models/messages.en';
 import { reportErrorsEn, reportsEn } from '../features/reports/messages.en';
 import { usageEn } from '../features/usage/messages.en';
@@ -185,12 +186,15 @@ export const en = {
   dataSources: dataSourcesEn,
   conversations: conversationsEn,
   models: modelsEn,
+  knowledge: knowledgeEn,
   reports: reportsEn,
   usage: usageEn,
   errors: {
     ...dataSourceErrorsEn,
     ...modelErrorsEn,
+    ...knowledgeErrorsEn,
     ...reportErrorsEn,
+    RUN_NOT_ANSWERED: 'This question has no answer yet.',
     RUN_ACTIVE: 'This conversation is still answering. Wait for the answer or stop it.',
     generic: 'Something went wrong. Try again.',
     network: 'The server cannot be reached. Check your connection and try again.',

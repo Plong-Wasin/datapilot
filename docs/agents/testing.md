@@ -43,7 +43,6 @@ Add them in `packages/db/src/testing/`, one per table. Each test builds its own 
 
 - Test behaviour through public interfaces.
 - Never call a paid API. No test or CI job has a model API key.
-- `packages/db/test/isolation-*.test.ts` run as a pair and need `--parallel`.
 
 ## Tests that hold on a slow machine
 

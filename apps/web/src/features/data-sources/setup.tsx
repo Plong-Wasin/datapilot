@@ -66,6 +66,8 @@ export function SetupSource(
   const test = () =>
     attempt(async () => {
       tested.current = await call(api.test.post());
+      // What follows a test may be asked for again, though it was refused before.
+      started.current = false;
       await loaded.reload();
     });
   const sync = () =>
@@ -86,10 +88,10 @@ export function SetupSource(
   }, [untested]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `sync` is new on every render.
   useEffect(() => {
-    if (!needsSync || started.current) return;
+    if (!needsSync || action.busy || started.current) return;
     started.current = true;
     void sync();
-  }, [needsSync]);
+  }, [needsSync, action.busy]);
   // Neither refused nor under way here: someone else's sync, which the last reload did not show.
   const elsewhere = needsSync && !action.busy && !action.error;
   usePoll(running || coming || elsewhere, loaded.reload, props.pollMs);

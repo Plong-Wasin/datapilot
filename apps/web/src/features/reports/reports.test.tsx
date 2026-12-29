@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, expect, spyOn, test } from 'bun:test';
 import { createPostgresFixture } from '@datapilot/connectors/testing/postgres';
 import {
   createDataSource,
+  createKnowledge,
   createOrganization,
   createWorkspace,
   deleteDataSource,
@@ -14,8 +15,18 @@ import {
   saveReport,
   setAllowedTables,
 } from '@datapilot/core';
-import { dataSources, organizationMembers, queryResults, workspaceMembers } from '@datapilot/db';
-import { createAgentRun, createConversation } from '@datapilot/db/testing';
+import {
+  agentRuns,
+  dataSources,
+  organizationMembers,
+  queryResults,
+  workspaceMembers,
+} from '@datapilot/db';
+import {
+  createAgentRun,
+  createConversation,
+  createDataSource as createStoredSource,
+} from '@datapilot/db/testing';
 import { eq } from 'drizzle-orm';
 import type { ReactNode } from 'react';
 import { fill, I18nProvider } from '../../i18n';
@@ -23,6 +34,7 @@ import { en } from '../../i18n/en';
 import { startApi } from '../../test/api';
 import { dataDeps } from '../../test/data-deps';
 import { cleanup, fireEvent, render, screen, waitFor } from '../../test/dom';
+import { MESSAGES } from '../answer/messages';
 import { loadResult } from '../conversations/api';
 import { SavableAnswer } from './actions';
 import { moment } from './dates';
@@ -262,6 +274,41 @@ test('a report saved from an answer of three days ago says the data is three day
   const now = new Set([new Date(), new Date(Date.now() - 60_000)].map(asOf));
   expect([...now].flatMap((line) => screen.queryAllByText(line))).toHaveLength(1);
 }, 30_000);
+
+test('a report shows the definition its answer cites, or says it is not there for the reader', async () => {
+  const at = await answered();
+  const { db } = api.database;
+  const { organizationId, workspaceId } = at.place;
+  const data = dataDeps(api.database).data;
+  const actor = await loadActor(db, at.owner.userId, organizationId);
+  const other = await createStoredSource(db, { organizationId, workspaceId });
+  const define = (title: string, dataSourceId?: string) =>
+    createKnowledge(data, actor, workspaceId, {
+      type: 'term',
+      title,
+      body: 'What it means.',
+      dataSourceId,
+      save: 'approve',
+    });
+  const seen = await define('Good customer');
+  const unseen = await define('Secret customer', other.id);
+  const cards = [seen, unseen].map((each, at) => `k${at} = KnowledgeCard("${each.versionId}")`);
+  await db
+    .update(agentRuns)
+    .set({
+      answer: [`root = Stack([k0, k1, rows])`, ...cards, `rows = DataTable("${at.resultId}")`].join(
+        '\n',
+      ),
+    })
+    .where(eq(agentRuns.id, at.run.id));
+  const { id } = await at.save();
+  await db.update(dataSources).set({ deletedAt: new Date() }).where(eq(dataSources.id, other.id));
+  api.as(at.viewer);
+  view(at.place, id);
+  await see('Good customer');
+  await see(MESSAGES.en.knowledgeMissing);
+  expect(screen.queryByText('Secret customer')).toBeNull();
+});
 
 test('a viewer reads the rows and can download them, and can change nothing', async () => {
   const { place, viewer, save } = await answered();

@@ -1,6 +1,7 @@
 import '../../test/dom';
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { I18nProvider } from '../../i18n';
+import { en } from '../../i18n/en';
 import { ApiError } from '../../lib/api';
 import { cleanup, fireEvent, render, screen, waitFor } from '../../test/dom';
 import { Answer, type AnswerProps } from './answer';
@@ -58,9 +59,10 @@ e = MetricCard("Metric", "${id}", "${y}", 0)`;
 
 describe('results of every shape', () => {
   test('every component draws', async () => {
-    const { container } = show(PROGRAM, { knowledge: new Map([['net-sales', 'Net sales']]) });
+    const loadKnowledge = async () => ({ title: 'Net sales', approvedAt: null, current: true });
+    const { container } = show(PROGRAM, { loadKnowledge });
     await settled();
-    expect(screen.getByText('Net sales')).toBeTruthy();
+    expect(await screen.findByText('Net sales')).toBeTruthy();
     expect(screen.getByText('1,933,002.1', { selector: 'p' })).toBeTruthy();
     expect(screen.getByText('Up 865')).toBeTruthy();
     expect(screen.getByText('(22.8%)')).toBeTruthy();
@@ -275,6 +277,59 @@ describe('falling back and streaming', () => {
     // React reports a thrown render here; act() warnings are not failures.
     expect(errors.mock.calls.filter(([first]) => !String(first).includes('act('))).toEqual([]);
   }, 60_000);
+});
+
+describe('the card of a definition', () => {
+  const program = 'root = Stack([used])\nused = KnowledgeCard("version-1")';
+  const approvedAt = '2026-07-01T20:00:00.000Z';
+
+  test('names the version cited, since when it was approved, in the answer zone', async () => {
+    const asked: string[] = [];
+    show(program, {
+      timeZone: 'Asia/Bangkok',
+      loadKnowledge: async (id) => {
+        asked.push(id);
+        return { title: 'Net sales', approvedAt, current: true };
+      },
+    });
+    expect(await screen.findByText('Net sales')).toBeTruthy();
+    expect(screen.getByText('Approved Jul 2, 2026')).toBeTruthy();
+    expect(screen.queryByText(t.knowledgeChanged)).toBeNull();
+    expect(asked).toEqual(['version-1']);
+  });
+
+  test('says when the definition has changed since', async () => {
+    show(program, {
+      loadKnowledge: async () => ({ title: 'Net sales', approvedAt, current: false }),
+    });
+    expect(await screen.findByText(t.knowledgeChanged)).toBeTruthy();
+  });
+
+  test('says why answers do not use it now', async () => {
+    show(program, {
+      loadKnowledge: async () => ({
+        title: 'Net sales',
+        approvedAt,
+        current: false,
+        notUsed: { reason: 'column_removed', column: 'shop.orders.total' },
+      }),
+    });
+    expect(
+      await screen.findByText(
+        en.knowledge.notUsed.column_removed.replace('{column}', 'shop.orders.total'),
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(t.knowledgeChanged)).toBeNull();
+  });
+
+  test('says when the reader cannot see it', async () => {
+    show(program, {
+      loadKnowledge: async () => {
+        throw new ApiError(404, 'NOT_FOUND');
+      },
+    });
+    expect(await screen.findByText(t.knowledgeMissing)).toBeTruthy();
+  });
 });
 
 test('Markdown with images, HTML and external links renders none of them', () => {

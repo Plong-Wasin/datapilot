@@ -108,9 +108,9 @@ async function source(place: Place, settings?: ConnectorSettings) {
 }
 
 /** A saved data source whose schema was never read. */
-async function unsynced() {
+async function unsynced(settings?: ConnectorSettings) {
   const { place } = await workspace();
-  const { tls, ca, ...connection } = await customer.reader();
+  const { tls, ca, ...connection } = settings ?? (await customer.reader());
   const { id } = await call(
     sourcesApi(place)['data-sources'].post({
       ...connection,
@@ -525,6 +525,29 @@ test('a refused test of the connection is asked for again, not the sync', async 
     press(en.app.retry);
     await see(words.tables.legend);
     expect(tests).toBe(2);
+  } finally {
+    globalThis.fetch = fetch;
+  }
+}, 20_000);
+
+test('testing again after the first sync was lost on the network goes on to read the schema', async () => {
+  const writer = await customer.login(['grant insert on shop.customers to {role}']);
+  const { place, id } = await unsynced(writer);
+  const fetch = globalThis.fetch;
+  let lost = false;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { method, url } = new Request(input, init);
+    if (!lost && method === 'POST' && url.endsWith('/syncs')) {
+      lost = true;
+      throw new TypeError('network blip');
+    }
+    return fetch(input, init);
+  }) as typeof globalThis.fetch;
+  try {
+    show(setup(place, id, () => {}));
+    await screen.findByRole('button', { name: en.app.retry });
+    press(words.setup.testAgain);
+    await see(words.tables.legend);
   } finally {
     globalThis.fetch = fetch;
   }

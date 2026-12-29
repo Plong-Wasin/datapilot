@@ -384,8 +384,16 @@ function Report(props: {
   const nameless = data.byModel
     .filter((row) => !row.price && !row.model)
     .reduce((sum, row) => sum + row.inputTokens + row.outputTokens, 0);
-  const counts = (row: { runs: number; tests: number }) =>
-    fill(words.counts, { runs: count(row.runs, language), tests: count(row.tests, language) });
+  const counts = (row: { runs: number; discoveries: number; tests: number }) =>
+    [
+      fill(words.runs, { count: count(row.runs, language) }),
+      row.discoveries > 0
+        ? fill(words.discoveries, { count: count(row.discoveries, language) })
+        : null,
+      fill(words.tests, { count: count(row.tests, language) }),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   const setPrice = (row: { provider: string; model: string }) => (
     <Button variant="outline" className="justify-self-start" onClick={() => setEditing(keyOf(row))}>
       {fill(words.setPriceNamed, { model: row.model })}

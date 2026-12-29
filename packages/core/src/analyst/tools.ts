@@ -2,8 +2,8 @@
 // more than that member (R3). A tool result goes to the model; what `remember` returns is what
 // the stored transcript keeps of it, so that no row outlives its result or the access to it.
 import type { SchemaObject } from '@datapilot/connectors';
-import { agentRuns, queryExecutions, queryResults } from '@datapilot/db';
-import { and, count, eq, ne, sql } from 'drizzle-orm';
+import { agentRuns, knowledgeVersions, queryExecutions, queryResults } from '@datapilot/db';
+import { and, count, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { notFound, parseId } from '../access/errors.ts';
 import type { RunTool, ToolContext } from '../agent-runs/tools.ts';
@@ -14,11 +14,13 @@ import {
   requireDataSource,
 } from '../data-sources/index.ts';
 import { AppError } from '../errors.ts';
+import { openVersions } from '../knowledge/read.ts';
 import { executeQuery, readResult } from '../query-execution/index.ts';
 import { checkAnswer, textProgram } from './answer.ts';
+import { knowledgeTools } from './knowledge.ts';
+import { TOOL_VERSION, tool, words } from './tool.ts';
 
-/** The version of the tool contracts: of their inputs and of what they return. */
-export const TOOL_VERSION = 1;
+export { TOOL_VERSION } from './tool.ts';
 
 /** Queries of one run that may be refused or fail before it has to stop trying. */
 export const MAX_FAILED_QUERIES = 4;
@@ -40,30 +42,8 @@ const NO_TABLE_READ = new AppError(
 
 const tableName = z.object({ schema: z.string(), name: z.string() });
 
-function tool<Input extends z.ZodType>(definition: {
-  name: string;
-  description: string;
-  inputSchema: Input;
-  run: (input: z.infer<Input>, context: ToolContext) => Promise<object>;
-  remember?: (output: object) => object;
-}): RunTool {
-  return {
-    ...definition,
-    run: async (input, context) => ({
-      v: TOOL_VERSION,
-      ...(await definition.run(definition.inputSchema.parse(input), context)),
-    }),
-  };
-}
-
 /** Schema text is read anew each time: a table may no longer be allowed (D4). */
 const forgetSchema = () => ({ v: TOOL_VERSION, omitted: 'Call again to read the current schema.' });
-
-/** Lower-case words of a question, Thai ones included. */
-const words = (text: string) =>
-  [...new Intl.Segmenter('th', { granularity: 'word' }).segment(text.toLowerCase())]
-    .filter((part) => part.isWordLike)
-    .map((part) => part.segment);
 
 function relevance(table: SchemaObject, terms: string[]): number {
   const text = [
@@ -131,6 +111,10 @@ export function analystTools(data: DataDeps): RunTool[] {
   }
 
   return [
+    ...knowledgeTools(data, async (context, resultId) => {
+      const found = await readOwn(context, resultId, { offset: 0, limit: 0 });
+      return found.executionId;
+    }),
     tool({
       name: 'search_schema',
       description:
@@ -331,18 +315,49 @@ export function analystTools(data: DataDeps): RunTool[] {
       }),
       run: async ({ program, limit }, context) => {
         if (program && !limit) {
-          await checkAnswer(program, async (resultId) => {
-            try {
-              const found = await readOwn(context, resultId, { offset: 0, limit: 0 });
-              if (found.tables.length === 0) throw NO_TABLE_READ;
-              // The answer keeps the id as written: it has to be the one of the result.
-              if (found.resultId !== resultId) return undefined;
-              return { columns: found.columns, rowCount: found.totalRows };
-            } catch (error) {
-              if (error instanceof AppError && error !== NO_TABLE_READ) return undefined;
-              throw error;
-            }
-          });
+          const [used] = await db
+            .select({ versions: agentRuns.knowledgeVersionIds, question: agentRuns.question })
+            .from(agentRuns)
+            .where(eq(agentRuns.id, context.runId));
+          // The database may have moved since the run read them.
+          const open = await openVersions(
+            db,
+            context.actor,
+            context.workspaceId,
+            used?.versions ?? [],
+          );
+          await checkAnswer(
+            program,
+            async (resultId) => {
+              try {
+                const found = await readOwn(context, resultId, { offset: 0, limit: 0 });
+                if (found.tables.length === 0) throw NO_TABLE_READ;
+                // The answer keeps the id as written: it has to be the one of the result.
+                if (found.resultId !== resultId) return undefined;
+                return { columns: found.columns, rowCount: found.totalRows };
+              } catch (error) {
+                if (error instanceof AppError && error !== NO_TABLE_READ) return undefined;
+                throw error;
+              }
+            },
+            new Set(used?.versions.filter((id) => open.get(id)?.moved === false)),
+            {
+              question: used?.question ?? '',
+              definitions: async (versionIds) =>
+                (
+                  await db
+                    .select({
+                      title: knowledgeVersions.title,
+                      body: knowledgeVersions.body,
+                      details: knowledgeVersions.details,
+                    })
+                    .from(knowledgeVersions)
+                    .where(inArray(knowledgeVersions.id, versionIds))
+                ).map(
+                  ({ title, body, details }) => `${title}\n${body}\n${JSON.stringify(details)}`,
+                ),
+            },
+          );
           context.conclude(program);
         } else if (limit && !program) {
           context.conclude(textProgram(limit));

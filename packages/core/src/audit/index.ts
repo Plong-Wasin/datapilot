@@ -13,6 +13,9 @@ export type AuditChange = {
     | 'data_source'
     | 'provider_connection'
     | 'model_choice'
+    | 'knowledge_item'
+    | 'knowledge_discovery'
+    | 'answer_feedback'
     | 'report'
     | 'query_result'
     | 'usage_price';

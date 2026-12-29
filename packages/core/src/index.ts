@@ -1,6 +1,7 @@
 export * from './access/index.ts';
 export * from './agent-runs/index.ts';
 export * from './analyst/index.ts';
+export * from './answer-feedback/index.ts';
 export * from './audit/index.ts';
 export * from './conversations/index.ts';
 export * from './data-sources/index.ts';
@@ -8,6 +9,8 @@ export * from './errors.ts';
 export * from './example-questions/index.ts';
 export * from './export/index.ts';
 export * from './invitations/index.ts';
+export * from './knowledge/index.ts';
+export * from './knowledge-discovery/index.ts';
 export * from './logger.ts';
 export * from './model-settings/index.ts';
 export * from './organizations/index.ts';

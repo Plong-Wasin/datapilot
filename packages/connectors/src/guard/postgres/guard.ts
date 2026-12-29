@@ -46,7 +46,7 @@ function fields(value: unknown, what: string, known: string): Fields {
 /** A node is an object with one key: its kind. */
 function unwrap(node: unknown): [string, unknown] {
   const [entry, ...others] = Object.entries((node ?? {}) as Fields);
-  if (!entry || others.length > 0) throw new Refusal('unsupported', 'this statement');
+  if (!entry || others.length > 0) throw new Refusal('unsupported', 'this statement', 'statement');
   return entry;
 }
 
@@ -302,7 +302,8 @@ class Walker {
   private rowSource(node: unknown, context: Context): FromItem {
     const range = fields(node, 'RangeFunction', 'lateral ordinality functions alias coldeflist');
     const [entry, ...others] = list(range.functions);
-    if (others.length > 0) throw new Refusal('unsupported', 'several functions in one FROM entry');
+    if (others.length > 0)
+      throw new Refusal('unsupported', 'several functions in one FROM entry', 'several_functions');
     const [listKind, listBody] = unwrap(entry);
     if (listKind !== 'List') throw new Refusal('unsupported', listKind);
     const [call, definitions] = list(fields(listBody, listKind, 'items').items);
@@ -314,7 +315,7 @@ class Walker {
     if (!fixed) throw new Refusal('function_not_allowed', written.join('.'));
     this.call(body, context, true);
     if (range.coldeflist || (definitions && Object.keys(definitions as Fields).length > 0)) {
-      throw new Refusal('unsupported', 'a column definition list');
+      throw new Refusal('unsupported', 'a column definition list', 'column_definitions');
     }
 
     const alias = aliasOf(range.alias);
@@ -417,7 +418,7 @@ class Walker {
     }
     // A series is a row source; anywhere else it multiplies rows out of sight.
     if (name === 'generate_series' && !inFrom) {
-      throw new Refusal('unsupported', 'generate_series outside FROM');
+      throw new Refusal('unsupported', 'generate_series outside FROM', 'generate_series_place');
     }
     for (const argument of list(call.args)) this.expression(argument, context);
     for (const sort of list(call.agg_order)) this.sort(sort, context, []);
@@ -566,7 +567,7 @@ export async function guardPostgres(sql: string, tables: readonly Table[]): Prom
     throw new Refusal('syntax', error instanceof Error ? error.message : 'parse error');
   });
   const [statement, ...others] = tree.stmts ?? [];
-  if (!statement) throw new Refusal('syntax', 'there is no statement');
+  if (!statement) throw new Refusal('syntax', 'there is no statement', 'no_statement');
   if (others.length > 0) throw new Refusal('multiple_statements');
   const [kind, body] = unwrap(statement.stmt);
   if (kind !== 'SelectStmt') throw new Refusal('not_select');

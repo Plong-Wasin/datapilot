@@ -33,6 +33,11 @@ export type ExecutionReport = {
 /** Connector failures that are DataPilot saying no, not the database failing. */
 const REFUSALS = new Set(['write_capable', 'address_refused']);
 
+const REPOINTED = {
+  code: 'repointed',
+  message: 'The data source was pointed to another database while the query ran. Run it again.',
+};
+
 const BUSY = {
   code: 'busy',
   message: 'Too many queries are running on this data source. Try again shortly.',
@@ -151,17 +156,29 @@ export async function executeQuery(
 
     await db.delete(queryResults).where(lte(queryResults.expiresAt, sql`now()`));
     const resultId = randomUUID();
-    await db.insert(queryResults).values({
-      id: resultId,
-      ...ownerColumns(source),
-      executionId,
-      actorUserId: actor.userId,
-      tables,
-      columns: JSON.stringify(result.columns),
-      rows: JSON.stringify(result.rows),
-      truncated: result.truncated,
-      expiresAt: sql`now() + ${limits.resultTtlMs} * interval '1 millisecond'`,
+    // Rows of a database the data source no longer points to are not kept. The row lock makes
+    // a change of its address wait, and then delete what was stored here.
+    const kept = await db.transaction(async (tx) => {
+      const [now] = await tx
+        .select({ repointedAt: dataSources.repointedAt })
+        .from(dataSources)
+        .where(and(eq(dataSources.id, source.id), isNull(dataSources.deletedAt)))
+        .for('share');
+      if (!now || now.repointedAt?.getTime() !== source.repointedAt?.getTime()) return false;
+      await tx.insert(queryResults).values({
+        id: resultId,
+        ...ownerColumns(source),
+        executionId,
+        actorUserId: actor.userId,
+        tables,
+        columns: JSON.stringify(result.columns),
+        rows: JSON.stringify(result.rows),
+        truncated: result.truncated,
+        expiresAt: sql`now() + ${limits.resultTtlMs} * interval '1 millisecond'`,
+      });
+      return true;
     });
+    if (!kept) return await finish('failed', { error: REPOINTED });
     return await finish('succeeded', {
       resultId,
       rowCount: result.rows.length,

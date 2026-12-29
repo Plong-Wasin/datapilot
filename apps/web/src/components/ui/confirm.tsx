@@ -16,6 +16,8 @@ export function Confirm(props: {
   /** In place of "Cancel", where that word reads like the action. */
   cancelLabel?: string;
   trigger?: 'ghost' | 'outline' | 'destructive';
+  /** For what takes nothing away: asked, but not in red. */
+  calm?: boolean;
   disabled?: boolean;
   /** Extra proof, such as typing a name, and whether it has been given. */
   children?: ReactNode;
@@ -48,7 +50,7 @@ export function Confirm(props: {
       <Button
         ref={opener}
         variant={trigger}
-        className={trigger === 'destructive' ? undefined : 'text-destructive'}
+        className={trigger === 'destructive' || props.calm ? undefined : 'text-destructive'}
         aria-label={props.name}
         disabled={props.disabled}
         onClick={() => setAsking(true)}
@@ -61,6 +63,7 @@ export function Confirm(props: {
     <ConfirmBox
       label={props.name ?? props.label}
       consequence={props.consequence}
+      calm={props.calm}
       cancelLabel={props.cancelLabel ?? t.app.cancel}
       confirmLabel={props.confirmLabel}
       disabled={props.disabled}
@@ -85,6 +88,7 @@ export function ConfirmBox(props: {
   confirmLabel: string;
   disabled?: boolean;
   ready?: boolean;
+  calm?: boolean;
   children?: ReactNode;
   onCancel: () => void;
   onConfirm: () => void;
@@ -98,7 +102,7 @@ export function ConfirmBox(props: {
       role="group"
       aria-label={props.label}
       aria-describedby={consequenceId}
-      className="grid basis-full gap-3 rounded-md border border-destructive p-3"
+      className={`grid basis-full gap-3 rounded-md border p-3 ${props.calm ? 'border-input' : 'border-destructive'}`}
       onKeyDown={(event) => {
         if (event.key === 'Escape') props.onCancel();
       }}
@@ -112,7 +116,7 @@ export function ConfirmBox(props: {
           {props.cancelLabel}
         </Button>
         <Button
-          variant="destructive"
+          variant={props.calm ? 'default' : 'destructive'}
           className="min-w-0 break-words"
           disabled={props.disabled || props.ready === false}
           onClick={props.onConfirm}

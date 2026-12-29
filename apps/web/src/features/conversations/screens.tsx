@@ -6,6 +6,7 @@ import { useWorkspace } from '@/components/shell/organization-context';
 import { Button } from '@/components/ui/button';
 import { Page } from '@/components/ui/states';
 import { sourceAccess } from '@/features/data-sources/access';
+import { useKnowledge } from '@/features/knowledge/screens';
 import { fill, useI18n } from '@/i18n';
 import { useLoad } from '@/lib/use-load';
 import { listConversations } from './api';
@@ -142,6 +143,7 @@ export function OpenConversation({ conversationId }: { conversationId: string })
   const navigate = useNavigate();
   const refresh = useContext(Refresh);
   const { place, models } = useConversations();
+  const knowledge = useKnowledge();
   const { t } = useI18n();
   return (
     <Thread
@@ -150,6 +152,7 @@ export function OpenConversation({ conversationId }: { conversationId: string })
       place={place}
       conversationId={conversationId}
       models={models}
+      knowledge={knowledge}
       newConversation={
         <Button asChild variant="outline" className="justify-self-start">
           <Link to="/o/$organizationId/w/$workspaceId/conversations" params={place}>

@@ -74,4 +74,23 @@ describe('can', () => {
     expect(can(actors['organization admin'], 'knowledge.approve', resource)).toBe(true);
     expect(can(actors['workspace admin'], 'knowledge.approve', resource)).toBe(false);
   });
+
+  test('lets everyone with a workspace role read organization knowledge', () => {
+    const resource = { organizationId: ORG };
+    for (const who of Object.values(actors)) {
+      expect(can(who, 'knowledge.view', resource)).toBe(true);
+    }
+    expect(can(actor('member'), 'knowledge.view', resource)).toBe(false);
+  });
+
+  test('lets an organization owner or admin write and approve organization knowledge (K3)', () => {
+    const resource = { organizationId: ORG };
+    for (const permission of ['knowledge.write', 'knowledge.approve'] as const) {
+      expect(can(actors['organization owner'], permission, resource)).toBe(true);
+      expect(can(actors['organization admin'], permission, resource)).toBe(true);
+      for (const who of [actors['workspace admin'], actors.analyst, actors.viewer]) {
+        expect(can(who, permission, resource)).toBe(false);
+      }
+    }
+  });
 });

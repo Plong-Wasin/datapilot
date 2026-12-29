@@ -37,7 +37,7 @@ const citations: Citations = {
       },
     ],
   ]),
-  knowledgeIds: new Set(['k1']),
+  knowledgeVersionIds: new Set(['k1']),
 };
 
 const EVERY = `root = Stack([a, b, c, d, e, f, g, h])

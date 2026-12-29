@@ -1,4 +1,4 @@
-import type { RefusalCode } from './types.ts';
+import type { RefusalCode, RefusalReason } from './types.ts';
 
 /** Each message names the refused thing and says what to do instead. */
 const messages: Record<RefusalCode, (name: string) => string> = {
@@ -32,11 +32,36 @@ const messages: Record<RefusalCode, (name: string) => string> = {
     `SQL Server queries cannot be checked right now: the SQL parser ${reason}. Try again shortly.`,
 };
 
+/** The keys beside the codes. Typed, so that a new one cannot be left out. */
+const own: Record<Exclude<RefusalReason, RefusalCode>, true> = {
+  no_statement: true,
+  unsendable_characters: true,
+  backslash_line: true,
+  statement: true,
+  several_functions: true,
+  column_definitions: true,
+  generate_series_place: true,
+  for_xml_json: true,
+  join_hint: true,
+  pseudo_column: true,
+};
+
+/** Every reason a refusal can carry, for a screen to translate. */
+export const refusalReasons: string[] = [...Object.keys(messages), ...Object.keys(own)];
+
 export class Refusal extends Error {
+  readonly reason: RefusalReason;
+  /** Only where it is data: a phrase of ours has a `reason` instead. */
+  readonly data: string | undefined;
+
   constructor(
     readonly code: RefusalCode,
     name = '',
+    reason?: RefusalReason,
   ) {
     super(messages[code](name));
+    this.reason = reason ?? code;
+    // Why the parser cannot be asked is a phrase of ours too.
+    this.data = reason || code === 'parser_unavailable' ? undefined : name || undefined;
   }
 }

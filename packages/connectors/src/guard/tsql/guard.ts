@@ -49,10 +49,10 @@ function capped<T extends Columns>(columns: T): T {
 
 function node(value: unknown): Node {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Refusal('unsupported', 'this statement');
+    throw new Refusal('unsupported', 'this statement', 'statement');
   }
   const type = (value as Node).$type;
-  if (typeof type !== 'string') throw new Refusal('unsupported', 'this statement');
+  if (typeof type !== 'string') throw new Refusal('unsupported', 'this statement', 'statement');
   return value as Node;
 }
 
@@ -75,12 +75,12 @@ function typed(value: unknown, type: string, known: string): Node {
 
 function list(value: unknown): unknown[] {
   if (value === undefined) return [];
-  if (!Array.isArray(value)) throw new Refusal('unsupported', 'this statement');
+  if (!Array.isArray(value)) throw new Refusal('unsupported', 'this statement', 'statement');
   return value;
 }
 
 function text(value: unknown): string {
-  if (typeof value !== 'string') throw new Refusal('unsupported', 'this statement');
+  if (typeof value !== 'string') throw new Refusal('unsupported', 'this statement', 'statement');
   return value;
 }
 
@@ -159,7 +159,7 @@ class Walker {
     const tail = 'OrderByClause OffsetClause ForClause';
     if (query.ForClause !== undefined) {
       if (node(query.ForClause).$type === 'UpdateForClause') throw new Refusal('locking');
-      throw new Refusal('unsupported', 'FOR XML or FOR JSON');
+      throw new Refusal('unsupported', 'FOR XML or FOR JSON', 'for_xml_json');
     }
 
     if (query.$type === 'QuerySpecification') {
@@ -375,7 +375,8 @@ class Walker {
       case 'JoinParenthesisTableReference':
         return this.from(fields(reference, 'Join').Join, outer, ctes);
       case 'QualifiedJoin': {
-        if (reference.JoinHint !== 'None') throw new Refusal('unsupported', 'a join hint');
+        if (reference.JoinHint !== 'None')
+          throw new Refusal('unsupported', 'a join hint', 'join_hint');
         const join = fields(
           reference,
           'QualifiedJoinType JoinHint FirstTableReference SecondTableReference SearchCondition',
@@ -449,7 +450,7 @@ class Walker {
     // `db..table` arrives with an empty middle part.
     if (parts.length > 2 || parts.includes('')) throw new Refusal('cross_database', written);
     const [first, second] = parts;
-    if (first === undefined) throw new Refusal('unsupported', 'this table reference');
+    if (first === undefined) throw new Refusal('unsupported', 'this table reference', 'statement');
     if (second === undefined) {
       return derivedItem(alias ?? first, this.names.cte(ctes, first));
     }
@@ -467,7 +468,7 @@ class Walker {
 
   private column(value: Node, context: Context): void {
     if (value.ColumnType !== 'Regular') {
-      throw new Refusal('unsupported', `the ${String(value.ColumnType)} column`);
+      throw new Refusal('unsupported', `the ${String(value.ColumnType)} column`, 'pseudo_column');
     }
     const reference = fields(value, 'ColumnType MultiPartIdentifier Collation');
     collation(reference);
@@ -752,7 +753,8 @@ export async function guardTsql(
   service: ParserService,
 ): Promise<TableName[]> {
   // SQL Server removes a backslash that ends a line, so it would not read the text as parsed.
-  if (/\\[\r\n]/.test(sql)) throw new Refusal('syntax', 'a backslash ends a line');
+  if (/\\[\r\n]/.test(sql))
+    throw new Refusal('syntax', 'a backslash ends a line', 'backslash_line');
 
   const script = typed(await parseTsql(sql, service), 'TSqlScript', 'Batches TrailingGoCount');
   if (script.TrailingGoCount !== 0) throw new Refusal('unsupported', 'GO');
@@ -760,7 +762,7 @@ export async function guardTsql(
     list(typed(batch, 'TSqlBatch', 'Statements').Statements),
   );
   const [statement, ...others] = statements;
-  if (!statement) throw new Refusal('syntax', 'there is no statement');
+  if (!statement) throw new Refusal('syntax', 'there is no statement', 'no_statement');
   if (others.length > 0) throw new Refusal('multiple_statements');
 
   /*

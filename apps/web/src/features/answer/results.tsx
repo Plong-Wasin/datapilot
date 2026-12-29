@@ -1,5 +1,6 @@
 // The rows behind an answer. A component names a result; the rows are fetched through the
 // caller's loader, which goes to an endpoint that checks access again (ADR 0004).
+import type { KnowledgeNotUsed } from '@datapilot/contracts';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
@@ -22,8 +23,17 @@ export interface AnswerSources {
   onExpired?: () => void;
   /** The zone that times with a zone are read in: the one the run counted in. UTC without it. */
   timeZone?: string;
-  /** Titles of the knowledge items the run used. */
-  knowledge?: ReadonlyMap<string, string>;
+  /** A knowledge version the answer cites. Access is checked again, as for results. */
+  loadKnowledge?: (versionId: string) => Promise<KnowledgeVersion>;
+}
+
+export interface KnowledgeVersion {
+  title: string;
+  approvedAt: string | null;
+  /** False once another version is in use or the item was deprecated. */
+  current: boolean;
+  /** Why answers do not use it now, when this is the version in use. */
+  notUsed?: KnowledgeNotUsed | null;
 }
 
 export type ResultState =
@@ -174,4 +184,24 @@ export function WithResult({
       ) : null}
     </div>
   );
+}
+
+/** `missing` when the reader cannot see the version, or nothing here can load it. */
+export function useKnowledge(versionId: string): KnowledgeVersion | 'loading' | 'missing' {
+  const load = useRef(useSources().sources.loadKnowledge);
+  const [state, setState] = useState<{ id: string; found: KnowledgeVersion | 'missing' }>();
+
+  useEffect(() => {
+    let live = true;
+    const show = (found: KnowledgeVersion | 'missing') =>
+      live && setState({ id: versionId, found });
+    if (load.current) {
+      load.current(versionId).then(show, () => show('missing'));
+    } else show('missing');
+    return () => {
+      live = false;
+    };
+  }, [versionId]);
+
+  return state?.id === versionId ? state.found : 'loading';
 }

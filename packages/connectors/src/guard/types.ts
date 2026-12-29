@@ -46,5 +46,24 @@ export type RefusalCode =
   | 'dialect_unavailable'
   | 'parser_unavailable';
 
+/**
+ * What a screen translates a refusal by: the code, or a key of its own where one code covers
+ * several things. Stable, so that a reader's language can follow it.
+ */
+export type RefusalReason =
+  | RefusalCode
+  | 'no_statement'
+  | 'unsendable_characters'
+  | 'backslash_line'
+  | 'statement'
+  | 'several_functions'
+  | 'column_definitions'
+  | 'generate_series_place'
+  | 'for_xml_json'
+  | 'join_hint'
+  | 'pseudo_column';
+
 export type GuardResult =
-  { ok: true; tables: TableName[] } | { ok: false; code: RefusalCode; message: string };
+  | { ok: true; tables: TableName[] }
+  /** `name` is what was refused, such as a table or a column: data, never a sentence. */
+  | { ok: false; code: RefusalCode; reason: RefusalReason; name?: string; message: string };

@@ -136,15 +136,16 @@ function spent(entries: Tokens[], prices: Map<string, Price>) {
   };
 }
 
-/** With how many runs and model tests: one that several models worked on is one. */
+/** With how many pieces of each kind of work: one that several models worked on is one. */
 function summed(entries: Entry[], prices: Map<string, Price>) {
-  const count = (tests: boolean) =>
-    new Set(
-      entries
-        .filter((entry) => (entry.kind === 'model_test') === tests)
-        .map((entry) => entry.sourceId),
-    ).size;
-  return { ...spent(entries, prices), runs: count(false), tests: count(true) };
+  const count = (kind: Spent['kind']) =>
+    new Set(entries.filter((entry) => entry.kind === kind).map((entry) => entry.sourceId)).size;
+  return {
+    ...spent(entries, prices),
+    runs: count('run'),
+    discoveries: count('discovery'),
+    tests: count('model_test'),
+  };
 }
 
 function grouped(entries: Entry[], by: (entry: Entry) => string) {
@@ -194,7 +195,8 @@ export async function getUsage(
     db
       .select({
         month: usageEntries.month,
-        runs: sql<number>`count(distinct ${usageEntries.sourceId}) filter (where ${usageEntries.kind} <> 'model_test')::int`,
+        runs: sql<number>`count(distinct ${usageEntries.sourceId}) filter (where ${usageEntries.kind} = 'run')::int`,
+        discoveries: sql<number>`count(distinct ${usageEntries.sourceId}) filter (where ${usageEntries.kind} = 'discovery')::int`,
         tests: sql<number>`count(distinct ${usageEntries.sourceId}) filter (where ${usageEntries.kind} = 'model_test')::int`,
       })
       .from(usageEntries)
@@ -231,13 +233,14 @@ export async function getUsage(
   return {
     month,
     totals: summed(shown, prices),
-    byMonth: counts.map(({ month: each, runs, tests }) => ({
+    byMonth: counts.map(({ month: each, runs, discoveries, tests }) => ({
       month: each,
       ...spent(
         totals.filter((entry) => entry.month === each),
         prices,
       ),
       runs,
+      discoveries,
       tests,
     })),
     byModel: mostFirst(

@@ -1,6 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
   Bookmark,
+  BookOpen,
   ChartColumn,
   Cpu,
   Database,
@@ -131,6 +132,16 @@ export function Sidebar({
             </Link>
             {workspace.role || organization.role === 'owner' ? (
               <Link
+                to="/o/$organizationId/w/$workspaceId/knowledge"
+                params={{ organizationId, workspaceId: workspace.id }}
+                className={item}
+              >
+                <BookOpen aria-hidden className="size-5" />
+                {t.knowledge.title}
+              </Link>
+            ) : null}
+            {workspace.role || organization.role === 'owner' ? (
+              <Link
                 to="/o/$organizationId/w/$workspaceId/reports"
                 params={{ organizationId, workspaceId: workspace.id }}
                 className={item}
@@ -203,6 +214,12 @@ export function Sidebar({
             <Link to="/o/$organizationId/members" params={{ organizationId }} className={item}>
               <Users aria-hidden className="size-5" />
               {t.members.title}
+            </Link>
+          ) : null}
+          {admin ? (
+            <Link to="/o/$organizationId/knowledge" params={{ organizationId }} className={item}>
+              <BookOpen aria-hidden className="size-5" />
+              {t.knowledge.organizationTitle}
             </Link>
           ) : null}
           {admin ? (

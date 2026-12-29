@@ -118,6 +118,61 @@ export const conversationsEn = {
   deleteConsequence:
     'This deletes the conversation with its questions and answers, and stops an answer still being made. Records of the queries that ran stay in the audit trail. No undo.',
   deleteConfirm: 'Delete conversation',
+  used: {
+    title: 'Definitions used',
+    none: 'No definition was used for this answer.',
+    unseen: 'A definition this answer used is not open to you now.',
+    changed: 'This definition changed since the answer.',
+    deprecated: 'This definition was marked as no longer true since the answer.',
+    organizationOnly: 'An organization owner or admin changes this one.',
+    correct: 'Correct this definition',
+    correctTitle: 'Correct “{title}”',
+    teach: 'Teach DataPilot a definition',
+    teachTitle: 'Teach DataPilot a definition',
+    evidence: 'What it is based on',
+    evidenceHint:
+      'Saved with the definition as what it is based on. Whoever can read the definition can read it, so take out anything private.',
+    evidenceQuestion: 'Question: {question}',
+    evidenceAnswer: 'Answer: {statement}',
+    approved: 'Saved and approved.',
+    sent: 'Sent for review. Answers use it after it is approved.',
+    askNew: 'Ask again with the new definition',
+    proposals: 'Proposed by DataPilot from this question',
+    proposed: 'DataPilot proposed a definition: {title}',
+    review: 'Review it',
+    waiting:
+      'A change by {name} to this definition already waits for review. Only its author can replace it.',
+  },
+  example: {
+    title: 'Keep this question as an example',
+    help: 'After approval, DataPilot looks at it when a similar question comes. Once sent, those who write knowledge here can read it; once approved, everyone in this workspace can.',
+    which: 'Which query',
+    numbered: 'Query {number}: {tables}',
+    literals:
+      'The SQL holds text in quotes or long numbers. Whoever can read this example can read them, so take out names, phone numbers, ID numbers and the like.',
+    kept: 'Kept as an example',
+    sent: 'Sent for review',
+    other: 'Kept from this answer',
+    open: 'Open the example',
+  },
+  feedback: {
+    question: 'Was this right?',
+    right: 'Right',
+    wrong: 'Wrong',
+    why: 'What was wrong?',
+    reasons: {
+      definition: 'The wrong definition',
+      table_filter: 'The wrong table or filter',
+      missing: 'Something is missing',
+      other: 'Other',
+    },
+    note: 'Note (optional)',
+    send: 'Send feedback',
+    shared:
+      'Your question and this note are shown to the people who approve knowledge in this workspace.',
+    said: 'You said: {reason}.',
+    saved: 'Saved. You can change it.',
+  },
 };
 
 export type ConversationMessages = typeof conversationsEn;

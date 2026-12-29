@@ -8,10 +8,11 @@ import {
   maxIterations,
   toolDefinition,
 } from '@tanstack/ai';
-import { and, asc, desc, eq, lt, sql } from 'drizzle-orm';
+import { type AnyColumn, and, asc, desc, eq, lt, sql } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { type Db, loadActor, requireWorkspace } from '../access/load.ts';
 import { AppError } from '../errors.ts';
+import { openVersions } from '../knowledge/read.ts';
 import type { Logger } from '../logger.ts';
 import { recordRunTokens } from '../usage/index.ts';
 import type { Announcer } from './announce.ts';
@@ -192,14 +193,16 @@ type Exchange = {
   messages: ModelMessage[];
   rowExecutionIds: string[];
   seenTables: SeenTable[];
+  knowledgeVersionIds: string[];
 };
 
 /**
  * The conversation so far. What a run answered goes along only while everything it was about may
  * still go to a model: a data source can stop sharing rows, and a table can stop being allowed
- * (D4, D8).
+ * (D4, D8), and while no knowledge its model saw is hidden from the actor (K9). `outdated` names
+ * the items among it that have changed or been deprecated since.
  */
-async function pastExchanges(db: Db, run: AgentRun): Promise<Exchange[]> {
+async function pastExchanges(db: Db, actor: Actor, run: AgentRun) {
   const found = await db
     .select({
       question: agentRuns.question,
@@ -207,6 +210,7 @@ async function pastExchanges(db: Db, run: AgentRun): Promise<Exchange[]> {
       queryExecutionIds: agentRuns.queryExecutionIds,
       rowExecutionIds: agentRuns.rowExecutionIds,
       seenTables: agentRuns.seenTables,
+      knowledgeVersionIds: agentRuns.contextKnowledgeVersionIds,
       createdAt: agentRuns.createdAt,
     })
     .from(agentRuns)
@@ -220,17 +224,42 @@ async function pastExchanges(db: Db, run: AgentRun): Promise<Exchange[]> {
     .orderBy(desc(agentRuns.createdAt), asc(agentRuns.id))
     .limit(100);
   const shareable = await shareableRuns(db, found);
-  return found.reverse().map((past): Exchange => {
+  const knowledge = await openVersions(db, actor, run.workspaceId, [
+    ...new Set(found.flatMap((past) => past.knowledgeVersionIds)),
+  ]);
+  const exchanges = found.reverse().map((past): Exchange => {
     const question = { role: 'user' as const, content: past.question };
     const seenTables = shareable(past);
-    if (!seenTables) {
+    // What was said from a definition of a database that has moved since is not said again.
+    const usable = (id: string) => knowledge.get(id)?.moved === false;
+    if (!seenTables || !past.knowledgeVersionIds.every(usable)) {
       const messages = [question, { role: 'assistant' as const, content: WITHHELD }];
-      return { messages, rowExecutionIds: [], seenTables: [] };
+      return { messages, rowExecutionIds: [], seenTables: [], knowledgeVersionIds: [] };
     }
     const messages = [question, ...readTranscript(past.transcript)];
-    return { messages, rowExecutionIds: past.rowExecutionIds, seenTables };
+    const { rowExecutionIds, knowledgeVersionIds } = past;
+    return { messages, rowExecutionIds, seenTables, knowledgeVersionIds };
   });
+  const outdated = (kept: Exchange[]) => [
+    ...new Set(
+      kept
+        .flatMap((each) => each.knowledgeVersionIds)
+        .flatMap((id) => {
+          const version = knowledge.get(id);
+          return version && !version.current ? [version.itemId] : [];
+        }),
+    ),
+  ];
+  return { exchanges, outdated };
 }
+
+/** Goes with the question, not with the system prompt, and holds ids only (K6). */
+const outdatedNote = (itemIds: string[]) =>
+  `[DataPilot: knowledge used earlier in this conversation has since changed or been deprecated (items ${itemIds.join(', ')}). Search knowledge again before relying on it.]\n\n`;
+
+/** Appends to a list of ids on a run, once. */
+const appended = (column: AnyColumn, ids: string[]) =>
+  sql`${column} || coalesce((select jsonb_agg(added.id) from jsonb_array_elements(${JSON.stringify(ids)}::jsonb) as added(id) where not ${column} @> added.id), '[]'::jsonb)`;
 
 /**
  * One attempt at an agent run: claim it, call the model and its tools, store what happens, and
@@ -333,11 +362,22 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
           seenTables = distinctTables([...seenTables, ...tables]);
           await db.update(agentRuns).set({ seenTables }).where(mine);
         },
+        addSeenKnowledge: async (ids) => {
+          await db
+            .update(agentRuns)
+            .set({
+              contextKnowledgeVersionIds: appended(agentRuns.contextKnowledgeVersionIds, [
+                ...new Set(ids),
+              ]),
+            })
+            .where(mine);
+        },
         addKnowledgeVersion: async (id) => {
           await db
             .update(agentRuns)
             .set({
-              knowledgeVersionIds: sql`${agentRuns.knowledgeVersionIds} || ${JSON.stringify([id])}::jsonb`,
+              knowledgeVersionIds: appended(agentRuns.knowledgeVersionIds, [id]),
+              contextKnowledgeVersionIds: appended(agentRuns.contextKnowledgeVersionIds, [id]),
             })
             .where(mine);
         },
@@ -374,7 +414,9 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
     const actor = await currentActor();
     model = await deps.models(actor, run?.workspaceId ?? '');
     const { timeZone } = await requireWorkspace(db, actor, run?.workspaceId ?? '', 'query.run');
-    const past = fitHistory(await pastExchanges(db, run as AgentRun), limits.historyMaxChars);
+    const history = await pastExchanges(db, actor, run as AgentRun);
+    const past = fitHistory(history.exchanges, limits.historyMaxChars);
+    const outdated = history.outdated(past);
     // An answer may repeat what an earlier one said, so it is about the same rows and tables.
     seenTables = distinctTables(past.flatMap((each) => each.seenTables));
     await db
@@ -382,12 +424,16 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
       .set({
         rowExecutionIds: [...new Set(past.flatMap((each) => each.rowExecutionIds))],
         seenTables,
+        contextKnowledgeVersionIds: [...new Set(past.flatMap((each) => each.knowledgeVersionIds))],
         timeZone,
       })
       .where(mine);
     const messages = [
       ...past.flatMap((each) => each.messages),
-      { role: 'user', content: run?.question ?? '' },
+      {
+        role: 'user',
+        content: `${outdated.length ? outdatedNote(outdated) : ''}${run?.question ?? ''}`,
+      },
     ];
     if (stopped()) return;
     let textEnded = false;

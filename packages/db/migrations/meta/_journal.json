@@ -64,6 +64,13 @@
       "when": 1798554865890,
       "tag": "0008_cynical_vanisher",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798557467889,
+      "tag": "0009_freezing_firestar",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,7 @@ import {
   AGENT_RUN_JOB_OPTIONS,
   AGENT_RUN_QUEUE,
   agentRunJobId,
+  KNOWLEDGE_DISCOVERY_QUEUE,
   SCHEMA_SYNC_QUEUE,
 } from '@datapilot/contracts';
 import { parseEnv } from '@datapilot/contracts/env';
@@ -17,6 +18,7 @@ import {
 import { createDb } from '@datapilot/db';
 import { Queue } from 'bullmq';
 import { agentRunProcessor, analystRunDeps } from './jobs/agent-run.ts';
+import { knowledgeDiscoveryProcessor } from './jobs/knowledge-discovery.ts';
 import { schemaSyncProcessor } from './jobs/schema-sync.ts';
 import { createWorker } from './worker.ts';
 
@@ -73,6 +75,16 @@ const workers: { close: () => Promise<void> }[] = [
     connection: { url: env.REDIS_URL },
     logger,
     concurrency: 2,
+  }),
+  createWorker({
+    queueName: KNOWLEDGE_DISCOVERY_QUEUE,
+    processor: knowledgeDiscoveryProcessor({
+      ...data,
+      models: (actor, workspaceId) => modelsForRun(models, actor, workspaceId, 'discovery'),
+    }),
+    connection: { url: env.REDIS_URL },
+    logger,
+    concurrency: 1,
   }),
 ];
 

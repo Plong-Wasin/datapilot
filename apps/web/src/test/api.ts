@@ -1,7 +1,7 @@
 // The real API over a test database, reached through `fetch` the way the browser reaches it.
 import './dom';
 import { createApi } from '@datapilot/api';
-import { createLogger } from '@datapilot/core';
+import { createLogger, type ModelDeps } from '@datapilot/core';
 import { createTestDatabase, unique } from '@datapilot/db/testing';
 import { createAuth } from '../../../api/src/auth/index.ts';
 import { type DataOptions, dataDeps } from './data-deps';
@@ -9,18 +9,21 @@ import { APP_ORIGIN } from './dom';
 
 export const PASSWORD = 'correct-horse-battery';
 
-export async function startApi(options: DataOptions = {}) {
+export async function startApi(options: DataOptions & { platform?: ModelDeps['platform'] } = {}) {
   const database = await createTestDatabase();
   const auth = createAuth({
     db: database.db,
     secret: 'a-secret-that-is-only-for-tests-0123456789',
     appUrl: APP_ORIGIN,
   });
+  const data = dataDeps(database, options);
+  const { keyring, network } = data.data;
   const app = createApi({
     logger: createLogger({ write: () => {} }),
     checkDatabase: database.ping,
     checkRedis: async () => {},
-    ...dataDeps(database, options),
+    ...data,
+    models: { db: database.db, keyring, network, platform: options.platform ?? {} },
     db: database.db,
     auth,
     appUrl: APP_ORIGIN,
