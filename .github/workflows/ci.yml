@@ -46,6 +46,13 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run lint
       - run: bun run typecheck
+      - name: Test the SQL parser service
+        run: docker build --target test apps/sql-parser
+      - name: Start the SQL parser for the guard tests
+        run: |
+          docker build -t datapilot-sql-parser apps/sql-parser
+          docker run -d -p 127.0.0.1:58080:8080 datapilot-sql-parser
+          curl --retry 30 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:58080/health
       - run: bun run test
       - run: bun run build
       - run: docker compose config -q
