@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { RunTool, ToolContext } from '../agent-runs/tools.ts';
 import type { DataDeps } from '../data-sources/index.ts';
 import { AppError } from '../errors.ts';
+import { findKnowledgeConflicts } from '../knowledge/conflicts.ts';
 import { proposeKnowledge, proposeKnowledgeUpdate } from '../knowledge/propose.ts';
 import { retrievableKnowledge, versionsOf } from '../knowledge/read.ts';
 import { TOOL_VERSION, tool, words } from './tool.ts';
@@ -86,6 +87,25 @@ export function knowledgeTools(
     ...(entry.needsReview && { note: 'A column it names was removed.' }),
   });
 
+  /** What each item disagrees with, by item id. */
+  async function disagreements(context: ToolContext) {
+    const { conflicts } = await findKnowledgeConflicts(data, context.actor, context.workspaceId);
+    const marks = new Map<string, { itemId?: string; reason: string }[]>();
+    for (const { reason, items } of conflicts) {
+      for (const { itemId } of items) {
+        // Without another item, it is the database that the item disagrees with.
+        const others = items.filter((other) => other.itemId !== itemId);
+        marks.set(itemId, [
+          ...(marks.get(itemId) ?? []),
+          ...(others.length
+            ? others.map((other) => ({ itemId: other.itemId, reason }))
+            : [{ reason }]),
+        ]);
+      }
+    }
+    return marks;
+  }
+
   /** A run proposes a few times at most: a person has to read each one. */
   async function mayPropose(context: ToolContext) {
     const [made] = await db
@@ -116,7 +136,7 @@ export function knowledgeTools(
     tool({
       name: 'search_knowledge',
       description:
-        'Find approved definitions, metrics, rules and known queries. Returns those that match, and the titles of all others.',
+        'Find approved definitions, metrics, rules and known queries. Returns those that match, and the titles of all others. An item with conflictsWith disagrees with another item or with the database: when you would use it, first ask the member which applies.',
       inputSchema: z.object({ query: z.string().max(1000), dataSourceId: z.string().optional() }),
       remember: forgetText,
       run: async ({ query, dataSourceId }, context) => {
@@ -127,16 +147,21 @@ export function knowledgeTools(
         });
         const shown = scored.sort((a, b) => b.score - a.score).slice(0, ITEMS_PER_SEARCH);
         await seen(context, shown);
+        const marks = await disagreements(context);
+        const marked = (each: Found[number]) => ({
+          ...named(each),
+          ...(marks.has(each.entry.id) && { conflictsWith: marks.get(each.entry.id) }),
+        });
         return {
           versionIds: shown.map(({ version }) => version.id),
           data: {
             matching: shown
               .filter((each) => each.score > 0)
               .map((each) => ({
-                ...named(each),
+                ...marked(each),
                 excerpt: each.version.body.slice(0, EXCERPT_CHARS),
               })),
-            others: shown.filter((each) => each.score === 0).map(named),
+            others: shown.filter((each) => each.score === 0).map(marked),
           },
         };
       },

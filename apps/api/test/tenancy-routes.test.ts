@@ -165,6 +165,7 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ...knowledge(ORG),
   ...knowledge(WS),
   ['GET', `${WS}/knowledge/versions/:versionId`],
+  ['GET', `${WS}/knowledge/conflicts`],
   ['GET', ORG],
   ['GET', `${ORG}/me`],
   ['PATCH', ORG, () => ({ name: 'Taken' })],
@@ -436,6 +437,24 @@ describe('knowledge over HTTP', () => {
     expect(await response.json()).toMatchObject({
       error: { code: 'KNOWLEDGE_CONFLICT', details: { itemId: ids.itemId } },
     });
+  });
+
+  test('a viewer reads the conflicts and overrides of a workspace', async () => {
+    const { base, ids, owner, colleague } = await tenant();
+    const workspace = `${base}/workspaces/${ids.workspaceId}`;
+    for (const path of [`${base}/knowledge`, `${workspace}/knowledge`]) {
+      await json(
+        await api.send('POST', path, {
+          cookie: owner.cookie,
+          body: { type: 'term', title: 'Margin', body: '', save: 'approve' },
+        }),
+      );
+    }
+    expect(
+      await json(
+        await api.send('GET', `${workspace}/knowledge/conflicts`, { cookie: colleague.cookie }),
+      ),
+    ).toMatchObject({ conflicts: [], overrides: [{ overrides: { title: 'Margin' } }] });
   });
 
   test('a viewer reads what is approved and may not write', async () => {

@@ -431,3 +431,35 @@ test('a subject that is pending or was rejected is not proposed again under othe
   expect(results(third.model).at(-1)).toContain('Do not propose it again');
   expect(await items()).toHaveLength(1);
 });
+
+test('two metrics in conflict lead to a question to the member', async () => {
+  const { source, ask, write } = await setup();
+  const metric = (title: string, sql: string) =>
+    write(title, { type: 'metric', dataSourceId: source.id, details: { sql } });
+  const all = await metric('Active customers', 'select count(*) from shop.customers');
+  const named = await metric(
+    'active-customers',
+    'select count(*) from shop.customers where name is not null',
+  );
+  const other = await write('Customer');
+
+  const question = 'Two definitions of active customers differ. Which applies?';
+  const { run, model } = await ask(
+    'How many active customers?',
+    turns(search('active customers'), call('ask_person', { question })),
+  );
+
+  const [found] = results(model).map((content) => JSON.parse(content));
+  const items = [...found.data.matching, ...found.data.others];
+  const marks = Object.fromEntries(items.map((item) => [item.itemId, item.conflictsWith]));
+  expect(marks).toEqual({
+    [all.id]: [{ itemId: named.id, reason: 'metric_sql' }],
+    [named.id]: [{ itemId: all.id, reason: 'metric_sql' }],
+    [other.id]: undefined,
+  });
+  const described = model.calls[0]?.tools?.find((tool) => tool.name === 'search_knowledge');
+  expect(described?.description).toContain('conflictsWith');
+  expect(run.status).toBe('completed');
+  expect(run.answer).toContain(question);
+  expect(run.knowledgeVersionIds).toEqual([]);
+});

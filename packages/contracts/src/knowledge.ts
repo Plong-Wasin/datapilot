@@ -82,6 +82,28 @@ export const knowledgeListInput = z.object({
   dataSourceId: z.string().optional(),
 });
 
+export type ConflictItem = { itemId: string; versionId: string; title: string };
+
+/** Approved items that disagree. Each join is its pairs, `schema.table.column = …`. */
+export type KnowledgeConflict = { dataSourceId: string; items: ConflictItem[] } & (
+  | { reason: 'metric_sql'; differs: { sql: string[] } }
+  | { reason: 'relationship_columns'; differs: { joins: string[][] } }
+  | { reason: 'foreign_key'; differs: { joins: string[][]; declared: string[] } }
+);
+
+/** A narrower item used in place of a wider one of the same title (K8). */
+export type KnowledgeOverride = {
+  item: { itemId: string; title: string };
+  overrides: { itemId: string; title: string };
+  /** `null` when it overrides in the whole workspace. */
+  dataSourceId: string | null;
+};
+
+export type KnowledgeConflicts = {
+  conflicts: KnowledgeConflict[];
+  overrides: KnowledgeOverride[];
+};
+
 export type KnowledgeType = z.infer<typeof knowledgeType>;
 export type KnowledgeSave = z.infer<typeof knowledgeSave>;
 export type TableReference = z.infer<typeof tableReference>;

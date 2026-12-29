@@ -32,6 +32,7 @@ import {
   viewItem,
 } from './read.ts';
 
+export { findKnowledgeConflicts } from './conflicts.ts';
 export type { Reference } from './content.ts';
 export {
   type ProposalContent,
