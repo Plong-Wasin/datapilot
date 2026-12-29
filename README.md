@@ -18,7 +18,7 @@ docker compose --profile sample up --wait      # builds and starts everything
 
 Open <http://localhost:3001> (use `localhost`, not `127.0.0.1`: sign-in is tied to that origin) and create an account. Published ports listen on 127.0.0.1 only. The sign-in cookie is marked secure, which Chromium accepts on `http://localhost`; for any other address, serve DataPilot over HTTPS and set `APP_URL`.
 
-Behind a reverse proxy, also set `REVERSE_PROXY_ADDRESSES` to the address the web container sees it at (`10.213.77.1` for a proxy on this machine), and let the proxy send `X-Forwarded-For`. Without it every visitor shares one sign-in limit.
+Behind a reverse proxy, also set `REVERSE_PROXY_ADDRESSES` to the address the web container sees it at (`10.213.77.1` for a proxy on this machine), and make the proxy add the visitor's address to `X-Forwarded-For` itself, in nginx `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`. Without the header every visitor shares one sign-in limit; a proxy that passes on the visitor's own header lets them choose the address they are counted under.
 
 `setup.sh` never overwrites an existing `.env`. An `.env` copied from `.env.example` holds placeholders, which the images refuse. Its passwords also stay in the database volumes, so `docker compose down -v` before writing a new one (this deletes all data).
 

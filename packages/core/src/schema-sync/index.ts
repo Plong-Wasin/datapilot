@@ -34,7 +34,10 @@ const FINAL = new Set([
 
 const olderThan = (ms: number) => sql`now() - ${ms} * interval '1 millisecond'`;
 
-/** Closes syncs whose worker or job is gone, so that they block nothing for ever. */
+/**
+ * Closes syncs whose worker or job is gone, so that they block nothing for ever. A held sync gets
+ * longer than its claim lasts: its job comes back for it one claim later.
+ */
 async function expireStale(deps: DataDeps, dataSourceId: string) {
   await deps.db
     .update(schemaSyncs)
@@ -51,7 +54,7 @@ async function expireStale(deps: DataDeps, dataSourceId: string) {
         or(
           and(
             eq(schemaSyncs.status, 'running'),
-            lt(schemaSyncs.heartbeatAt, olderThan(deps.limits.syncStaleMs)),
+            lt(schemaSyncs.heartbeatAt, olderThan(3 * deps.limits.syncStaleMs)),
           ),
           and(
             eq(schemaSyncs.status, 'queued'),

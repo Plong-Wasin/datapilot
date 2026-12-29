@@ -32,7 +32,14 @@ async function call<T = any>(method: string, path: string, body?: unknown): Prom
   return JSON.parse(text) as T;
 }
 
-check((await fetch(new URL('/sign-up', origin))).ok, 'the web container serves the app');
+const page = await fetch(new URL('/sign-up', origin));
+check(page.ok, 'the web container serves the app');
+const asset = /\/assets\/[\w.-]+/.exec(await page.text())?.[0];
+check(asset, 'the page names its assets');
+for (const response of [page, await fetch(new URL(asset, origin))]) {
+  const policy = response.headers.get('content-security-policy');
+  check(policy?.includes("frame-ancestors 'none'"), `no site can frame ${response.url}`);
+}
 await call('POST', `/api/auth/${verify ? 'sign-in' : 'sign-up'}/email`, account);
 check(cookie.includes('session_token'), `${verify ? 'sign-in' : 'sign-up'} through the web server`);
 
