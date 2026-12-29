@@ -1,6 +1,6 @@
 import { SCHEMA_SYNC_JOB_OPTIONS, SCHEMA_SYNC_QUEUE } from '@datapilot/contracts';
 import { parseEnv } from '@datapilot/contracts/env';
-import { createDataDeps, createLogger } from '@datapilot/core';
+import { createDataDeps, createLogger, createModelDeps } from '@datapilot/core';
 import { createDb } from '@datapilot/db';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
@@ -32,6 +32,7 @@ const app = createApi({
   logger,
   db: database.db,
   data: createDataDeps(env, database.db),
+  models: createModelDeps(env, database.db),
   syncQueue: {
     enqueue: async (syncId) => {
       await syncs.add(SCHEMA_SYNC_QUEUE, { syncId }, SCHEMA_SYNC_JOB_OPTIONS);

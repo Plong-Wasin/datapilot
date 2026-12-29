@@ -1,9 +1,10 @@
-import { AppError, type Logger } from '@datapilot/core';
+import { AppError, type Logger, type ModelDeps } from '@datapilot/core';
 import { Elysia } from 'elysia';
 import { authRoutes } from './auth/plugin.ts';
 import { auditRoutes } from './routes/audit/index.ts';
 import { type DataRouteDeps, dataSourceRoutes } from './routes/data-sources/index.ts';
 import { invitationRoutes } from './routes/invitations/index.ts';
+import { modelRoutes } from './routes/models/index.ts';
 import { organizationRoutes } from './routes/organizations/index.ts';
 import { queryRoutes } from './routes/queries/index.ts';
 import { workspaceRoutes } from './routes/workspaces/index.ts';
@@ -78,10 +79,17 @@ export function createApp(deps: AppDeps) {
     });
 }
 
-export type ApiDeps = AppDeps & DataRouteDeps & { behindProxy?: boolean };
+export type ApiDeps = AppDeps &
+  DataRouteDeps & {
+    behindProxy?: boolean;
+    /** Without it there is no platform access, and addresses follow the data sources' policy. */
+    models?: ModelDeps;
+  };
 
 /** The whole API: `createApp` plus everything under `/api`. */
 export function createApi(deps: ApiDeps) {
+  const { db, keyring, network } = deps.data;
+  const models = deps.models ?? { db, keyring, network, platform: {} };
   return createApp(deps)
     .use(authRoutes(deps, deps.behindProxy ?? false))
     .use(organizationRoutes(deps))
@@ -89,7 +97,8 @@ export function createApi(deps: ApiDeps) {
     .use(invitationRoutes(deps))
     .use(auditRoutes(deps))
     .use(dataSourceRoutes(deps))
-    .use(queryRoutes(deps));
+    .use(queryRoutes(deps))
+    .use(modelRoutes({ ...deps, models }));
 }
 
 export type App = ReturnType<typeof createApi>;

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Database } from '../client.ts';
 import { user } from '../schema/auth.ts';
 import { dataSources } from '../schema/data-sources.ts';
+import { modelChoices, providerConnections } from '../schema/models.ts';
 import {
   organizationMembers,
   organizations,
@@ -86,4 +87,21 @@ export async function createDataSource(
       })
       .returning(),
   );
+}
+
+export async function createProviderConnection(
+  db: Db,
+  values: Pick<typeof providerConnections.$inferInsert, 'organizationId'> &
+    Partial<typeof providerConnections.$inferInsert>,
+) {
+  return one(
+    await db
+      .insert(providerConnections)
+      .values({ name: unique('connection'), provider: 'anthropic', ...values })
+      .returning(),
+  );
+}
+
+export async function createModelChoice(db: Db, values: typeof modelChoices.$inferInsert) {
+  return one(await db.insert(modelChoices).values(values).returning());
 }
