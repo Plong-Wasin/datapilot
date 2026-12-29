@@ -2,8 +2,7 @@
 // can still read in this conversation (R6).
 import {
   type CitedResult,
-  type Element,
-  isElement,
+  citedResultIds,
   type Refusal,
   validateProgram,
 } from '@datapilot/answer-ui';
@@ -16,17 +15,6 @@ const refuse = (refusals: Pick<Refusal, 'message'>[]) =>
     `The answer was not accepted: ${refusals.map((each) => each.message).join('; ')}. Correct it and call the tool again.`,
   );
 
-function citedIds(element: Element, found: Set<string>): Set<string> {
-  const { resultId, baseResultId, resultIds, children } = element.props;
-  for (const id of [resultId, baseResultId, ...(Array.isArray(resultIds) ? resultIds : [])]) {
-    if (typeof id === 'string') found.add(id);
-  }
-  if (Array.isArray(children)) {
-    for (const child of children) if (isElement(child)) citedIds(child, found);
-  }
-  return found;
-}
-
 /** Throws unless the program is valid and every result it cites can be read now. */
 export async function checkAnswer(
   program: string,
@@ -34,7 +22,7 @@ export async function checkAnswer(
 ): Promise<void> {
   const shape = validateProgram(program);
   if (!shape.ok) throw refuse(shape.refusals);
-  const ids = citedIds(shape.root, new Set());
+  const ids = new Set(citedResultIds(shape.root));
   if (ids.size === 0) {
     throw refuse([
       {

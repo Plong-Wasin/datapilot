@@ -224,3 +224,15 @@ export function partialTree(program: string): Element | null {
   }
   return parser.parse(lines.join('\n')).root as Element | null;
 }
+
+/** The results an element and its children name, each once. */
+export function citedResultIds(element: Element, found = new Set<string>()): string[] {
+  const { resultId, baseResultId, resultIds, children } = element.props;
+  for (const id of [resultId, baseResultId, ...(Array.isArray(resultIds) ? resultIds : [])]) {
+    if (typeof id === 'string') found.add(id);
+  }
+  if (Array.isArray(children)) {
+    for (const child of children) if (isElement(child)) citedResultIds(child, found);
+  }
+  return [...found];
+}

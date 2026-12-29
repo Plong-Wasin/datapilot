@@ -1,6 +1,6 @@
 # Testing
 
-`bun run test` runs `bun test --parallel=4`. Tests sit in `test/` beside the code they cover, or next to the file.
+`bun run test` runs the suite in four processes (see `package.json`). Tests sit in `test/` beside the code they cover, or next to the file.
 
 ## Services
 
@@ -44,3 +44,11 @@ Add them in `packages/db/src/testing/`, one per table. Each test builds its own 
 - Test behaviour through public interfaces.
 - Never call a paid API. No test or CI job has a model API key.
 - `packages/db/test/isolation-*.test.ts` run as a pair and need `--parallel`.
+
+## Tests that hold on a slow machine
+
+CI is slower than a laptop. Try a new component test on two cores: `taskset -c 0,1 bun run test`.
+
+- Inside `waitFor`, compare to `true`, not elements: `expect(screen.queryByText(x) === null).toBe(true)`. A failed try prints the whole page, which takes seconds.
+- Wait for the state you need, not for words that also stand there before it.
+- A state that passes by itself (a reconnect, a spinner) has to be held by the test while it looks.

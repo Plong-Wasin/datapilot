@@ -143,3 +143,15 @@ _Avoid_: Response, output
 **Answer component**:
 One approved building block of an answer, such as a chart or a table, that names a query result instead of holding its values.
 _Avoid_: Widget, card
+
+**Report**:
+An answer that a member saved for their workspace, with a copy of the rows it shows. Everyone with a role in the workspace can read it.
+_Avoid_: Dashboard, saved answer
+
+**Refresh**:
+Running the SQL of a report again and replacing its rows.
+_Avoid_: Sync (that is for schemas), re-run
+
+**Usage**:
+How many tokens the models read and wrote, by month, model, workspace and member. A cost made from it is an estimate.
+_Avoid_: Billing, consumption

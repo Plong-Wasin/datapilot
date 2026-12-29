@@ -145,7 +145,7 @@ describe('inviting from a workspace', () => {
     type(en.invitations.email, email);
     press(en.invitations.send);
     const link = await screen.findByLabelText(en.invitations.link);
-    await waitFor(() => expect(document.activeElement).toBe(link));
+    await waitFor(() => expect(document.activeElement === link).toBe(true));
     const [invited] = await listInvitations(api.database.db, await actor());
     expect(invited).toMatchObject({ email, workspaceRole: 'analyst' });
   });

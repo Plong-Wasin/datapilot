@@ -10,7 +10,13 @@ import { Button } from './button';
 export function Heading({ children }: { children: string }) {
   const ref = useHeading(children);
   return (
-    <h1 ref={ref} tabIndex={-1} className="text-2xl font-semibold break-words outline-none">
+    <h1
+      ref={ref}
+      tabIndex={-1}
+      // A title somebody typed may be Thai whatever the interface speaks, and wraps as Thai does.
+      lang={/\p{Script=Thai}/u.test(children) ? 'th' : undefined}
+      className="text-2xl font-semibold break-words outline-none"
+    >
       {children}
     </h1>
   );

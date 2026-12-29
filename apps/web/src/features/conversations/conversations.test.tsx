@@ -283,9 +283,18 @@ describe('while an answer is made', () => {
     const { conversation, run } = await asks(at, 'How many orders?');
     thread(at.place, conversation.id);
     await see(words.steps.waiting);
-    window.dispatchEvent(new Event('offline'));
-    await see(words.reconnecting);
-    await work(run.id, [tool('answer', { limit: 'Nothing to count.' })]);
+    // Nothing gets through meanwhile, or the thread is connected again before anyone reads it.
+    const through = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new TypeError('offline');
+    }) as unknown as typeof fetch;
+    try {
+      window.dispatchEvent(new Event('offline'));
+      await see(words.reconnecting);
+      await work(run.id, [tool('answer', { limit: 'Nothing to count.' })]);
+    } finally {
+      globalThis.fetch = through;
+    }
     window.dispatchEvent(new Event('online'));
     await see('Nothing to count.');
     expect(screen.queryByText(words.reconnecting)).toBeNull();
@@ -434,7 +443,7 @@ describe('the next step under a failed question', () => {
       await press(words.editQuestion);
       const box = screen.getByLabelText(words.question) as HTMLTextAreaElement;
       await waitFor(() => expect(box.value).toBe('How many orders?'));
-      expect(document.activeElement).toBe(box);
+      expect(document.activeElement === box).toBe(true);
     },
   );
 
@@ -460,6 +469,9 @@ test('an expired result of an earlier question can be asked again', async () => 
   await api.database.db.delete(queryResults);
   thread(at.place, conversation.id);
   await see(MESSAGES.en.expired);
+  // Rows that are gone can be neither saved nor downloaded.
+  await waitFor(() => expect(button(en.reports.save) === null).toBe(true));
+  expect(screen.queryByRole('button', { name: /CSV/ })).toBeNull();
   // One under the expired answer, and one under the question that was stopped.
   await waitFor(() =>
     expect(screen.getAllByRole('button', { name: words.askAgain })).toHaveLength(2),

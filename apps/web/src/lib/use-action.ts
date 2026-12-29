@@ -19,5 +19,8 @@ export function useAction() {
     }
   }
 
-  return { busy, error, run };
+  /** Drops a refusal that no longer says anything about what is on screen. */
+  const clear = () => setError(undefined);
+
+  return { busy, error, run, clear };
 }

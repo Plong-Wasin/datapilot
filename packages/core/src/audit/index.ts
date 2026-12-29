@@ -12,7 +12,10 @@ export type AuditChange = {
     | 'invitation'
     | 'data_source'
     | 'provider_connection'
-    | 'model_choice';
+    | 'model_choice'
+    | 'report'
+    | 'query_result'
+    | 'usage_price';
   targetId: string;
   workspaceId?: string;
   /** Field names only: values, secrets included, never reach the audit log. */

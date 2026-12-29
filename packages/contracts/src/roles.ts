@@ -16,6 +16,10 @@ export const PERMISSIONS = [
   'knowledge.write',
   'knowledge.approve',
   'audit.view',
+  'report.view',
+  'report.write',
+  'usage.view',
+  'usage.price',
 ] as const;
 
 export const organizationRole = z.enum(ORGANIZATION_ROLES);

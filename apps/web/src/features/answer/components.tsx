@@ -25,7 +25,7 @@ import {
 } from './results';
 import { SqlBlock } from './sql';
 import { ResultTable, Truncated, ValueText } from './table';
-import { useTableOf, useTableOfChart } from './tables';
+import { DownloadUnder, useTableOf, useTableOfChart } from './tables';
 
 function Text({ text }: Props<'Text'>) {
   const t = useMessages();
@@ -197,11 +197,17 @@ function KnowledgeCard({ knowledgeId }: Props<'KnowledgeCard'>) {
   );
 }
 
-function ChartOf(props: Props<'Chart'>) {
+function ChartOf({ element }: { element: Element }) {
+  const props = element.props as Props<'Chart'>;
   const table = useTableOfChart(props.resultId);
   return (
     <WithResult id={props.resultId}>
-      {(data) => <Chart data={data} {...props} table={table?.(data)} />}
+      {(data) => (
+        <div className="grid min-w-0 gap-2">
+          <Chart data={data} {...props} table={table?.(data)} />
+          <DownloadUnder element={element} data={data} />
+        </div>
+      )}
     </WithResult>
   );
 }
@@ -209,7 +215,8 @@ function ChartOf(props: Props<'Chart'>) {
 const repeatsName = ({ columns }: ResultData) =>
   new Set(columns.map((column) => column.name)).size < columns.length;
 
-function TableOf(props: Props<'DataTable'>) {
+function TableOf({ element }: { element: Element }) {
+  const props = element.props as Props<'DataTable'>;
   const charted = useTableOf(props.resultId);
   const { state } = useResult(props.resultId);
   // A chart of the same result already holds this table, and tells of a result it cannot read.
@@ -218,12 +225,15 @@ function TableOf(props: Props<'DataTable'>) {
   return (
     <WithResult id={props.resultId}>
       {(data) => (
-        <ResultTable
-          data={data}
-          columns={props.columns}
-          title={props.title}
-          labels={props.labels}
-        />
+        <div className="grid min-w-0 gap-2">
+          <ResultTable
+            data={data}
+            columns={props.columns}
+            title={props.title}
+            labels={props.labels}
+          />
+          <DownloadUnder element={element} data={data} />
+        </div>
       )}
     </WithResult>
   );
@@ -256,9 +266,9 @@ export function Component({ element }: { element: Element }): ReactNode {
     case 'Comparison':
       return <Comparison {...(props as Props<'Comparison'>)} />;
     case 'Chart':
-      return <ChartOf {...(props as Props<'Chart'>)} />;
+      return <ChartOf element={element} />;
     case 'DataTable':
-      return <TableOf {...(props as Props<'DataTable'>)} />;
+      return <TableOf element={element} />;
     case 'InsightCard':
       return <InsightCard {...(props as Props<'InsightCard'>)} />;
     case 'SqlPreview':
