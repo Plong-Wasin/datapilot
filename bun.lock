@@ -33,6 +33,7 @@
       "name": "@datapilot/web",
       "version": "0.0.0",
       "dependencies": {
+        "@datapilot/answer-ui": "workspace:*",
         "@datapilot/api": "workspace:*",
         "@datapilot/contracts": "workspace:*",
         "@elysiajs/eden": "1.4.9",
@@ -88,6 +89,14 @@
         "@tanstack/ai-ollama": "1.2.1",
         "@tanstack/ai-openai": "1.5.0",
         "@tanstack/ai-openrouter": "1.4.1",
+      },
+    },
+    "packages/answer-ui": {
+      "name": "@datapilot/answer-ui",
+      "version": "0.0.0",
+      "dependencies": {
+        "@openuidev/lang-core": "1.4.3",
+        "zod": "4.6.7",
       },
     },
     "packages/connectors": {
@@ -253,6 +262,8 @@
     "@cfworker/json-schema": ["@cfworker/json-schema@4.2.0", "", {}, "sha512-k6JlpjyFdPKZt9C1FjL2DXIh8ntcPIaPOjlhjv/XvqF5usnJAFaHw3yXB8WOTO9OIjaw40S6Uzfhx7E0ILHzsw=="],
 
     "@datapilot/ai": ["@datapilot/ai@workspace:packages/ai"],
+
+    "@datapilot/answer-ui": ["@datapilot/answer-ui@workspace:packages/answer-ui"],
 
     "@datapilot/api": ["@datapilot/api@workspace:apps/api"],
 
