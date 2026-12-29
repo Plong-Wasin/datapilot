@@ -80,6 +80,10 @@ _Avoid_: LLM vendor, AI
 An organization's saved access to one model provider, with its key.
 _Avoid_: Integration, API key (when the saved access is meant)
 
+**Platform access**:
+The operator's own access to a model provider, offered to every organization of the installation.
+_Avoid_: Shared key, default provider
+
 **Model choice**:
 Which model does which kind of work in an organization or a workspace, and what takes over when it fails.
 _Avoid_: Routing, model config

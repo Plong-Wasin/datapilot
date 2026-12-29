@@ -92,6 +92,17 @@ describe('fallback', () => {
     expect((await ask(routed.adapter)).text).toBe('in time');
   });
 
+  test('a provider that cannot be reached moves on, a refused address does not', async () => {
+    const down = candidate('first', [{ steps: [{ fail: 'unreachable' }] }]);
+    const next = candidate('second', [{ steps: [{ text: 'here' }] }]);
+    expect((await ask(createRoutedAdapter([down.entry, next.entry]).adapter)).text).toBe('here');
+
+    const refused = candidate('first', [{ steps: [{ fail: 'address_refused' }] }]);
+    const unused = candidate('second', []);
+    const routed = createRoutedAdapter([refused.entry, unused.entry]);
+    expect((await ask(routed.adapter)).error).toBe('address_refused');
+  });
+
   test('the last model reports its failure', async () => {
     const first = candidate('first', [{ steps: [{ fail: 'overloaded' }] }]);
     const second = candidate('second', [{ steps: [{ fail: 'rate_limited' }] }]);

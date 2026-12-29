@@ -9,6 +9,7 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/worker/package.json apps/worker/
 COPY packages/ai/package.json packages/ai/
+COPY packages/answer-ui/package.json packages/answer-ui/
 COPY packages/connectors/package.json packages/connectors/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/core/package.json packages/core/

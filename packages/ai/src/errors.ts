@@ -31,6 +31,7 @@ const FAILOVER = new Set<ModelErrorCode>([
   'overloaded',
   'timeout',
   'provider_error',
+  'unreachable',
 ]);
 export const allowsFallback = (code: ModelErrorCode) => FAILOVER.has(code);
 
