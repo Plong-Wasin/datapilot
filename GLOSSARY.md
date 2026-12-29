@@ -130,6 +130,10 @@ _Avoid_: Shadow, replace
 Two approved items that disagree and apply to the same data, or an item that disagrees with the database. A person settles it.
 _Avoid_: Clash, duplicate
 
+**Correction**:
+A new version of a knowledge item written from an answer that used the item wrongly or had it wrong. It is approved like any other version.
+_Avoid_: Fix, edit
+
 **Origin**:
 How a knowledge version came to exist: written by a person, inferred by AI, discovered in a database, or imported.
 _Avoid_: Source (it reads as data source)
@@ -159,6 +163,10 @@ _Avoid_: Retry (as a noun)
 **Answer**:
 What an agent run shows the member: text and components that refer to query results and to the knowledge used.
 _Avoid_: Response, output
+
+**Answer feedback**:
+What the member who asked says about an answer: right, or wrong and why. It approves nothing and changes no knowledge.
+_Avoid_: Rating, vote, review
 
 **Answer component**:
 One approved building block of an answer, such as a chart or a table, that names a query result instead of holding its values.

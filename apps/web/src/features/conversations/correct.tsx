@@ -1,5 +1,5 @@
 // Correcting a definition, or teaching a new one, under the answer that showed the need. The
-// question and the answer's words go along as evidence, as the member leaves them.
+// question goes along as evidence, as the member leaves it, and the answer's words where they may.
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { LoadFailure, Loading } from '@/components/ui/states';

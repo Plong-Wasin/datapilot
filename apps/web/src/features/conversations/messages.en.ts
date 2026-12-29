@@ -129,10 +129,11 @@ export const conversationsEn = {
     correctTitle: 'Correct “{title}”',
     teach: 'Teach DataPilot a definition',
     teachTitle: 'Teach DataPilot a definition',
-    evidence: 'Your question and what the answer said',
+    evidence: 'What it is based on',
     evidenceHint:
       'Saved with the definition as what it is based on. Whoever can read the definition can read it, so take out anything private.',
-    evidenceText: 'Question: {question}\nAnswer: {statement}',
+    evidenceQuestion: 'Question: {question}',
+    evidenceAnswer: 'Answer: {statement}',
     approved: 'Saved and approved.',
     sent: 'Sent for review. Answers use it after it is approved.',
     askNew: 'Ask again with the new definition',

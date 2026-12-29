@@ -131,10 +131,8 @@ const thread = (
     />,
   );
 
-const evidence = fill(words.evidenceText, {
-  question: 'How much were net sales?',
-  statement: 'Net sales were high.',
-});
+const asked = fill(words.evidenceQuestion, { question: 'How much were net sales?' });
+const evidence = `${asked}\n${fill(words.evidenceAnswer, { statement: 'Net sales were high.' })}`;
 
 describe('the definitions an answer used', () => {
   test('are listed with their trust line and a link, and say when they changed', async () => {
@@ -209,7 +207,8 @@ describe('the definitions an answer used', () => {
     await see(words.none);
     await press(words.teach);
     await screen.findByLabelText(k.name, {}, { timeout: 5000 });
-    expect(value(words.evidence)).toBe(evidence);
+    // It may be written for the whole organization, where this workspace's answer does not go.
+    expect(value(words.evidence)).toBe(asked);
     type(k.name, 'Net sales');
     type(k.body, 'Sales after refunds.');
     await press(k.saveApprove);

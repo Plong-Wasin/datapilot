@@ -73,10 +73,15 @@ export function UnderAnswer({
     saved === 'approved' ||
     found?.used.some((each) => each.changed && !each.deprecated) ||
     found?.proposals.some((each) => each.status === 'approved');
-  const evidence = fill(words.evidenceText, {
-    question: run.question,
-    statement: found?.statement ?? '',
-  });
+  // An answer's words come from this workspace's data. They go along only to an item that stays
+  // in it: a new one may still be written for the whole organization.
+  const inWorkspace = open && open !== 'new' && 'workspaceId' in open.at;
+  const evidence = [
+    fill(words.evidenceQuestion, { question: run.question }),
+    ...(inWorkspace && found?.statement
+      ? [fill(words.evidenceAnswer, { statement: found.statement })]
+      : []),
+  ].join('\n');
 
   return (
     <div className="grid min-w-0 gap-4 border-t border-border pt-4">
