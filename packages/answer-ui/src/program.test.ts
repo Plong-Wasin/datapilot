@@ -5,6 +5,7 @@ import {
   type Citations,
   COMPONENTS,
   isElement,
+  MAX_COMPONENTS,
   MAX_PROGRAM_LENGTH,
   PENDING,
   partialTree,
@@ -138,4 +139,44 @@ test('a half-written program holds a place for each line still to come', () => {
   const tree = partialTree('root = Stack([a, b])\na = Text("done")\nb = Text("ha');
   const children = tree?.props.children as unknown[];
   expect(children.filter(isElement).map((child) => child.props.text)).toEqual(['done', PENDING]);
+});
+
+test('labels name every column shown, and nothing else', () => {
+  const one = (call: string) => validateProgram(`root = Stack([a])\na = ${call}`, citations);
+  for (const call of [
+    'Chart("line", "r1", "month", ["orders"], null, ["Month", "Orders"])',
+    'DataTable("r1", ["month"], null, ["Month"])',
+    'DataTable("r1", null, null, ["Month", "Net sales", "Orders"])',
+    'MetricCard("Sales", "r1", "net_sales", 0, "THB")',
+    'Comparison("Orders", "r1", "orders", 1, "r1", "orders", 0, "orders")',
+  ]) {
+    expect(one(call)).toMatchObject({ ok: true });
+  }
+  for (const call of [
+    'Chart("line", "r1", "month", ["orders"], null, ["Month"])',
+    'DataTable("r1", ["month"], null, ["Month", "Orders"])',
+    'DataTable("r1", null, null, ["Month"])',
+    'DataTable("r1", null, null, [1, 2, 3])',
+    'MetricCard("Sales", "r1", "net_sales", 0, 5)',
+  ]) {
+    expect(one(call)).toMatchObject({ ok: false, refusals: [{ reason: 'wrong_arguments' }] });
+  }
+});
+
+test('a program holds at most 40 components, and the model is told', () => {
+  const texts = (count: number) => {
+    const names = Array.from({ length: count }, (_, at) => `t${at}`);
+    return [`root = Stack([${names.join(', ')}])`, ...names.map((n) => `${n} = Text("x")`)].join(
+      '\n',
+    );
+  };
+  // The root counts as one.
+  expect(validateProgram(texts(MAX_COMPONENTS - 1))).toMatchObject({ ok: true });
+  expect(validateProgram(texts(MAX_COMPONENTS))).toMatchObject({
+    ok: false,
+    refusals: [{ reason: 'too_large' }],
+  });
+  expect(MAX_COMPONENTS).toBe(40);
+  expect(ANSWER_UI_PROMPT).toContain('at most 40 components');
+  expect(ANSWER_UI_PROMPT).toContain('readable column labels');
 });

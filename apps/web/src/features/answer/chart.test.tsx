@@ -130,3 +130,34 @@ test('negative values are the named reason even when there are also too many row
   draw('pie', months([1, 2, 3, 4, 5, 6, -7]));
   expect(screen.getByText(t.pieNegative)).toBeTruthy();
 });
+
+test('series far apart in size get a chart and an axis each; close ones share one', () => {
+  const two = (orders: number): ResultData => ({
+    columns: [
+      { name: 'month', type: 'date' },
+      { name: 'net_sales', type: 'decimal' },
+      { name: 'orders', type: 'integer' },
+    ],
+    rows: [
+      ['2026-01-01', '1200000', orders],
+      ['2026-02-01', '1000000', orders],
+    ],
+    truncated: false,
+  });
+  for (const [orders, charts] of [
+    [3000, 2],
+    [60_000, 1],
+  ] as const) {
+    for (const kind of ['line', 'area', 'bar'] as const) {
+      const { container } = render(
+        <I18nProvider initial="en">
+          <Chart data={two(orders)} kind={kind} x="month" y={['net_sales', 'orders']} />
+        </I18nProvider>,
+      );
+      expect(container.querySelectorAll('[data-series]')).toHaveLength(charts === 2 ? 2 : 0);
+      const axes = kind === 'bar' ? '[data-tick]:first-child' : '[role="slider"]';
+      expect(container.querySelectorAll(axes)).toHaveLength(charts);
+      cleanup();
+    }
+  }
+});

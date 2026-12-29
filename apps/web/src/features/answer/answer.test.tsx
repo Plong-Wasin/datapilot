@@ -61,18 +61,23 @@ describe('results of every shape', () => {
     const { container } = show(PROGRAM, { knowledge: new Map([['net-sales', 'Net sales']]) });
     await settled();
     expect(screen.getByText('Net sales')).toBeTruthy();
-    expect(screen.getByText('1,933,002.10', { selector: 'p' })).toBeTruthy();
+    expect(screen.getByText('1,933,002.1', { selector: 'p' })).toBeTruthy();
     expect(screen.getByText('Up 865')).toBeTruthy();
     expect(screen.getByText('(22.8%)')).toBeTruthy();
     expect(container.querySelectorAll('[role="slider"], svg[role="img"]')).toHaveLength(3);
     expect(container.querySelector('pre')?.textContent).toBe(SALES.sql as string);
+    expect(container.querySelector('pre')?.className).toContain('whitespace-pre-wrap');
+    expect(screen.getByRole('button', { name: t.copySql })).toBeTruthy();
+    // One mark covers every word the model wrote.
+    expect(screen.getAllByText(t.written)).toHaveLength(1);
     expect(screen.queryByText(t.fallback)).toBeNull();
   });
 
   test('empty: says there are no rows', async () => {
     show(every('empty', 'month', 'net_sales'));
     await settled();
-    expect(screen.getAllByText(t.noRows)).toHaveLength(5);
+    // The table is left to the charts of the same result.
+    expect(screen.getAllByText(t.noRows)).toHaveLength(4);
   });
 
   test('one row: charts and table draw it', async () => {
@@ -80,7 +85,7 @@ describe('results of every shape', () => {
     await settled();
     expect(container.querySelectorAll('[role="slider"], svg[role="img"]')).toHaveLength(2);
     expect(container.querySelector('polyline[stroke-width="8"]')).toBeTruthy();
-    expect(screen.getAllByText('1,204,350.50').length).toBeGreaterThan(2);
+    expect(screen.getAllByText('1,204,350.5').length).toBeGreaterThan(2);
   });
 
   test('1000 rows: paged, bars capped, pie shown as a table', async () => {
@@ -115,25 +120,32 @@ describe('results of every shape', () => {
       'root = Stack([a, b, c])\na = Chart("bar", "branches", "สาขา", ["ยอดขาย"])\nb = Chart("pie", "branches", "สาขา", ["ยอดขาย"])\nc = DataTable("branches")',
     );
     await settled();
-    // Once in each of the three, and once in each chart's table alternative.
-    expect(screen.getAllByText(LONG_THAI)).toHaveLength(5);
+    // Once in each chart and once in each chart's table: the table itself is not drawn again.
+    expect(screen.getAllByText(LONG_THAI)).toHaveLength(4);
   });
 
-  test.each(['expired', 'forbidden'] as const)('%s: says so', async (id) => {
+  test('expired: one notice for the whole answer, with ask again', async () => {
     const onRunAgain = mock();
     show(
-      `root = Stack([a, b])\na = DataTable("${id}")\nb = InsightCard("Finding", "It rose.", ["${id}"])`,
+      'root = Stack([a, b])\na = DataTable("expired")\nb = InsightCard("Finding", "It rose.", ["expired"])',
       { onRunAgain },
     );
     await settled();
-    expect(screen.getAllByText(t[id])).toHaveLength(2);
+    expect(screen.getAllByText(t.expired)).toHaveLength(1);
     expect(screen.queryByText('It rose.')).toBeNull();
-    // Only an expired result can be had back by running the query again.
-    const buttons = screen.queryAllByRole('button', { name: t.runAgain });
-    expect(buttons).toHaveLength(id === 'expired' ? 2 : 0);
-    if (!buttons[0]) return;
-    fireEvent.click(buttons[0]);
-    expect(onRunAgain).toHaveBeenCalledWith(id);
+    fireEvent.click(screen.getByRole('button', { name: t.askAgain }));
+    expect(onRunAgain).toHaveBeenCalledTimes(1);
+  });
+
+  test('forbidden: says so at each place, with nothing to run again', async () => {
+    show(
+      'root = Stack([a, b])\na = DataTable("forbidden")\nb = InsightCard("Finding", "It rose.", ["forbidden"])',
+      { onRunAgain: mock() },
+    );
+    await settled();
+    expect(screen.getAllByText(t.forbidden)).toHaveLength(2);
+    expect(screen.queryByText('It rose.')).toBeNull();
+    expect(screen.queryByRole('button', { name: t.askAgain })).toBeNull();
   });
 
   test('a failed load can be tried again', async () => {
@@ -155,6 +167,59 @@ describe('results of every shape', () => {
     show(PROGRAM, { loadResult });
     await settled();
     expect(loadResult.mock.calls.map(([id]) => id).sort()).toEqual(['branches', 'sales']);
+  });
+});
+
+describe('what the program names', () => {
+  const headers = (table: Element) =>
+    [...table.querySelectorAll('th')].map((each) => each.textContent);
+
+  test('column labels head the table and name the chart, without its kind', async () => {
+    const { container } = show(
+      'root = Stack([a, b])\na = Chart("line", "sales", "month", ["net_sales"], null, ["Month", "Net sales"])\nb = DataTable("branches", ["สาขา"], null, ["Branch"])',
+    );
+    await settled();
+    expect(container.querySelector('figcaption')?.textContent).toBe('Net sales by Month');
+    expect([...container.querySelectorAll('table')].map(headers)).toEqual([
+      ['Month', 'Net sales'],
+      ['Branch'],
+    ]);
+  });
+
+  test('a table of a charted result is not drawn twice, and its columns move to the chart', async () => {
+    const { container } = show(
+      'root = Stack([a, b])\na = DataTable("sales", ["month", "orders"], null, ["Month", "Orders"])\nb = Chart("bar", "sales", "month", ["net_sales"])',
+    );
+    await settled();
+    const tables = container.querySelectorAll('table');
+    expect(tables).toHaveLength(1);
+    expect(tables[0]?.closest('details')).toBeTruthy();
+    expect(headers(tables[0] as Element)).toEqual(['Month', 'Orders', 'net_sales']);
+  });
+
+  test('a unit is shown only when the program names one, and a rounded value keeps the rest', async () => {
+    const result: ResultData = {
+      columns: [{ name: 'average', type: 'decimal' }],
+      rows: [['12.3456']],
+      truncated: false,
+    };
+    show(
+      'root = Stack([a, b])\na = MetricCard("A", "r", "average", 0, "THB")\nb = MetricCard("B", "r", "average", 0)',
+      {
+        loadResult: async () => result,
+      },
+    );
+    await settled();
+    expect(screen.getAllByTitle('12.3456').map((each) => each.parentElement?.textContent)).toEqual([
+      '12.35 THB',
+      '12.35',
+    ]);
+  });
+
+  test('no word of the model, no mark', async () => {
+    show('root = Stack([a])\na = DataTable("sales")');
+    await settled();
+    expect(screen.queryByText(t.written)).toBeNull();
   });
 });
 

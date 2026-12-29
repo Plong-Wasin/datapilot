@@ -5,6 +5,8 @@ import { z } from 'zod';
 /** More slices than this cannot be told apart in a pie. */
 export const MAX_PIE_SLICES = 6;
 export const MAX_SERIES = 4;
+/** The most components one program may hold, the root included. */
+export const MAX_COMPONENTS = 40;
 export const CHART_KINDS = ['bar', 'line', 'area', 'pie'] as const;
 export type ChartKind = (typeof CHART_KINDS)[number];
 
@@ -21,20 +23,24 @@ const name = z.string().min(1);
 const row = z.number().int().min(0);
 const names = z.array(name).min(1);
 const title = name.nullish();
+const unit = name.nullish();
+/** What the reader sees in place of the column names, one for each column shown. */
+const labels = names.nullish();
 
 // Key order is the order of the arguments in a program.
 export const COMPONENTS = {
   Stack: z.object({ children: z.array(z.any()) }),
   Text: z.object({ text: name }),
-  MetricCard: z.object({ label: name, resultId: name, column: name, row }),
+  MetricCard: z.object({ label: name, resultId: name, column: name, row, unit }),
   Chart: z.object({
     kind: z.enum(CHART_KINDS),
     resultId: name,
     x: name,
     y: names.max(MAX_SERIES),
     title,
+    labels,
   }),
-  DataTable: z.object({ resultId: name, columns: names.nullish(), title }),
+  DataTable: z.object({ resultId: name, columns: names.nullish(), title, labels }),
   Comparison: z.object({
     label: name,
     resultId: name,
@@ -43,6 +49,7 @@ export const COMPONENTS = {
     baseResultId: name,
     baseColumn: name,
     baseRow: row,
+    unit,
   }),
   InsightCard: z.object({ title: name, text: name, resultIds: names }),
   SqlPreview: z.object({ resultId: name }),

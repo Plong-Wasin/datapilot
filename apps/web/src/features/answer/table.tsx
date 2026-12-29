@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { fill } from '@/i18n';
-import { formatValue, isNumeric } from './format';
+import { fill, useI18n } from '@/i18n';
+import { formatter, isNumeric, type Shown } from './format';
 import { useMessages } from './messages';
 import type { ResultData } from './results';
 
@@ -17,6 +17,12 @@ export function NoValue() {
   );
 }
 
+/** A value as it reads; the stored one is in the `title` when this shows less. */
+export function ValueText({ shown }: { shown: Shown | null }) {
+  if (!shown) return <NoValue />;
+  return shown.full ? <span title={shown.full}>{shown.text}</span> : shown.text;
+}
+
 export function Truncated({ data }: { data: ResultData }) {
   const t = useMessages();
   if (!data.truncated) return null;
@@ -29,13 +35,17 @@ export function ResultTable({
   data,
   columns,
   title,
+  labels,
 }: {
   data: ResultData;
   /** Column names to show, in order; all when absent. */
   columns?: string[] | null;
   title?: string | null;
+  /** What the columns shown are called, in order; their names when absent. */
+  labels?: string[] | null;
 }) {
   const t = useMessages();
+  const { language } = useI18n();
   const caption = useId();
   const [page, setPage] = useState(0);
   const shown = columns
@@ -54,6 +64,13 @@ export function ResultTable({
   const at = Math.min(page, last);
   const from = at * PAGE_SIZE;
   const rows = data.rows.slice(from, from + PAGE_SIZE);
+  const formats = data.columns.map((column, index) =>
+    formatter(
+      column,
+      data.rows.map((row) => row[index] ?? null),
+      language,
+    ),
+  );
   return (
     <div className="grid min-w-0 gap-2">
       {title ? (
@@ -66,7 +83,7 @@ export function ResultTable({
         <table aria-labelledby={title ? caption : undefined} className="w-full border-collapse">
           <thead>
             <tr className="border-b border-input">
-              {shown.map((index) => {
+              {shown.map((index, place) => {
                 const column = data.columns[index];
                 return (
                   <th
@@ -74,7 +91,7 @@ export function ResultTable({
                     scope="col"
                     className={`px-3 py-2 align-bottom font-semibold ${isNumeric(column?.type ?? '') ? 'text-right' : 'text-left'}`}
                   >
-                    {column?.name}
+                    {labels?.[place] ?? column?.name}
                   </th>
                 );
               })}
@@ -86,13 +103,13 @@ export function ResultTable({
               <tr key={from + offset} className="border-b border-border">
                 {shown.map((index) => {
                   const column = data.columns[index];
-                  const value = column ? formatValue(row[index] ?? null, column) : null;
+                  const value = formats[index]?.(row[index] ?? null) ?? null;
                   return (
                     <td
                       key={index}
                       className={`px-3 py-2 align-top ${isNumeric(column?.type ?? '') ? 'text-right tabular-nums whitespace-nowrap' : 'min-w-32 max-w-80 break-words'}`}
                     >
-                      {value ?? <NoValue />}
+                      <ValueText shown={value} />
                     </td>
                   );
                 })}

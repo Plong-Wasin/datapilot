@@ -367,7 +367,7 @@ test('made-up sample data is marked where its answers and example questions show
   );
 });
 
-test('a date stays as the database wrote it, in a question and in a result', async () => {
+test('a question that looks like a date stays as typed, and a date of a result reads in words', async () => {
   const at = await workspace();
   const { conversation, run } = await asks(at, '2024-03-01');
   const [source] = await api.database.db
@@ -379,7 +379,7 @@ test('a date stays as the database wrote it, in a question and in a result', asy
     answerCiting((id) => `root = Stack([rows])\nrows = DataTable("${id}")`),
   ]);
   thread(at.place, conversation.id);
-  expect(await screen.findByText('2024-03-01', { selector: 'td' }, { timeout: 8000 })).toBeTruthy();
+  expect(await screen.findByText('1 Mar 2024', { selector: 'td' }, { timeout: 8000 })).toBeTruthy();
   expect(screen.getByRole('heading', { level: 1, name: '2024-03-01' })).toBeTruthy();
 });
 

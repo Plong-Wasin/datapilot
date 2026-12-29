@@ -9,28 +9,20 @@ import {
 } from '@datapilot/answer-ui';
 import { ArrowDown, ArrowUp, BookOpen, Minus } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
-import { fill } from '@/i18n';
+import { fill, useI18n } from '@/i18n';
 import { Chart } from './chart';
-import { type Column, compare, formatNumber, formatValue, type Value } from './format';
+import { type Column, compare, formatNumber, formatter, type Value } from './format';
 import { Markdown } from './markdown';
 import { useMessages } from './messages';
 import { type ResultData, useSources, Waiting, WithResult, WithResults } from './results';
-import { NoValue, ResultTable, Truncated } from './table';
-
-function Written() {
-  const t = useMessages();
-  return <p className="text-sm text-muted-foreground">{t.written}</p>;
-}
+import { SqlBlock } from './sql';
+import { ResultTable, Truncated, ValueText } from './table';
+import { useTableOf, useTableOfChart } from './tables';
 
 function Text({ text }: Props<'Text'>) {
   const t = useMessages();
   if (text === PENDING) return <Waiting label={t.writing} />;
-  return (
-    <div className="grid gap-1">
-      <Markdown text={text} />
-      <Written />
-    </div>
-  );
+  return <Markdown text={text} />;
 }
 
 /** A value by column name and row, or `undefined` when the result does not hold it. */
@@ -38,7 +30,12 @@ function cell(data: ResultData, name: string, row: number) {
   const index = data.columns.findIndex((column) => column.name === name);
   const found = data.rows[row];
   if (index < 0 || !found) return undefined;
-  return { value: found[index] as Value, column: data.columns[index] as Column };
+  const column = data.columns[index] as Column;
+  return {
+    value: found[index] as Value,
+    column,
+    values: data.rows.map((each) => each[index] ?? null),
+  };
 }
 
 function Figure({ label, children }: { label: string; children: ReactNode }) {
@@ -50,8 +47,11 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-const Big = ({ children }: { children: ReactNode }) => (
-  <p className="text-3xl font-semibold tabular-nums break-all">{children}</p>
+const Big = ({ children, unit }: { children: ReactNode; unit?: string | null }) => (
+  <p className="text-3xl font-semibold tabular-nums break-all">
+    {children}
+    {unit ? <span className="text-lg font-normal"> {unit}</span> : null}
+  </p>
 );
 
 function Unavailable({ data }: { data: ResultData[] }) {
@@ -63,7 +63,8 @@ function Unavailable({ data }: { data: ResultData[] }) {
   );
 }
 
-function MetricCard({ label, resultId, column, row }: Props<'MetricCard'>) {
+function MetricCard({ label, resultId, column, row, unit }: Props<'MetricCard'>) {
+  const { language } = useI18n();
   return (
     <WithResult id={resultId}>
       {(data) => {
@@ -71,7 +72,9 @@ function MetricCard({ label, resultId, column, row }: Props<'MetricCard'>) {
         return (
           <Figure label={label}>
             {at ? (
-              <Big>{formatValue(at.value, at.column) ?? <NoValue />}</Big>
+              <Big unit={unit}>
+                <ValueText shown={formatter(at.column, at.values, language)(at.value)} />
+              </Big>
             ) : (
               <Unavailable data={[data]} />
             )}
@@ -84,6 +87,7 @@ function MetricCard({ label, resultId, column, row }: Props<'MetricCard'>) {
 
 function Comparison(props: Props<'Comparison'>) {
   const t = useMessages();
+  const { language } = useI18n();
   return (
     <WithResults ids={[props.resultId, props.baseResultId]}>
       {(results) => {
@@ -102,7 +106,9 @@ function Comparison(props: Props<'Comparison'>) {
           change?.direction === 'up' ? ArrowUp : change?.direction === 'down' ? ArrowDown : Minus;
         return (
           <Figure label={props.label}>
-            <Big>{formatValue(now.value, now.column) ?? <NoValue />}</Big>
+            <Big unit={props.unit}>
+              <ValueText shown={formatter(now.column, now.values, language)(now.value)} />
+            </Big>
             {change ? (
               <p className="flex flex-wrap items-center gap-x-2 tabular-nums">
                 <Icon aria-hidden className="size-4 shrink-0" />
@@ -117,7 +123,9 @@ function Comparison(props: Props<'Comparison'>) {
               </p>
             ) : null}
             <p className="text-sm text-muted-foreground break-all">
-              {fill(t.compareBase, { value: formatValue(base.value, base.column) ?? t.noValue })}
+              {fill(t.compareBase, {
+                value: formatter(base.column, base.values, language)(base.value)?.text ?? t.noValue,
+              })}
             </p>
           </Figure>
         );
@@ -137,7 +145,6 @@ function InsightCard({ title, text, resultIds }: Props<'InsightCard'>) {
           {results.map((data, at) => (
             <Truncated key={resultIds[at]} data={data} />
           ))}
-          <Written />
         </div>
       )}
     </WithResults>
@@ -154,9 +161,7 @@ function SqlPreview({ resultId }: Props<'SqlPreview'>) {
             <summary className="min-h-11 cursor-pointer content-center text-primary">
               {t.sql}
             </summary>
-            <pre className="overflow-x-auto rounded-md bg-muted p-3 text-sm">
-              <code>{data.sql}</code>
-            </pre>
+            <SqlBlock sql={data.sql} />
           </details>
         ) : (
           <p className="text-muted-foreground">{t.noSql}</p>
@@ -177,6 +182,32 @@ function KnowledgeCard({ knowledgeId }: Props<'KnowledgeCard'>) {
         <p className="break-words">{title ?? t.knowledgeMissing}</p>
       </div>
     </div>
+  );
+}
+
+function ChartOf(props: Props<'Chart'>) {
+  const table = useTableOfChart(props.resultId);
+  return (
+    <WithResult id={props.resultId}>
+      {(data) => <Chart data={data} {...props} table={table?.(data)} />}
+    </WithResult>
+  );
+}
+
+function TableOf(props: Props<'DataTable'>) {
+  // A chart of the same result already holds this table.
+  if (useTableOf(props.resultId)) return null;
+  return (
+    <WithResult id={props.resultId}>
+      {(data) => (
+        <ResultTable
+          data={data}
+          columns={props.columns}
+          title={props.title}
+          labels={props.labels}
+        />
+      )}
+    </WithResult>
   );
 }
 
@@ -206,20 +237,10 @@ export function Component({ element }: { element: Element }): ReactNode {
       return <MetricCard {...(props as Props<'MetricCard'>)} />;
     case 'Comparison':
       return <Comparison {...(props as Props<'Comparison'>)} />;
-    case 'Chart': {
-      const chart = props as Props<'Chart'>;
-      return (
-        <WithResult id={chart.resultId}>{(data) => <Chart data={data} {...chart} />}</WithResult>
-      );
-    }
-    case 'DataTable': {
-      const table = props as Props<'DataTable'>;
-      return (
-        <WithResult id={table.resultId}>
-          {(data) => <ResultTable data={data} columns={table.columns} title={table.title} />}
-        </WithResult>
-      );
-    }
+    case 'Chart':
+      return <ChartOf {...(props as Props<'Chart'>)} />;
+    case 'DataTable':
+      return <TableOf {...(props as Props<'DataTable'>)} />;
     case 'InsightCard':
       return <InsightCard {...(props as Props<'InsightCard'>)} />;
     case 'SqlPreview':

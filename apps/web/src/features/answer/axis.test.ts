@@ -27,6 +27,8 @@ test('a position is measured from the top of the drawn scale', () => {
 test('as many x labels as fit, never overlapping or past the edge', () => {
   expect(labelIndexes(6, 600, 60)).toEqual([0, 1, 2, 3, 4, 5]);
   expect(labelIndexes(1, 300, 60)).toEqual([0]);
+  // The last month is named even when the step would skip it.
+  expect(labelIndexes(6, 300, 64)).toEqual([0, 2, 5]);
   for (const [count, width, label] of [
     [24, 320, 64],
     [1000, 700, 80],

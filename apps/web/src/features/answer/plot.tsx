@@ -3,12 +3,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { fill, useI18n } from '@/i18n';
 import { type Axis, axis, labelIndexes, position, tickFormat } from './axis';
-import { type Column, formatValue, type Value } from './format';
+import { type Column, formatter, type Value } from './format';
 import { useMessages } from './messages';
 
 export interface Series {
   column: Column;
   index: number;
+  /** What the reader sees in place of the column's name. */
+  label: string;
+  /** Which colour and dash it is drawn in. */
+  ink: number;
 }
 
 export const INKS = [
@@ -103,9 +107,9 @@ export function Plot({
   };
 
   const describe = (at: number) => {
-    const values = series.map(({ column, index }) => {
-      const value = formatValue(rows[at]?.[index] ?? null, column) ?? t.noValue;
-      return series.length > 1 ? `${column.name} ${value}` : value;
+    const values = series.map(({ column, index, label }) => {
+      const value = formatter(column, [], language)(rows[at]?.[index] ?? null)?.text ?? t.noValue;
+      return series.length > 1 ? `${label} ${value}` : value;
     });
     return `${labels[at]}: ${values.join(', ')}`;
   };
@@ -189,7 +193,7 @@ export function Plot({
               />
             ))}
             {numbers.map((values, which) => (
-              <g key={series[which]?.column.name} className={INKS[which]}>
+              <g key={series[which]?.column.name} className={INKS[series[which]?.ink ?? 0]}>
                 {stretches(values).map((points) => {
                   const line = points.map((point) => point.join(',')).join(' ');
                   const [start, stop] = [points[0], points.at(-1)] as [number, number][];
@@ -210,7 +214,7 @@ export function Plot({
                         strokeWidth={points.length === 1 ? 8 : 2.5}
                         strokeLinecap="round"
                         strokeLinejoin="round"
-                        strokeDasharray={DASHES[which]}
+                        strokeDasharray={DASHES[series[which]?.ink ?? 0]}
                         vectorEffect="non-scaling-stroke"
                       />
                     </g>
@@ -230,7 +234,7 @@ export function Plot({
                 return value === null || value === undefined ? null : (
                   <span
                     key={series[which]?.column.name}
-                    className={`absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ${INKS[which]}`}
+                    className={`absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-current ${INKS[series[which]?.ink ?? 0]}`}
                     style={{ top: percent(value) }}
                   />
                 );

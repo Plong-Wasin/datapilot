@@ -16,8 +16,8 @@ export interface ResultData {
 
 export interface AnswerSources {
   loadResult: (resultId: string) => Promise<ResultData>;
-  /** Runs the query of a result that can no longer be read. */
-  onRunAgain?: (resultId: string) => void;
+  /** Asks the question again, when a result can no longer be read. */
+  onRunAgain?: () => void;
   /** Titles of the knowledge items the run used. */
   knowledge?: ReadonlyMap<string, string>;
 }
@@ -36,6 +36,8 @@ function failure(error: unknown): ResultState {
 interface Store {
   sources: AnswerSources;
   cache: Map<string, Promise<ResultData>>;
+  /** Says that a result has expired: the answer says it once, for all of them. */
+  expire: () => void;
 }
 
 const Context = createContext<Store | null>(null);
@@ -49,7 +51,27 @@ export function ResultsProvider({
 }) {
   // One fetch for each result, however many components name it.
   const cache = useRef(new Map<string, Promise<ResultData>>()).current;
-  return <Context value={{ sources, cache }}>{children}</Context>;
+  const t = useMessages();
+  const [expired, setExpired] = useState(false);
+  const expire = useRef(() => setExpired(true)).current;
+  return (
+    <Context value={{ sources, cache, expire }}>
+      {expired ? (
+        <div
+          role="alert"
+          className="mb-6 grid justify-items-start gap-3 rounded-md border border-dashed border-input p-4"
+        >
+          <p>{t.expired}</p>
+          {sources.onRunAgain ? (
+            <Button variant="outline" onClick={() => sources.onRunAgain?.()}>
+              {t.askAgain}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {children}
+    </Context>
+  );
 }
 
 export function useSources() {
@@ -59,7 +81,7 @@ export function useSources() {
 }
 
 export function useResult(resultId: string) {
-  const { sources, cache } = useSources();
+  const { sources, cache, expire } = useSources();
   const [turn, setTurn] = useState(0);
   const [state, setState] = useState<ResultState & { key?: string }>({ status: 'loading' });
   const key = `${resultId}#${turn}`;
@@ -75,12 +97,17 @@ export function useResult(resultId: string) {
     }
     pending.then(
       (data) => live && setState({ key, status: 'ready', data }),
-      (error) => live && setState({ key, ...failure(error) }),
+      (error) => {
+        if (!live) return;
+        const failed = failure(error);
+        setState({ key, ...failed });
+        if (failed.status === 'expired') expire();
+      },
     );
     return () => {
       live = false;
     };
-  }, [key, resultId, cache]);
+  }, [key, resultId, cache, expire]);
 
   const current: ResultState = state.key === key ? state : { status: 'loading' };
   return { state: current, retry: () => setTurn((value) => value + 1) };
@@ -120,10 +147,10 @@ export function WithResult({
   children: (data: ResultData) => ReactNode;
 }) {
   const t = useMessages();
-  const { sources } = useSources();
   const { state, retry } = useResult(id);
   if (state.status === 'loading') return <Waiting label={t.loading} />;
   if (state.status === 'ready') return children(state.data);
+  if (state.status === 'expired') return null;
   return (
     <div
       role="alert"
@@ -133,10 +160,6 @@ export function WithResult({
       {state.status === 'failed' ? (
         <Button variant="outline" onClick={retry}>
           {t.retry}
-        </Button>
-      ) : state.status === 'expired' && sources.onRunAgain ? (
-        <Button variant="outline" onClick={() => sources.onRunAgain?.(id)}>
-          {t.runAgain}
         </Button>
       ) : null}
     </div>

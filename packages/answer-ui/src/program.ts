@@ -6,6 +6,7 @@ import {
   type Element,
   isComponentName,
   isElement,
+  MAX_COMPONENTS,
   MAX_PIE_SLICES,
   type Props,
 } from './schemas.ts';
@@ -86,9 +87,18 @@ export function validateProgram(program: string, citations?: Citations): Validat
   if (!parsed.root || parsed.meta.incomplete) return fail('syntax', 'The program is incomplete');
 
   const root = parsed.root as Element;
+  if (countComponents(root) > MAX_COMPONENTS) {
+    return fail('too_large', `The program holds more than ${MAX_COMPONENTS} components`);
+  }
   const refusals: Refusal[] = [];
   check(root, citations, refusals);
   return refusals.length ? { ok: false, refusals } : { ok: true, root };
+}
+
+function countComponents(element: Element): number {
+  const { children } = element.props;
+  if (!Array.isArray(children)) return 1;
+  return children.filter(isElement).reduce((sum, child) => sum + countComponents(child), 1);
 }
 
 function check(element: Element, citations: Citations | undefined, refusals: Refusal[]) {
@@ -116,8 +126,18 @@ function check(element: Element, citations: Citations | undefined, refusals: Ref
 type Refuse = (reason: Reason, message: string) => void;
 
 function checkShape(name: ComponentName, props: unknown, refuse: Refuse) {
+  if (name === 'DataTable') {
+    const { columns, labels } = props as Props<'DataTable'>;
+    if (columns && labels && labels.length !== columns.length) {
+      refuse('wrong_arguments', 'labels: one for each column shown');
+    }
+    return;
+  }
   if (name !== 'Chart') return;
-  const { kind, x, y } = props as Props<'Chart'>;
+  const { kind, x, y, labels } = props as Props<'Chart'>;
+  if (labels && labels.length !== y.length + 1) {
+    refuse('wrong_arguments', 'labels: one for the x column and one for each y column');
+  }
   if (kind === 'pie' && y.length !== 1) refuse('chart_shape', 'a pie has one value column');
   if (new Set(y).size !== y.length || y.includes(x)) {
     refuse('chart_shape', 'each column is drawn once');
@@ -163,7 +183,11 @@ function checkCitations(name: ComponentName, props: unknown, citations: Citation
   } else if (name === 'DataTable') {
     const table = props as Props<'DataTable'>;
     const cited = result(table.resultId);
-    if (cited) for (const each of table.columns ?? []) column(cited, each);
+    if (!cited) return;
+    for (const each of table.columns ?? []) column(cited, each);
+    if (!table.columns && table.labels && table.labels.length !== cited.columns.length) {
+      refuse('wrong_arguments', 'labels: one for each column of the result');
+    }
   } else if (name === 'InsightCard') {
     for (const id of (props as Props<'InsightCard'>).resultIds) result(id);
   } else if (name === 'SqlPreview') {

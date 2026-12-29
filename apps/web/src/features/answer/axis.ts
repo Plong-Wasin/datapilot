@@ -51,7 +51,7 @@ const FIRST_OF_MONTH = /^(\d{4})-(\d{2})-01([ T]00:00(:00(\.0+)?)?(Z|[+-]00(:?00
 /** The labels of a month series in the reader's language, or `null` when it is not one. */
 export function monthLabels(values: Value[], column: Column, language: Language): string[] | null {
   if (!['date', 'timestamp', 'timestamptz'].includes(column.type)) return null;
-  const format = new Intl.DateTimeFormat(language, {
+  const format = new Intl.DateTimeFormat(language === 'th' ? 'th-TH' : 'en-GB', {
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
@@ -79,6 +79,14 @@ export function labelIndexes(count: number, width: number, label: number): numbe
     const end = at === count - 1 ? at * step : at * step + label / 2;
     const start = at === count - 1 ? at * step - label : at * step - label / 2;
     if (end <= width + 0.01 && start >= label) shown.push(at);
+  }
+  // The last point is always named: its neighbours make room for it.
+  const last = count - 1;
+  if (shown.at(-1) !== last) {
+    const from = width - label - 8;
+    const endOf = (at: number) => (at ? at * step + label / 2 : label);
+    while (shown.length > 1 && endOf(shown.at(-1) as number) > from) shown.pop();
+    if (endOf(shown.at(-1) as number) <= from) shown.push(last);
   }
   return shown;
 }

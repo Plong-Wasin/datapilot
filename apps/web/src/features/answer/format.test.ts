@@ -1,18 +1,47 @@
 import { expect, test } from 'bun:test';
-import { compare, formatNumber, formatValue } from './format';
+import { compare, formatNumber, formatter, type Value } from './format';
 
-test('a 30-digit decimal and a big integer show every digit', () => {
-  const decimal = '123456789012345678.901234567890';
+const read = (value: Value, type: string, name = 'total', language: 'en' | 'th' = 'en') =>
+  formatter({ name, type }, [value], language)(value);
+
+test('at most two decimals, trailing zeros dropped, thousands grouped', () => {
+  expect(formatNumber('114085.0000')).toBe('114,085');
+  expect(formatNumber('1234.5000')).toBe('1,234.5');
+  expect(formatNumber('-0.125')).toBe('-0.13');
+  expect(formatNumber(0.1 + 0.2)).toBe('0.30');
+  expect(formatNumber(1e-7)).toBe('0.00');
+});
+
+test('a rounded value never reads as an exact whole number, and keeps the stored one', () => {
+  expect(read('2.999', 'decimal')).toEqual({ text: '3.00', full: '2.999' });
+  expect(read('-0.001', 'decimal')).toEqual({ text: '0.00', full: '-0.001' });
+  expect(read('114085.0000', 'decimal')).toEqual({ text: '114,085' });
+  expect(read('123456789012345678.901234567890', 'decimal')).toEqual({
+    text: '123,456,789,012,345,678.90',
+    full: '123456789012345678.901234567890',
+  });
+});
+
+test('a big integer shows every digit, and a naming number is not grouped', () => {
   const integer = '-9223372036854775807123';
-  expect(formatNumber(decimal)).toBe('123,456,789,012,345,678.901234567890');
-  expect(formatValue(decimal, { name: 'total', type: 'decimal' })?.replaceAll(',', '')).toBe(
-    decimal,
-  );
-  expect(formatValue(integer, { name: 'total', type: 'bigint' })).toBe(
-    '-9,223,372,036,854,775,807,123',
-  );
-  expect(formatValue(integer, { name: 'order_id', type: 'bigint' })).toBe(integer);
-  expect(formatValue(2026, { name: 'year', type: 'integer' })).toBe('2026');
+  expect(read(integer, 'bigint')?.text).toBe('-9,223,372,036,854,775,807,123');
+  expect(read(integer, 'bigint', 'order_id')?.text).toBe(integer);
+  expect(read(2026, 'integer', 'year')?.text).toBe('2026');
+});
+
+test('dates read in the language, and a first-of-month column as months', () => {
+  const column = { name: 'month', type: 'date' };
+  const months = ['2026-07-01', null, '2026-08-01'];
+  expect(formatter(column, months, 'en')('2026-07-01')?.text).toBe('Jul 2026');
+  expect(formatter(column, months, 'th')('2026-07-01')?.text).toBe('ก.ค. 2569');
+  const days = ['2026-07-01', '2026-07-14'];
+  expect(formatter(column, days, 'en')('2026-07-01')?.text).toBe('1 Jul 2026');
+  expect(formatter(column, days, 'th')('2026-07-14')?.text).toBe('14 ก.ค. 2569');
+  expect(read('2026-07-14 09:30:12+07', 'timestamptz')).toEqual({
+    text: '14 Jul 2026, 02:30',
+    full: '2026-07-14 09:30:12+07',
+  });
+  expect(read('infinity', 'date')?.text).toBe('infinity');
 });
 
 test('a difference is exact, and a percent needs a base', () => {
