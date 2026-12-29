@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Reflection;
 using System.Text.Json.Nodes;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
@@ -59,6 +60,7 @@ public static class Parser
         var tokens = parser.GetTokenStream(new StringReader(sql), out var lexical);
         if (lexical.Count > 0) return Failed(lexical);
         if (TooComplex(tokens) is { } limit) return Failed(limit);
+        if (Ambiguous(tokens) is { } character) return new ParseResult(null, [character], 0);
 
         var fragment = parser.Parse(tokens, out var errors);
         if (errors.Count > 0) return Failed(errors);
@@ -113,6 +115,33 @@ public static class Parser
 
         return null;
     }
+
+    /// <summary>
+    /// The first character this lexer and the server's may read differently. To the server a
+    /// currency symbol starts a money value, so <c>where£--1</c> is no comment there. Outside
+    /// strings, quoted names and comments only letters, marks and digits are left beyond ASCII.
+    /// </summary>
+    private static ParseError? Ambiguous(IList<TSqlParserToken> tokens)
+    {
+        foreach (var token in tokens)
+        {
+            if (token.Text is null || token.TokenType
+                is TSqlTokenType.AsciiStringLiteral or TSqlTokenType.UnicodeStringLiteral
+                or TSqlTokenType.QuotedIdentifier or TSqlTokenType.AsciiStringOrQuotedIdentifier
+                or TSqlTokenType.SingleLineComment or TSqlTokenType.MultilineComment) continue;
+            foreach (var c in token.Text)
+            {
+                if (char.IsAscii(c) || char.IsLetter(c) || char.IsDigit(c) || IsMark(c)) continue;
+                var message = $"The character U+{(int)c:X4} can only stand in a string or a quoted name.";
+                return new ParseError(message, token.Line, token.Column, token.Offset);
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsMark(char c) => char.GetUnicodeCategory(c)
+        is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
 
     private static ParseResult Failed(IList<Microsoft.SqlServer.TransactSql.ScriptDom.ParseError> errors) =>
         new(null, [.. errors.Select(e => new ParseError(e.Message, e.Line, e.Column, e.Offset))], 0);

@@ -1,7 +1,8 @@
 import sql from 'mssql';
 import type { ConnectorSettings } from '../types.ts';
 
-const ADMIN_URL = process.env.TEST_MSSQL_URL ?? 'mssql://sa:Datapilot_Dev_Only1@127.0.0.1:14339';
+export const ADMIN_URL =
+  process.env.TEST_MSSQL_URL ?? 'mssql://sa:Datapilot_Dev_Only1@127.0.0.1:14339';
 
 const unique = () => `dpc_${process.pid}_${Math.random().toString(36).slice(2, 10)}`;
 

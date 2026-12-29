@@ -58,7 +58,7 @@ function stream(
     request.stream = true;
     request.arrayRowMode = true;
     request.on('recordset', (described: (sql.IColumnMetadata[string] & { name: string })[]) => {
-      // One statement gives one result set. Anything after it is ignored.
+      // One statement gives one result set. More means the server read the text differently.
       if (++resultSets > 1) return;
       columns = described.map(({ name, type }) => ({ name, type: logicalType(type) }));
     });
@@ -78,6 +78,7 @@ function stream(
       stop.signal.removeEventListener('abort', cancel);
       const stopped = stopError(stop.signal);
       if (stopped) reject(stopped);
+      else if (resultSets > 1) reject(new ConnectorError('query_failed'));
       else if (failure && !collector.truncated) reject(failure);
       else {
         resolve({ columns: columns ?? [], rows: collector.rows, truncated: collector.truncated });
