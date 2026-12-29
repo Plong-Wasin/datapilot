@@ -114,6 +114,14 @@ _Avoid_: Verify, confirm, publish
 A person's decision that a waiting version is not right, with a note. Someone who may write can start again from it.
 _Avoid_: Decline, return
 
+**Reject**:
+A person's decision that a waiting version is wrong. It ends there: nobody starts again from it.
+_Avoid_: Decline, refuse
+
+**Still right**:
+A person's word that an approved item holds after its data source was pointed to another database, or after a column it names was removed. Until then answers do not use it.
+_Avoid_: Re-approve, verify
+
 **Deprecate**:
 Marking an approved knowledge item as no longer true. It stays readable and is not used in analysis.
 _Avoid_: Archive, retire, delete
@@ -147,6 +155,10 @@ _Avoid_: Chat, session
 **Example question**:
 A question the start screen offers, built from the allowed tables without asking a model.
 _Avoid_: Suggestion, suggested question
+
+**Example**:
+A question and its query that a person kept from a right answer. Once approved, later questions like it start from the query.
+_Avoid_: Template, saved query
 
 **Agent run**:
 The work done to answer one message, from question to finished answer.
