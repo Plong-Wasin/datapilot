@@ -3,6 +3,7 @@ import { guardPostgres } from './postgres/guard.ts';
 import { guardTsql } from './tsql/guard.ts';
 import type { GuardOptions, GuardResult } from './types.ts';
 
+export { sqlShape } from './shape.ts';
 export { TSQL_SESSION_SETTINGS } from './tsql/guard.ts';
 export type {
   Dialect,

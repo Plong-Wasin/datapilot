@@ -11,6 +11,7 @@ import {
   createKnowledge,
   deleteKnowledge,
   deprecateKnowledge,
+  findKnowledgeConflicts,
   getKnowledge,
   getKnowledgeVersion,
   listKnowledge,
@@ -114,9 +115,16 @@ function scoped(deps: DataRouteDeps, prefix: string) {
 type VersionParams = Params & { itemId: string; versionId: string };
 
 export function knowledgeRoutes(deps: DataRouteDeps) {
-  const { db } = deps;
+  const { db, data } = deps;
   return new Elysia()
     .use(session(deps))
+    .get(
+      '/api/organizations/:organizationId/workspaces/:workspaceId/knowledge/conflicts',
+      async ({ actorFor, params }) => {
+        const { organizationId, workspaceId } = params;
+        return findKnowledgeConflicts(data, await actorFor(organizationId), workspaceId);
+      },
+    )
     .get(
       '/api/organizations/:organizationId/workspaces/:workspaceId/knowledge/versions/:versionId',
       async ({ actorFor, params }) => {
