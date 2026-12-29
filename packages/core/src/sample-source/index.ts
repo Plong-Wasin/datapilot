@@ -13,7 +13,7 @@ import {
 } from '../data-sources/index.ts';
 import { listSyncs, requestSync, type SyncQueue } from '../schema-sync/index.ts';
 
-// The whole request stays under the ten seconds after which an idle one may be dropped.
+// Nobody watches a button for longer than this: the setup screen takes over.
 const TEST_TIMEOUT_MS = 4000;
 const TOTAL_WAIT_MS = 8000;
 const SYNC_POLL_MS = 200;

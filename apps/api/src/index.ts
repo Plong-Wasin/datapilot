@@ -1,4 +1,8 @@
-import { SCHEMA_SYNC_JOB_OPTIONS, SCHEMA_SYNC_QUEUE } from '@datapilot/contracts';
+import {
+  HTTP_IDLE_SECONDS,
+  SCHEMA_SYNC_JOB_OPTIONS,
+  SCHEMA_SYNC_QUEUE,
+} from '@datapilot/contracts';
 import { parseEnv } from '@datapilot/contracts/env';
 import { createDataDeps, createLogger } from '@datapilot/core';
 import { createDb } from '@datapilot/db';
@@ -44,7 +48,12 @@ const app = createApi({
   checkRedis: async () => {
     await redis.ping();
   },
-}).listen({ hostname: env.API_HOST, port: env.API_PORT });
+}).listen({
+  hostname: env.API_HOST,
+  port: env.API_PORT,
+  // A query answers nothing until it ends, so an idle connection must outlast the longest one.
+  idleTimeout: HTTP_IDLE_SECONDS,
+});
 
 logger.info('api listening', { host: env.API_HOST, port: env.API_PORT });
 
