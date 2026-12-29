@@ -45,9 +45,10 @@ export function knowledgeDiscoveryRoutes(deps: DiscoveryRouteDeps) {
           await actorFor(params.organizationId),
           params.workspaceId,
           params.dataSourceId,
-          body.language,
+          body?.language,
         ),
-      { body: discoveryStartInput },
+      // Optional: without a body the proposals are in English.
+      { body: discoveryStartInput.optional() },
     )
     .get('/estimate', async ({ actorFor, params }) =>
       estimateDiscovery(
