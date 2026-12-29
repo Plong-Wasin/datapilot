@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Database } from '../client.ts';
 import { user } from '../schema/auth.ts';
+import { dataSources } from '../schema/data-sources.ts';
 import {
   organizationMembers,
   organizations,
@@ -61,4 +62,28 @@ export async function createWorkspace(db: Db, organizationId: string) {
 
 export async function createWorkspaceMember(db: Db, values: typeof workspaceMembers.$inferInsert) {
   return one(await db.insert(workspaceMembers).values(values).returning());
+}
+
+export async function createDataSource(
+  db: Db,
+  values: Pick<typeof dataSources.$inferInsert, 'organizationId' | 'workspaceId'> &
+    Partial<typeof dataSources.$inferInsert>,
+) {
+  return one(
+    await db
+      .insert(dataSources)
+      .values({
+        name: unique('source'),
+        type: 'postgresql',
+        host: 'db.invalid',
+        port: 5432,
+        database: 'shop',
+        user: 'reader',
+        passwordCiphertext: '',
+        tls: 'off',
+        modelSharing: 'schema_only',
+        ...values,
+      })
+      .returning(),
+  );
 }

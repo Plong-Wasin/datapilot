@@ -12,8 +12,15 @@
     {
       "idx": 1,
       "version": "7",
-      "when": 1798545631264,
-      "tag": "0001_invitation_workspace",
+      "when": 1798545821980,
+      "tag": "0001_modern_human_robot",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798546208575,
+      "tag": "0002_invitation_workspace",
       "breakpoints": true
     }
   ]
