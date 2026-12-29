@@ -311,15 +311,15 @@ export async function saveReport(
   const { answer: program, timeZone } = run;
   const readTables = await tablesRead(db, run);
   const sources = [...copies, ...readTables].map((each) => each.dataSourceId);
-  const [moved] = await db
-    .select({ id: dataSources.id })
-    .from(dataSources)
-    .where(and(inArray(dataSources.id, sources), gte(dataSources.repointedAt, run.createdAt)))
-    .limit(1);
-  // Its rows are of a database that this data source no longer points to.
-  if (moved) throw unreadable();
   return changeOrganization(db, actor, async (tx, current) => {
     await requireWorkspace(tx, current, workspace.id, 'report.write');
+    const [moved] = await tx
+      .select({ id: dataSources.id })
+      .from(dataSources)
+      .where(and(inArray(dataSources.id, sources), gte(dataSources.repointedAt, run.createdAt)))
+      .limit(1);
+    // Its rows are of a database that this data source no longer points to.
+    if (moved) throw unreadable();
     const [report] = await tx
       .insert(reports)
       .values({

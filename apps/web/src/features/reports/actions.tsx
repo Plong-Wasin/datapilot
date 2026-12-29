@@ -111,7 +111,10 @@ function SaveReport({
       onSubmit={(event) => {
         event.preventDefault();
         if (!title.trim()) return;
-        void action.run(async () => setSaved((await saveReport(place, runId, title)).id));
+        void action.run(async () => {
+          setSaved((await saveReport(place, runId, title)).id);
+          setTitle(undefined);
+        });
       }}
       onKeyDown={(event) => {
         if (event.key === 'Escape') setTitle(undefined);

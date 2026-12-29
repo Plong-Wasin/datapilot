@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { queryExecutions, queryResults, workspaceMembers } from '@datapilot/db';
-import { eq } from 'drizzle-orm';
+import {
+  dataSources,
+  organizations,
+  queryExecutions,
+  queryResults,
+  workspaceMembers,
+} from '@datapilot/db';
+import { eq, sql } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { loadActor } from '../access/load.ts';
 import { deleteDataSource, setAllowedTables, updateDataSource } from '../data-sources/index.ts';
@@ -439,6 +445,10 @@ test('once its data source points to another database, a report stays hidden and
   await expect(
     saveReport(at.deps.db, at.analyst, at.workspaceId, { runId: older.runId, title: 'Old' }),
   ).rejects.toMatchObject({ code: 'RESULTS_UNREADABLE' });
+  // Nor are the rows themselves read or exported, though the table is allowed again.
+  await expect(
+    exportQueryResult(at.deps.db, at.analyst, at.workspaceId, older.resultIds[0] ?? ''),
+  ).rejects.toMatchObject({ status: 404 });
 });
 
 test('of two refreshes at once, one is told to look again (D-3)', async () => {
@@ -451,4 +461,28 @@ test('of two refreshes at once, one is told to look again (D-3)', async () => {
   expect(both.find((each) => each.status === 'rejected')).toMatchObject({
     reason: { status: 409, code: 'REPORT_MOVED' },
   });
+});
+
+test('a save that waits for its data source to be pointed elsewhere is refused (D-2)', async () => {
+  const at = await world.place();
+  const { runId } = await at.answer([CUSTOMERS]);
+  const { db } = at.deps;
+  let save: Promise<unknown> = Promise.resolve();
+  await db.transaction(async (tx) => {
+    await tx
+      .select()
+      .from(organizations)
+      .where(eq(organizations.id, at.organization.id))
+      .for('no key update');
+    save = saveReport(db, at.analyst, at.workspaceId, { runId, title: 'Late' }).catch(
+      (error) => error,
+    );
+    // Long enough for the save to have read everything and wait for the lock.
+    await Bun.sleep(300);
+    await tx
+      .update(dataSources)
+      .set({ repointedAt: sql`clock_timestamp()` })
+      .where(eq(dataSources.id, at.source.id));
+  });
+  expect(await save).toMatchObject({ code: 'RESULTS_UNREADABLE' });
 });

@@ -380,6 +380,10 @@ function Report(props: {
 
   const { totals } = data;
   const lacking = data.byModel.filter((row) => !row.price && row.model);
+  // Work whose model was not kept: no price can be entered for it.
+  const nameless = data.byModel
+    .filter((row) => !row.price && !row.model)
+    .reduce((sum, row) => sum + row.inputTokens + row.outputTokens, 0);
   const counts = (row: { runs: number; tests: number }) =>
     fill(words.counts, { runs: count(row.runs, language), tests: count(row.tests, language) });
   const setPrice = (row: { provider: string; model: string }) => (
@@ -414,7 +418,10 @@ function Report(props: {
               <p key={keyOf(row)}>{fill(words.incomplete, { model: row.model })}</p>
             ))
           : null}
-        {totals.unpricedTokens > 0 ? (
+        {nameless > 0 && totals.costs.length > 0 ? (
+          <p>{fill(words.unpriced, { tokens: count(nameless, language) })}</p>
+        ) : null}
+        {lacking.length > 0 ? (
           props.canPrice ? (
             <div className="flex flex-wrap gap-2">
               {lacking.map((row) => (

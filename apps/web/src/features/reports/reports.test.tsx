@@ -168,6 +168,7 @@ test('saving says who will see the rows, and leads to the report', async () => {
   expect(link.getAttribute('href')).toStartWith(
     `/o/${at.place.organizationId}/w/${at.place.workspaceId}/reports/`,
   );
+  expect(downloads()).toHaveLength(1);
 });
 
 test('the downloads are out of the way while the save form is open', async () => {

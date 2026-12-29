@@ -129,6 +129,16 @@ test('the price of a model is reached from the total that lacks it, and from its
   expect(screen.getByRole('form', { name: 'Set price for m2' })).toBeTruthy();
 });
 
+test('tokens of a model nobody knows are said to be missing from the total', async () => {
+  const at = await organization();
+  await at.spend('m1');
+  await at.spend('');
+  await priced(at.organizationId, 'm1', 'USD');
+  show(at.organizationId);
+  await see('US$2.00');
+  expect(section('Estimated cost').getByText(/^1,500,000 tokens have no price/)).toBeTruthy();
+});
+
 test('the currency is chosen from a list that starts with baht and dollars', async () => {
   const at = await organization();
   await at.spend('m1');
