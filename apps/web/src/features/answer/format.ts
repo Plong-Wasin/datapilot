@@ -20,8 +20,10 @@ const YEAR_COLUMN = /(^|_)(year|ปี)$/i;
 /** Numbers that name something, such as an id or a year, are not grouped. */
 function isName(column: string, value: string | number): boolean {
   const text = String(value);
-  // `revenue_this_year` holds money, so a year has to look like one too.
-  return NAMING_COLUMN.test(column) || (YEAR_COLUMN.test(column) && /^\d{4}$/.test(text));
+  // `revenue_this_year` holds money, so a year has to look like one too: up to 26xx in Thailand.
+  return (
+    NAMING_COLUMN.test(column) || (YEAR_COLUMN.test(column) && /^(1[89]|2[0-6])\d\d$/.test(text))
+  );
 }
 
 /** Decimals shown. The stored value stays in the `title` of what is drawn. */

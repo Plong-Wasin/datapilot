@@ -6,8 +6,11 @@ export const forbidden = () => new AppError(403, 'FORBIDDEN', 'You do not have p
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** An id from a request that is not a UUID names nothing; the database would reject it. */
+/**
+ * An id from a request that is not a UUID names nothing; the database would reject it. In lower
+ * case, as the database writes it, so that ids can be compared as text.
+ */
 export function parseId(id: string): string {
   if (!UUID.test(id)) throw notFound();
-  return id;
+  return id.toLowerCase();
 }
