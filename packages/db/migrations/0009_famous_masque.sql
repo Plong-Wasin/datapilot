@@ -1,0 +1,1 @@
+ALTER TABLE "report_results" ADD COLUMN "ran_at" timestamp with time zone;

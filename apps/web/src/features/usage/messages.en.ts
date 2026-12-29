@@ -22,7 +22,7 @@ export const usageEn = {
   byMember: 'By member',
   byMonth: 'By month',
   tokens: '{input} input tokens · {output} output tokens',
-  counts: 'Answers: {runs} · Model tests: {tests}',
+  counts: 'Questions: {runs} · Model tests: {tests}',
   estimate: 'Estimate {amount}',
   noPrices: 'No price entered, so only tokens are shown.',
   unpriced: '{tokens} tokens have no price and are not in the estimate.',

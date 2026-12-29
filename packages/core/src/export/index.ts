@@ -1,10 +1,12 @@
 // CSV of a query result or of a report's result, for whoever may read it now, audited (D-5).
+import { reportResults } from '@datapilot/db';
+import { and, eq } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { notFound, parseId } from '../access/errors.ts';
 import type { Db } from '../access/load.ts';
 import { recordAudit } from '../audit/index.ts';
 import { readResult } from '../query-execution/index.ts';
-import { hiddenReports, requireReport, storedResults } from '../reports/index.ts';
+import { hiddenReports, requireReport, resultTables } from '../reports/index.ts';
 import { type CsvFile, csvFile } from './csv.ts';
 
 export * from './csv.ts';
@@ -50,9 +52,13 @@ export async function exportReportResult(
   resultId: string,
 ) {
   const report = await requireReport(db, actor, workspaceId, reportId);
-  const results = await storedResults(db, [report.id]);
-  const at = results.findIndex((each) => each.resultId === parseId(resultId).toLowerCase());
-  const result = results[at];
+  const results = await resultTables(db, [report.id]);
+  const id = parseId(resultId);
+  const at = results.findIndex((each) => each.resultId === id);
+  const [result] = await db
+    .select()
+    .from(reportResults)
+    .where(and(eq(reportResults.reportId, report.id), eq(reportResults.resultId, id)));
   // Hidden rows answer as missing ones do (D-2).
   if (!result || (await hiddenReports(db, [report], results)).has(report.id)) throw notFound();
   return audited(

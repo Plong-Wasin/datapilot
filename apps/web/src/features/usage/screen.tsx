@@ -458,8 +458,8 @@ function Report(props: {
             of={words.workspaceColumn}
             lines={data.byWorkspace.map((row) => ({
               ...row,
-              key: row.workspaceId ?? '',
-              name: row.name ?? words.unknownWorkspace,
+              key: row.workspaceId ?? (row.organizationWork ? 'organization' : ''),
+              name: row.organizationWork ? words.orgWork : (row.name ?? words.unknownWorkspace),
               cost: <Estimates of={row} canPrice={props.canPrice} />,
             }))}
           />

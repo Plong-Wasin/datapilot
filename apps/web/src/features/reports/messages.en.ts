@@ -47,6 +47,8 @@ export const reportsEn = {
     table_not_allowed:
       'A table this report uses is closed to questions. Ask a workspace admin to open it.',
     data_source_removed: 'Its data source was deleted. Ask the person who saved it.',
+    data_source_changed:
+      'Its data source now points to another database. Ask the question again and save a new report.',
   },
   badge: 'Rows hidden',
 };
@@ -57,6 +59,7 @@ export const reportErrorsEn = {
   RESULTS_UNREADABLE: 'The results of this answer can no longer be read. Ask the question again.',
   NOTHING_TO_SAVE: 'This answer shows no result that can be saved.',
   REPORT_HIDDEN: 'This report reads data that is no longer open, so it cannot be refreshed.',
+  REPORT_MOVED: 'Someone else refreshed this report just now. Reload the page to see it.',
   REFRESH_FAILED:
     'Could not refresh. You are still seeing the old data. Try again or ask a workspace admin.',
 };

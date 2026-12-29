@@ -13,7 +13,7 @@ import {
   type SeenTable,
   user,
 } from '@datapilot/db';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray } from 'drizzle-orm';
 import { type Actor, can } from '../access/access.ts';
 import { forbidden, notFound, parseId } from '../access/errors.ts';
 import { changeOrganization, type Db, type Executor, requireWorkspace } from '../access/load.ts';
@@ -71,6 +71,22 @@ export async function requireReport(
   return report;
 }
 
+/** Results without their rows, which can be large: enough to say which reports are hidden. */
+export const resultTables = (db: Executor, reportIds: string[]) =>
+  reportIds.length === 0
+    ? Promise.resolve([])
+    : db
+        .select({
+          reportId: reportResults.reportId,
+          resultId: reportResults.resultId,
+          dataSourceId: reportResults.dataSourceId,
+          tables: reportResults.tables,
+          ranAt: reportResults.ranAt,
+        })
+        .from(reportResults)
+        .where(inArray(reportResults.reportId, reportIds))
+        .orderBy(asc(reportResults.position));
+
 export const storedResults = (db: Executor, reportIds: string[]) =>
   reportIds.length === 0
     ? Promise.resolve([])
@@ -85,13 +101,13 @@ const key = (dataSourceId: string, { schema, name }: { schema: string; name: str
 
 /**
  * Why each report's rows and words are hidden, for everyone, when they are: a data source it read
- * is gone, or a table it read is not allowed now (D-2). That counts the tables of its results and
+ * is gone or points to another database since, or a table it read is not allowed now (D-2). That counts the tables of its results and
  * those its words may speak of. Reports that may be shown are not in the map.
  */
 export async function hiddenReports(
   db: Executor,
-  found: Pick<Report, 'id' | 'readTables'>[],
-  results: StoredResult[],
+  found: Pick<Report, 'id' | 'readTables' | 'createdAt'>[],
+  results: Pick<StoredResult, 'reportId' | 'dataSourceId' | 'tables'>[],
 ): Promise<Map<string, ReportHidden>> {
   const reads = [
     ...results.flatMap(({ reportId, dataSourceId, tables }) => [
@@ -110,7 +126,10 @@ export async function hiddenReports(
   const sources = [...new Set(reads.map((each) => each.dataSourceId))];
   if (sources.length === 0) return new Map();
   const stored = await db.select().from(dataSources).where(inArray(dataSources.id, sources));
-  const present = new Set(stored.filter((each) => !each.deletedAt).map((each) => each.id));
+  const present = new Map(
+    stored.filter((each) => !each.deletedAt).map((each) => [each.id, each.repointedAt]),
+  );
+  const savedAt = new Map(found.map((report) => [report.id, report.createdAt]));
   const allowed = new Set(
     (await db.select().from(allowedTables).where(inArray(allowedTables.dataSourceId, sources))).map(
       (table) => key(table.dataSourceId, table),
@@ -118,8 +137,11 @@ export async function hiddenReports(
   );
   const hidden = new Map<string, ReportHidden>();
   for (const { reportId, dataSourceId, table } of reads) {
-    if (!present.has(dataSourceId)) hidden.set(reportId, 'data_source_removed');
-    else if (table && !allowed.has(key(dataSourceId, table)) && !hidden.has(reportId)) {
+    const repointedAt = present.get(dataSourceId);
+    if (repointedAt === undefined) hidden.set(reportId, 'data_source_removed');
+    else if (repointedAt && (savedAt.get(reportId) ?? 0) <= repointedAt) {
+      if (!hidden.has(reportId)) hidden.set(reportId, 'data_source_changed');
+    } else if (table && !allowed.has(key(dataSourceId, table)) && !hidden.has(reportId)) {
       hidden.set(reportId, 'table_not_allowed');
     }
   }
@@ -164,7 +186,7 @@ async function names(db: Executor, userIds: (string | null)[]) {
 }
 
 /** When the data shown was read: the oldest of the results. */
-function dataAt(report: Report, results: StoredResult[]): Date | null {
+function dataAt(report: Report, results: Pick<StoredResult, 'ranAt'>[]): Date | null {
   const times = results.map((each) =>
     (each.ranAt ?? report.refreshedAt ?? report.createdAt).getTime(),
   );
@@ -183,7 +205,7 @@ export async function listReports(db: Db, actor: Actor, workspaceId: string) {
     .orderBy(desc(reports.createdAt))
     .limit(200);
   if (found.length === 0) return [];
-  const results = await storedResults(
+  const results = await resultTables(
     db,
     found.map((report) => report.id),
   );
@@ -293,6 +315,14 @@ export async function saveReport(
   }
   const { answer: program, timeZone } = run;
   const readTables = await tablesRead(db, run);
+  const sources = [...copies, ...readTables].map((each) => each.dataSourceId);
+  const [moved] = await db
+    .select({ id: dataSources.id })
+    .from(dataSources)
+    .where(and(inArray(dataSources.id, sources), gte(dataSources.repointedAt, run.createdAt)))
+    .limit(1);
+  // Its rows are of a database that this data source no longer points to.
+  if (moved) throw unreadable();
   return changeOrganization(db, actor, async (tx, current) => {
     await requireWorkspace(tx, current, workspace.id, 'report.write');
     const [report] = await tx
@@ -427,6 +457,10 @@ export async function refreshReport(
     fresh.push({ resultId: result.resultId, copy: { tables, columns, rows, truncated, ranAt } });
   }
   return changeReport(db, actor, workspaceId, reportId, 'report.refreshed', async (tx, current) => {
+    // The slower of two refreshes may hold the older rows.
+    if (current.refreshedAt?.getTime() !== report.refreshedAt?.getTime()) {
+      throw new AppError(409, 'REPORT_MOVED', 'Someone else refreshed this report just now.');
+    }
     for (const { resultId, copy } of fresh) {
       await tx
         .update(reportResults)

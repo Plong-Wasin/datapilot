@@ -335,6 +335,8 @@ export function analystTools(data: DataDeps): RunTool[] {
             try {
               const found = await readOwn(context, resultId, { offset: 0, limit: 0 });
               if (found.tables.length === 0) throw NO_TABLE_READ;
+              // The answer keeps the id as written: it has to be the one of the result.
+              if (found.resultId !== resultId) return undefined;
               return { columns: found.columns, rowCount: found.totalRows };
             } catch (error) {
               if (error instanceof AppError && error !== NO_TABLE_READ) return undefined;

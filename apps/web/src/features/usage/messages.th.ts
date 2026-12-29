@@ -24,7 +24,7 @@ export const usageTh: typeof usageEn = {
   byMember: 'แยกตามสมาชิก',
   byMonth: 'แยกตามเดือน',
   tokens: 'โทเคนขาเข้า {input} · โทเคนขาออก {output}',
-  counts: 'คำตอบ {runs} ครั้ง · ทดสอบโมเดล {tests} ครั้ง',
+  counts: 'คำถาม {runs} ครั้ง · ทดสอบโมเดล {tests} ครั้ง',
   estimate: 'ประมาณ {amount}',
   noPrices: 'ยังไม่ได้กรอกราคา จึงแสดงเฉพาะจำนวนโทเคน',
   unpriced: 'มี {tokens} โทเคนที่ไม่มีราคา และไม่รวมอยู่ในค่าประมาณ',

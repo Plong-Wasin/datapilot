@@ -5,8 +5,9 @@ import type { ResultColumn, Value } from '@datapilot/connectors';
 /** Excel reads a file as UTF-8, Thai included, only when it starts with this. */
 const BOM = '\uFEFF';
 /** A spreadsheet may run a cell that starts so as a formula. */
-const FORMULA = /^[=+\-@\t\r]/;
-const QUOTED = /[",\r\n]/;
+const FORMULA = /^[=+\-@＝＋－＠\t\r\n]/;
+/** A spreadsheet can also separate by semicolon, by its region, or by tab. */
+const QUOTED = /[",;\t\r\n]/;
 const NAME_LENGTH = 60;
 
 export type CsvFile = { filename: string; content: string };

@@ -224,9 +224,7 @@ export function ReportView({
       {report.hidden ? (
         <Notice>
           <p className="font-medium">
-            {report.hidden === 'data_source_removed'
-              ? words.hidden.removedTitle
-              : words.hidden.title}
+            {report.hidden === 'table_not_allowed' ? words.hidden.title : words.hidden.removedTitle}
           </p>
           <p>{words.hidden[report.hidden]}</p>
         </Notice>

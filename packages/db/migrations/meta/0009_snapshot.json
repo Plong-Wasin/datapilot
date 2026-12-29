@@ -1,6 +1,6 @@
 {
-  "id": "78bf4711-6f53-49e3-825f-36fbdb0b98af",
-  "prevId": "1a23bc68-ddb1-43c2-bb0e-c655280aa040",
+  "id": "8840ff70-e020-423e-b461-0b63130c7180",
+  "prevId": "d9f0545d-9afe-4bbb-95a5-5c6abeac2de0",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -857,6 +857,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 1
+        },
+        "repointed_at": {
+          "name": "repointed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -1795,6 +1801,12 @@
           "type": "boolean",
           "primaryKey": false,
           "notNull": true
+        },
+        "ran_at": {
+          "name": "ran_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},

@@ -5,7 +5,6 @@ import { type ReactNode, useState } from 'react';
 import { useTimeZone } from '@/components/shell/organization-context';
 import { Button } from '@/components/ui/button';
 import { ErrorText, Notice } from '@/components/ui/states';
-import { Answer } from '@/features/answer/answer';
 import { SqlBlock } from '@/features/answer/sql';
 import { SavableAnswer } from '@/features/reports/actions';
 import { fill, useI18n } from '@/i18n';

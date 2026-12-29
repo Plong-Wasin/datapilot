@@ -33,7 +33,7 @@ async function organization() {
       outputTokens: 500_000,
       at: new Date(`${month}-10T00:00:00Z`),
     });
-  return { organizationId, workspaceId, spend };
+  return { organizationId, workspaceId, spend, owner };
 }
 
 const show = (organizationId: string, workspaceId?: string) =>
@@ -202,4 +202,30 @@ test('another month is chosen; a workspace shows prices without a way to change 
   await waitFor(() => expect(section('By model').getByText(/old/)).toBeTruthy(), {
     timeout: 5000,
   });
+});
+
+test('model tests of the organization stand apart from work with no workspace, and runs are questions', async () => {
+  const at = await organization();
+  const owner = await api.signIn('Olan');
+  const spent = (kind: 'run' | 'model_test') =>
+    recordUsage(api.database.db, {
+      organizationId: at.organizationId,
+      workspaceId: null,
+      userId: owner.userId,
+      kind,
+      sourceId: crypto.randomUUID(),
+      provider: 'anthropic',
+      model: 'm1',
+      inputTokens: 5,
+      outputTokens: 5,
+      at: new Date('2026-03-10T00:00:00Z'),
+    });
+  await at.spend('m1');
+  await spent('run');
+  await spent('model_test');
+  api.as(at.owner);
+  show(at.organizationId);
+  await see('Organization settings');
+  expect(section('By workspace').getByText('No workspace')).toBeTruthy();
+  expect(section('Estimated cost').getByText('Questions: 2 · Model tests: 1')).toBeTruthy();
 });

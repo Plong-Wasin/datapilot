@@ -260,7 +260,8 @@ describe('editing a data source', () => {
     watch.disconnect();
     expect(disabled.length).toBeGreaterThan(0);
     expect(disabled).not.toContain(true);
-    expect(document.activeElement?.textContent).toBe(en.app.cancel);
+    // The focus moves in an effect, after the question is drawn.
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(en.app.cancel));
     press(en.app.cancel);
     expect((await call(one['allowed-tables'].get())).length).toBe(1);
 
