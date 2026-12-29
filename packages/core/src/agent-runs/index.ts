@@ -45,6 +45,7 @@ export const runDetails = (run: AgentRun) => ({
   conversationId: run.conversationId,
   status: run.status,
   question: run.question,
+  timeZone: run.timeZone,
   answer: run.answer,
   askedBack: askedBack(run),
   limited: limited(run),

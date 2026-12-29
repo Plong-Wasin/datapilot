@@ -12,7 +12,7 @@ export function createAnalyst(
   now: () => Date = () => new Date(),
 ): Pick<RunDeps, 'systemPrompt' | 'tools' | 'checkedAnswer'> {
   return {
-    systemPrompt: () => analystPrompt(now()),
+    systemPrompt: ({ timeZone }) => analystPrompt(now(), timeZone),
     tools: analystTools(data),
     checkedAnswer: true,
   };

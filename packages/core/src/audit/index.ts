@@ -14,7 +14,8 @@ export type AuditChange = {
     | 'provider_connection'
     | 'model_choice'
     | 'report'
-    | 'query_result';
+    | 'query_result'
+    | 'usage_price';
   targetId: string;
   workspaceId?: string;
   /** Field names only: values, secrets included, never reach the audit log. */

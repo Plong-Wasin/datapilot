@@ -97,6 +97,7 @@ function Rows({ place, report }: { place: Place; report: Report }) {
         key={report.refreshedAt ?? report.createdAt}
         program={report.program}
         text=""
+        timeZone={report.countedIn}
         resultIds={report.results.map((result) => result.resultId)}
         loadResult={async (resultId) => {
           const found = results.get(resultId);

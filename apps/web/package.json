@@ -12,6 +12,7 @@
     "flow:conversations": "vite build && bun src/test/conversations.flow.ts",
     "flow:models": "vite build && bun src/test/models.flow.ts",
     "flow:reports": "vite build && bun src/test/reports.flow.ts",
+    "flow:usage": "vite build && bun src/features/usage/usage.flow.ts",
     "start": "bun serve.ts"
   },
   "dependencies": {

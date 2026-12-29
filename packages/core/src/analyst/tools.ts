@@ -83,6 +83,12 @@ export function analystTools(data: DataDeps): RunTool[] {
   const allowed = (context: ToolContext, dataSourceId: string) =>
     listAllowedTables(db, context.actor, context.workspaceId, dataSourceId);
 
+  /** Told before the model is shown these, so that a later run can check them again. */
+  const seen = (context: ToolContext, dataSourceId: string, tables: SchemaObject[]) =>
+    context.addSeenTables(
+      tables.map(({ schema, name }) => ({ dataSourceId: parseId(dataSourceId), schema, name })),
+    );
+
   /** The executions of every run of this conversation, this one included. */
   const ofConversation = (context: ToolContext) =>
     sql`(select jsonb_array_elements_text(${agentRuns.queryExecutionIds}) from ${agentRuns} where ${agentRuns.conversationId} = ${context.conversationId})`;
@@ -140,25 +146,31 @@ export function analystTools(data: DataDeps): RunTool[] {
             const scored = tables.map((table) => ({ table, score: relevance(table, terms) }));
             const matching = scored.filter((each) => each.score > 0);
             // Nothing matches: the question may use other words than the schema, so show all.
-            const shown = (matching.length > 0 ? matching : scored)
+            const matched = (matching.length > 0 ? matching : scored)
               .sort((a, b) => b.score - a.score)
-              .slice(0, TABLES_PER_SEARCH);
+              .slice(0, TABLES_PER_SEARCH)
+              .map(({ table }) => table);
             return {
-              dataSourceId: source.id,
-              name: source.name,
-              database: source.type,
-              allowedTables: tables.length,
-              tables: shown.map(({ table }) => ({
-                schema: table.schema,
-                name: table.name,
-                comment: table.comment,
-                columns: table.columns.map((column) => column.name),
-              })),
+              matched,
+              shown: {
+                dataSourceId: source.id,
+                name: source.name,
+                database: source.type,
+                allowedTables: tables.length,
+                tables: matched.map((table) => ({
+                  schema: table.schema,
+                  name: table.name,
+                  comment: table.comment,
+                  columns: table.columns.map((column) => column.name),
+                })),
+              },
             };
           }),
         );
-        const empty = found.every((source) => source.allowedTables === 0);
-        return { data: { dataSources: found }, ...(empty ? { note: NO_TABLES } : {}) };
+        for (const { shown, matched } of found) await seen(context, shown.dataSourceId, matched);
+        const dataSources = found.map(({ shown }) => shown);
+        const empty = dataSources.every((source) => source.allowedTables === 0);
+        return { data: { dataSources }, ...(empty ? { note: NO_TABLES } : {}) };
       },
     }),
     tool({
@@ -174,11 +186,11 @@ export function analystTools(data: DataDeps): RunTool[] {
         const found = tables.map((wanted) =>
           objects.find((each) => each.schema === wanted.schema && each.name === wanted.name),
         );
+        const known = found.filter((table) => table !== undefined);
+        await seen(context, dataSourceId, known);
         return {
           data: {
-            tables: found
-              .filter((table) => table !== undefined)
-              .map(({ foreignKeys, ...table }) => table),
+            tables: known.map(({ foreignKeys, ...table }) => table),
             notAllowedOrUnknown: tables.filter((_, index) => !found[index]),
           },
         };
@@ -196,7 +208,8 @@ export function analystTools(data: DataDeps): RunTool[] {
       run: async ({ dataSourceId, tables }, context) => {
         const wanted = (schema: string, name: string) =>
           !tables?.length || tables.some((each) => each.schema === schema && each.name === name);
-        const relationships = (await allowed(context, dataSourceId)).flatMap((table) =>
+        const objects = await allowed(context, dataSourceId);
+        const relationships = objects.flatMap((table) =>
           table.foreignKeys
             .filter(
               (key) =>
@@ -212,6 +225,14 @@ export function analystTools(data: DataDeps): RunTool[] {
                 columns: key.referencedColumns,
               },
             })),
+        );
+        const named = relationships.flatMap(({ from, to }) => [from, to]);
+        await seen(
+          context,
+          dataSourceId,
+          objects.filter((table) =>
+            named.some((each) => each.schema === table.schema && each.name === table.name),
+          ),
         );
         return { data: { relationships } };
       },

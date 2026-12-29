@@ -20,6 +20,7 @@ CREATE TABLE "reports" (
 	"author_user_id" text NOT NULL,
 	"title" text NOT NULL,
 	"program" text NOT NULL,
+	"time_zone" text DEFAULT 'UTC' NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"refreshed_at" timestamp with time zone,
 	"refreshed_by_user_id" text,

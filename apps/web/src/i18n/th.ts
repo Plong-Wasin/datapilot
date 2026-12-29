@@ -2,6 +2,7 @@ import { conversationsTh } from '../features/conversations/messages.th';
 import { dataSourceErrorsTh, dataSourcesTh } from '../features/data-sources/messages.th';
 import { modelErrorsTh, modelsTh } from '../features/models/messages.th';
 import { reportErrorsTh, reportsTh } from '../features/reports/messages.th';
+import { usageTh } from '../features/usage/messages.th';
 import type { Messages } from './en';
 
 // Compounds that Thai line breaking splits mid-word, with `|` at syllable boundaries.
@@ -160,6 +161,9 @@ const written: Messages = {
     joinAs: 'บทบาทของคุณในพื้นที่ทำงานนี้',
     join: 'เพิ่มตัวเอง',
     settingsTitle: 'ตั้งค่าพื้นที่ทำงาน',
+    timeZone: 'เขตเวลา',
+    timeZoneHelp: 'คำถามจะนับวันและเดือนตามเขตเวลานี้ ส่วนคำตอบที่ตอบไปแล้วยังใช้เขตเวลาเดิม',
+    saveTimeZone: 'บันทึกเขตเวลา',
   },
   members: {
     title: 'สมาชิกองค์กร',
@@ -221,6 +225,7 @@ const written: Messages = {
   conversations: conversationsTh,
   models: modelsTh,
   reports: reportsTh,
+  usage: usageTh,
   errors: {
     RUN_ACTIVE: 'บทสนทนานี้กำลังตอบอยู่ รอคำตอบหรือกดหยุดก่อน',
     ...dataSourceErrorsTh,

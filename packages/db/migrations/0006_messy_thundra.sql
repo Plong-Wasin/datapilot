@@ -1,0 +1,1 @@
+ALTER TABLE "agent_runs" ADD COLUMN "seen_tables" jsonb DEFAULT '[]'::jsonb NOT NULL;

@@ -22,16 +22,18 @@ export const isElement = (value: unknown): value is Element =>
 const name = z.string().min(1);
 const row = z.number().int().min(0);
 const names = z.array(name).min(1);
-const title = name.nullish();
-const unit = name.nullish();
+/** Words a model writes around the data: long ones would push it off the screen. */
+const label = name.max(200);
+const title = label.nullish();
+const unit = name.max(40).nullish();
 /** What the reader sees in place of the column names, one for each column shown. */
-const labels = names.nullish();
+const labels = z.array(label).min(1).nullish();
 
 // Key order is the order of the arguments in a program.
 export const COMPONENTS = {
   Stack: z.object({ children: z.array(z.any()) }),
   Text: z.object({ text: name }),
-  MetricCard: z.object({ label: name, resultId: name, column: name, row, unit }),
+  MetricCard: z.object({ label, resultId: name, column: name, row, unit }),
   Chart: z.object({
     kind: z.enum(CHART_KINDS),
     resultId: name,
@@ -42,7 +44,7 @@ export const COMPONENTS = {
   }),
   DataTable: z.object({ resultId: name, columns: names.nullish(), title, labels }),
   Comparison: z.object({
-    label: name,
+    label,
     resultId: name,
     column: name,
     row,
@@ -51,7 +53,7 @@ export const COMPONENTS = {
     baseRow: row,
     unit,
   }),
-  InsightCard: z.object({ title: name, text: name, resultIds: names }),
+  InsightCard: z.object({ title: label, text: name, resultIds: names }),
   SqlPreview: z.object({ resultId: name }),
   KnowledgeCard: z.object({ knowledgeId: name }),
 };

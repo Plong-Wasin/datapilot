@@ -49,13 +49,13 @@ export async function createReportWorld() {
     }
 
     /** A completed run of `actor` with this program as its answer. */
-    async function completed(program: string, actor: Actor = at.analyst) {
+    async function completed(program: string, actor: Actor = at.analyst, timeZone = 'UTC') {
       const conversation = await createConversation(db, {
         organizationId,
         workspaceId: at.workspaceId,
         authorUserId: actor.userId,
       });
-      return createAgentRun(db, conversation, { status: 'completed', answer: program });
+      return createAgentRun(db, conversation, { status: 'completed', answer: program, timeZone });
     }
 
     /** A member with a role in the organization and none in the workspace. */

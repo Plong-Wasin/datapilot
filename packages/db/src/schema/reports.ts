@@ -28,6 +28,8 @@ export const reports = pgTable(
     title: text('title').notNull(),
     /** The checked program of the answer. It names results and holds no rows. */
     program: text('program').notNull(),
+    /** The zone the answer was counted in: its times are read in it for good. */
+    timeZone: text('time_zone').notNull().default('UTC'),
     createdAt: moment('created_at').notNull().defaultNow(),
     refreshedAt: moment('refreshed_at'),
     refreshedByUserId: text('refreshed_by_user_id'),

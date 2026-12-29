@@ -195,6 +195,22 @@ describe('what the program names', () => {
     expect(tables).toHaveLength(1);
     expect(tables[0]?.closest('details')).toBeTruthy();
     expect(headers(tables[0] as Element)).toEqual(['Month', 'Orders', 'net_sales']);
+    // The label is the model's; the database's name stays within reach.
+    expect(tables[0]?.querySelector('th')?.title).toBe('month');
+  });
+
+  test('two columns of one name are both shown: the table stays beside the chart', async () => {
+    const result: ResultData = {
+      columns: ['month', 'sum', 'sum'].map((name) => ({ name, type: 'bigint' })),
+      rows: [[1, 10, 999]],
+      truncated: false,
+    };
+    const { container } = show(
+      'root = Stack([a, b])\na = DataTable("r")\nb = Chart("bar", "r", "month", ["sum"])',
+      { loadResult: async () => result },
+    );
+    await settled();
+    expect(container.textContent).toContain('999');
   });
 
   test('a unit is shown only when the program names one, and a rounded value keeps the rest', async () => {

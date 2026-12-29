@@ -38,6 +38,8 @@ const TABLE: Record<Permission, string> = {
   'audit.view': 'yyy--',
   'report.view': 'y-yyy',
   'report.write': 'y-yy-',
+  'usage.view': 'yyy--',
+  'usage.price': 'yy---',
 };
 
 const cases = PERMISSIONS.flatMap((permission) =>

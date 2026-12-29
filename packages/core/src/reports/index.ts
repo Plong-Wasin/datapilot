@@ -181,6 +181,8 @@ export async function getReport(db: Db, actor: Actor, workspaceId: string, repor
     refreshedAt: report.refreshedAt,
     refreshedByName: name(report.refreshedByUserId),
     timeZone: workspace.timeZone,
+    /** As the answer was counted: a later change of the workspace's zone moves no row. */
+    countedIn: report.timeZone,
     canManage: manage,
     canRefresh: manage && querying && !hidden,
     hidden,
@@ -233,7 +235,7 @@ export async function saveReport(
     if (!copy) throw unreadable();
     copies.push({ resultId, ...copy });
   }
-  const program = run.answer;
+  const { answer: program, timeZone } = run;
   return changeOrganization(db, actor, async (tx, current) => {
     await requireWorkspace(tx, current, workspace.id, 'report.write');
     const [report] = await tx
@@ -244,6 +246,7 @@ export async function saveReport(
         authorUserId: current.userId,
         title: cleanText(input.title),
         program,
+        timeZone,
       })
       .returning();
     if (!report) throw new Error('report not inserted');

@@ -2,6 +2,7 @@ import { conversationsEn } from '../features/conversations/messages.en';
 import { dataSourceErrorsEn, dataSourcesEn } from '../features/data-sources/messages.en';
 import { modelErrorsEn, modelsEn } from '../features/models/messages.en';
 import { reportErrorsEn, reportsEn } from '../features/reports/messages.en';
+import { usageEn } from '../features/usage/messages.en';
 /** The source of the message shape: `th.ts` must hold exactly these keys. */
 export const en = {
   app: {
@@ -118,6 +119,10 @@ export const en = {
     joinAs: 'Your role in this workspace',
     join: 'Add myself',
     settingsTitle: 'Workspace settings',
+    timeZone: 'Time zone',
+    timeZoneHelp:
+      'Questions count days and months in this time zone. Answers already given keep theirs.',
+    saveTimeZone: 'Save time zone',
   },
   members: {
     title: 'Organization members',
@@ -181,6 +186,7 @@ export const en = {
   conversations: conversationsEn,
   models: modelsEn,
   reports: reportsEn,
+  usage: usageEn,
   errors: {
     ...dataSourceErrorsEn,
     ...modelErrorsEn,

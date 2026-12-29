@@ -16,4 +16,5 @@ export * from './reports/index.ts';
 export * from './sample-source/index.ts';
 export * from './schema-sync/index.ts';
 export * from './secrets/index.ts';
+export * from './usage/index.ts';
 export * from './workspaces/index.ts';

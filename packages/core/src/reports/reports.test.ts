@@ -93,6 +93,17 @@ test('the rows are copied, so a report outlives its results (D-1)', async () => 
   expect(results.results.map((each) => each.rows.length)).toEqual([2, 1]);
 });
 
+test('a report reads its times in the zone its answer was counted in', async () => {
+  const at = await world.place();
+  const { resultIds } = await at.answer([CUSTOMERS]);
+  const run = await at.completed(tables(resultIds), at.analyst, 'Asia/Bangkok');
+  const { id } = await saveReport(at.deps.db, at.analyst, at.workspaceId, {
+    runId: run.id,
+    title: 'x',
+  });
+  expect(await read(at, id)).toMatchObject({ countedIn: 'Asia/Bangkok', timeZone: 'UTC' });
+});
+
 test('an answer that shows no result, and a run that has not finished, save nothing (D-1)', async () => {
   const at = await world.place();
   const said = await at.completed('root = Stack([a])\na = Text("No such data.")');

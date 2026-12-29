@@ -1,3 +1,4 @@
+import { useTimeZone } from '@/components/shell/organization-context';
 import { Rows, Section } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import type { Schema, Sync } from './api';
@@ -54,7 +55,11 @@ function Changes({ difference }: { difference: Difference }) {
 export function SyncHistory({ syncs, schema }: { syncs: Sync[]; schema: Schema | null }) {
   const { t, language } = useI18n();
   const words = t.dataSources.history;
-  const time = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
+  const time = new Intl.DateTimeFormat(language, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: useTimeZone(),
+  });
   return (
     <Section title={words.title}>
       {syncs.length === 0 ? <p className="text-muted-foreground">{words.none}</p> : null}

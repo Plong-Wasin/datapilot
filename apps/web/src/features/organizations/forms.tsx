@@ -4,6 +4,7 @@ import { Field } from '@/components/ui/field';
 import { ErrorText } from '@/components/ui/states';
 import { useI18n } from '@/i18n';
 import { call, client } from '@/lib/api';
+import { browserTimeZone } from '@/lib/time-zone';
 import { useForm } from '@/lib/use-form';
 import { nameRule } from '@/lib/validate';
 
@@ -29,7 +30,9 @@ export function CreateOrganizationForm({
           id = (await call(client.api.organizations.post({ name }))).id;
           // The organization stays when this fails: its list says how to go on.
           const api = client.api.organizations({ organizationId: id });
-          workspaceId = await call(api.workspaces.post({ name: workspace })).then(
+          workspaceId = await call(
+            api.workspaces.post({ name: workspace, timeZone: browserTimeZone() }),
+          ).then(
             (made) => made.id,
             () => undefined,
           );
