@@ -243,9 +243,32 @@ try {
   await button(owner, en.app.cancel).click();
   await button(owner, fill(words.connections.removeNamed, { name: 'Office server' })).click();
   await shoot(owner, '19-remove-in-use');
+  await button(owner, words.connections.close).click();
+
+  // Folded once a connection is saved.
+  await button(owner, words.add.title).click();
+  await shoot(owner, '30-add-opened');
+  await button(owner, en.app.cancel).click();
+
+  // Chosen elsewhere after the screen was read: the server still refuses.
+  const choose = async (entries: object[], task?: string) => {
+    const saved = await owner.request.put(
+      `/api/organizations/${organizationId}/model-choice${task ? `?task=${task}` : ''}`,
+      { headers: { origin: WEB }, data: { entries } },
+    );
+    if (!saved.ok()) throw new Error(`Flow failed: choice ${saved.status()}`);
+  };
+  const list = await owner.request.get(`/api/organizations/${organizationId}/provider-connections`);
+  const connectionId = (await list.json()).connections[0].id;
+  const inUse = [{ connection: { connectionId }, model: 'llama3' }];
+  await choose([]);
+  await owner.reload();
+  await button(owner, fill(words.connections.removeNamed, { name: 'Office server' })).click();
+  await choose(inUse);
   await button(owner, fill(words.connections.removeConfirm, { name: 'Office server' })).click();
   await see(owner, en.errors.CONNECTION_IN_USE);
   await shoot(owner, '20-remove-refused');
+  await owner.reload();
 
   // Fallbacks and a model per task, with the platform's access beside the connection.
   platform.anthropic = { apiKey: 'a-platform-key-only-for-tests' };
@@ -303,6 +326,10 @@ try {
     throw new Error('Flow failed: an analyst sees a button');
   }
   await shoot(analyst, '27-analyst');
+  await choose([{ connection: { platform: 'anthropic' }, model: 'claude-haiku-5-5' }], 'title');
+  await analyst.reload();
+  await see(analyst, words.current.default);
+  await shoot(analyst, '31-analyst-tasks-differ');
 
   // With a data source there is a way to its model sharing choice.
   const saved = await owner.request.post(

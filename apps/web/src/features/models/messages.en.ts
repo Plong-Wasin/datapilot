@@ -44,13 +44,15 @@ export const modelsEn = {
     remove: 'Remove',
     removeNamed: 'Remove {name}',
     removeUsed:
-      'This connection is in use by: {uses}. It cannot be removed until you choose another model there. Removing it would stop that work.',
+      'This connection is used by: {uses}. Choose another model there first, then remove it.',
+    close: 'Close',
     removeUnused:
       'The saved key is deleted. Nothing uses this connection, so no work stops. No undo.',
     removeConfirm: 'Remove {name}',
   },
   add: {
     title: 'Add a connection',
+    replaceKey: 'Replace key',
     provider: 'Model provider',
     name: 'Name for this connection',
     nameHint: 'What your team will call it, such as Company account.',
@@ -87,6 +89,9 @@ export const modelsEn = {
     save: 'Save choice',
     saveNamed: 'Save choice: {task}',
     noAccess: 'No provider is connected yet. An organization owner or admin can connect one.',
+    addAbove: 'No provider is connected yet. Add a connection above first.',
+    addOnOrganization:
+      'No provider is connected yet. Add a connection on the organization’s Models page first.',
     incomplete: 'Name a model in every line.',
   },
   test: {
@@ -115,6 +120,8 @@ export const modelsEn = {
   current: {
     title: 'Current choice',
     none: 'No model is chosen, so questions cannot be answered yet.',
+    all: 'For all tasks',
+    default: 'Default',
     askAdmin: 'A workspace admin or an organization owner can choose one.',
     fallback: 'then, if that fails, {model}',
   },

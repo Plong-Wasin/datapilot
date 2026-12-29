@@ -203,6 +203,7 @@ describe('the current model', () => {
         { provider: 'ollama', model: 'llama', connectionName: 'Office' },
         { provider: 'openai', model: 'a-model', connectionName: null },
       ]);
+      expect(current.default).toEqual(current.tasks.analysis);
       expect(JSON.stringify(current)).not.toContain(connection.id);
       expect(JSON.stringify(current)).not.toContain('127.0.0.1');
     }

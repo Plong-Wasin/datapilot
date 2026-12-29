@@ -172,13 +172,152 @@ describe('connecting a provider', () => {
 
     press(fill(words.connections.removeNamed, { name: 'Office' }));
     await see(fill(words.connections.removeUsed, { uses }));
+    expect(
+      screen.queryByRole('button', {
+        name: fill(words.connections.removeConfirm, { name: 'Office' }),
+      }),
+    ).toBeNull();
+    press(words.connections.close);
+    expect(screen.queryByText(fill(words.connections.removeUsed, { uses }))).toBeNull();
+  });
+
+  test('a connection chosen meanwhile is still refused by the server', async () => {
+    const at = await organization();
+    const { id } = await connection(at);
+    show(organizationScreen(at));
+    await screen.findByRole('button', {
+      name: fill(words.connections.removeNamed, { name: 'Office' }),
+    });
+    await saveChoice({ organizationId: at.organizationId }, undefined, [
+      { connection: { connectionId: id }, model: 'llama' },
+    ]);
+    press(fill(words.connections.removeNamed, { name: 'Office' }));
     press(fill(words.connections.removeConfirm, { name: 'Office' }));
     await see(en.errors.CONNECTION_IN_USE);
     expect((await call(connections(at).get())).connections).toHaveLength(1);
   });
+
+  test('the default button is primary only after a test passed', async () => {
+    const at = await organization();
+    provider.play({ kind: 'status', status: 404 });
+    const setup = await addAndTest(at);
+    await see(words.test.reasons.model_not_found);
+    const defaultButton = () => setup.getByRole('button', { name: words.add.useDefault });
+    expect(defaultButton().className).not.toContain('bg-primary');
+    expect(setup.queryByRole('button', { name: words.add.replaceKey })).toBeNull();
+    provider.play({ kind: 'text' });
+    fireEvent.click(
+      setup.getByRole('button', { name: fill(words.test.runNamed, { model: 'llama' }) }),
+    );
+    await see(fill(words.test.ok, { model: 'llama' }));
+    expect(defaultButton().className).toContain('bg-primary');
+  });
+
+  test('after a refused key, the box opens the form that replaces it', async () => {
+    const at = await organization();
+    provider.play({ kind: 'status', status: 401 });
+    const setup = await addAndTest(at);
+    await see(words.test.reasons.auth_failed);
+    expect(screen.queryByLabelText(words.connections.newKey)).toBeNull();
+    fireEvent.click(setup.getByRole('button', { name: words.add.replaceKey }));
+    type(words.connections.newKey, `${KEY}-new`);
+    press(words.connections.saveKey);
+    // The refusal was of the old key.
+    // A boolean, since printing a whole element on each retry outlasts the wait.
+    await waitFor(() =>
+      expect(screen.queryByText(words.test.reasons.auth_failed) === null).toBe(true),
+    );
+  });
+
+  test('with a connection saved, the form is folded, and its result takes its place', async () => {
+    const at = await organization();
+    await connection(at);
+    show(organizationScreen(at));
+    const open = await screen.findByRole('button', { name: words.add.title });
+    expect(screen.queryByLabelText(words.add.name)).toBeNull();
+    fireEvent.click(open);
+    type(words.add.provider, 'ollama');
+    type(words.add.name, 'Second');
+    type(words.add.address, provider.url);
+    press(words.add.save);
+    const box = (await see(fill(words.add.next, { name: 'Second' }))).parentElement;
+    await waitFor(() => expect(document.activeElement === box).toBe(true));
+    expect(screen.queryByLabelText(words.add.name)).toBeNull();
+    press(words.add.close);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: words.add.title }));
+  });
 });
 
 describe('choosing models', () => {
+  const save = () =>
+    screen.getByRole('button', {
+      name: fill(words.choice.saveNamed, { task: words.tasks.default }),
+    }) as HTMLButtonElement;
+
+  test('saving waits for a choice that differs from the saved one', async () => {
+    const at = await organization();
+    const { id } = await connection(at);
+    await saveChoice({ organizationId: at.organizationId }, undefined, [
+      { connection: { connectionId: id }, model: 'llama' },
+    ]);
+    show(organizationScreen(at));
+    await screen.findByRole('button', {
+      name: fill(words.connections.removeNamed, { name: 'Office' }),
+    });
+    const model = screen.getAllByLabelText(words.choice.model)[0] as HTMLElement;
+    expect(save().disabled).toBe(true);
+    fireEvent.change(model, { target: { value: 'other' } });
+    expect(save().disabled).toBe(false);
+    fireEvent.change(model, { target: { value: 'llama' } });
+    expect(save().disabled).toBe(true);
+  });
+
+  test('an owner with nothing to choose is told to add a connection above', async () => {
+    const at = await organization();
+    show(organizationScreen(at));
+    await see(words.choice.addAbove);
+    expect(screen.queryByText(words.choice.noAccess)).toBeNull();
+  });
+
+  test.each([
+    ['an organization admin', true, words.choice.addOnOrganization],
+    ['a workspace admin only', false, words.choice.noAccess],
+  ])('in a workspace, %s is told who connects one', async (_who, organizationAdmin, text) => {
+    const at = await organization();
+    show(
+      <WorkspaceModels
+        organizationId={at.organizationId}
+        workspace={at.workspace}
+        manage
+        organizationAdmin={organizationAdmin}
+        sourceLink={sourceLink}
+      />,
+    );
+    await see(text);
+  });
+
+  test('tasks that differ from the default are the only ones listed beside it', async () => {
+    const at = await organization();
+    const { id } = await connection(at);
+    const scope = { organizationId: at.organizationId };
+    const entry = (model: string) => [{ connection: { connectionId: id }, model }];
+    await saveChoice(scope, undefined, entry('llama'));
+    await saveChoice(scope, 'title', entry('small'));
+    show(
+      <WorkspaceModels
+        organizationId={at.organizationId}
+        workspace={at.workspace}
+        manage={false}
+        sourceLink={sourceLink}
+      />,
+    );
+    await see(`${words.providers.ollama} · small · Office`);
+    expect(screen.getByText(words.current.default)).toBeTruthy();
+    expect(screen.getByText(words.tasks.title)).toBeTruthy();
+    expect(screen.queryByText(words.tasks.analysis)).toBeNull();
+    expect(screen.queryByText(words.current.all)).toBeNull();
+  });
+
   test('a saved choice still says so once the screen has read it back', async () => {
     const at = await organization();
     await connection(at);
@@ -229,9 +368,8 @@ describe('roles that may not change settings', () => {
           sourceLink={sourceLink}
         />,
       );
-      await waitFor(() =>
-        expect(screen.getAllByText(`${words.providers.ollama} · llama · Office`)).toHaveLength(4),
-      );
+      await see(words.current.all);
+      expect(screen.getAllByText(`${words.providers.ollama} · llama · Office`)).toHaveLength(1);
       await see(words.current.askAdmin);
       for (const kind of ['button', 'combobox', 'textbox'] as const) {
         expect(screen.queryAllByRole(kind)).toHaveLength(0);

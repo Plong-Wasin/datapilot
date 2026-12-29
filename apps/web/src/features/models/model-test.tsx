@@ -8,7 +8,15 @@ import { useAction } from '@/lib/use-action';
 import { type Scope, type TestOutcome, testModel } from './api';
 
 /** One small request to one model, with what it may cost said beside the button. */
-export function ModelTest({ scope, entry }: { scope: Scope; entry: ModelChoiceEntry }) {
+export function ModelTest({
+  scope,
+  entry,
+  onTested,
+}: {
+  scope: Scope;
+  entry: ModelChoiceEntry;
+  onTested?: (entry: ModelChoiceEntry, outcome: TestOutcome) => void;
+}) {
   const { t } = useI18n();
   const words = t.models.test;
   const action = useAction();
@@ -27,7 +35,9 @@ export function ModelTest({ scope, entry }: { scope: Scope; entry: ModelChoiceEn
         onClick={() =>
           void action.run(async () => {
             setTested(undefined);
-            setTested({ of, outcome: await testModel(scope, entry) });
+            const answer = await testModel(scope, entry);
+            setTested({ of, outcome: answer });
+            onTested?.(entry, answer);
           })
         }
       >

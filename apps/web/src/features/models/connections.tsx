@@ -1,5 +1,5 @@
 import { MODEL_PROVIDERS, type ModelProvider } from '@datapilot/contracts';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/confirm';
 import { Field, Select } from '@/components/ui/field';
@@ -7,15 +7,73 @@ import { Empty, ErrorText, Rows } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import { call } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
-import { type Connection, connectionApi, organizationApi, saveChoice } from './api';
+import {
+  type Connection,
+  connectionApi,
+  organizationApi,
+  saveChoice,
+  type TestOutcome,
+} from './api';
 import { ModelField, type Suggestions } from './model-field';
 import { ModelTest } from './model-test';
+
+/** Why a connection in use cannot be removed. There is nothing to confirm, only to close. */
+function InUse({ label, name, reason }: { label: string; name: string; reason: string }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const closer = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  const id = useId();
+
+  useEffect(() => {
+    if (open) closer.current?.focus();
+    else if (wasOpen.current) opener.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+
+  if (!open) {
+    return (
+      <Button
+        ref={opener}
+        variant="ghost"
+        className="text-destructive"
+        aria-label={name}
+        onClick={() => setOpen(true)}
+      >
+        {label}
+      </Button>
+    );
+  }
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset would announce these as form fields.
+    <div
+      role="group"
+      aria-label={name}
+      aria-describedby={id}
+      className="grid basis-full justify-items-start gap-3 rounded-md border border-input p-3"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') setOpen(false);
+      }}
+    >
+      <p id={id} className="[overflow-wrap:anywhere]">
+        {reason}
+      </p>
+      <Button ref={closer} variant="outline" onClick={() => setOpen(false)}>
+        {t.models.connections.close}
+      </Button>
+    </div>
+  );
+}
 
 function ConnectionRow(props: {
   organizationId: string;
   connection: Connection;
   /** Where this connection is chosen, in words. */
   uses: string[];
+  replacing: boolean;
+  onReplacing: (replacing: boolean) => void;
+  onReplaced: () => void;
   onChanged: () => Promise<unknown>;
 }) {
   const { t } = useI18n();
@@ -23,7 +81,7 @@ function ConnectionRow(props: {
   const { connection } = props;
   const { name } = connection;
   const api = connectionApi(props.organizationId, connection.id);
-  const [replacing, setReplacing] = useState(false);
+  const { replacing, onReplacing: setReplacing } = props;
   const [key, setKey] = useState('');
   const action = useAction();
   const uses = props.uses.join('; ');
@@ -45,6 +103,7 @@ function ConnectionRow(props: {
     if (done) {
       setReplacing(false);
       setKey('');
+      props.onReplaced();
     }
   }
 
@@ -93,45 +152,74 @@ function ConnectionRow(props: {
             {words.replace}
           </Button>
         )}
-        <Confirm
-          label={words.remove}
-          name={fill(words.removeNamed, { name })}
-          consequence={uses ? fill(words.removeUsed, { uses }) : words.removeUnused}
-          confirmLabel={fill(words.removeConfirm, { name })}
-          disabled={action.busy}
-          onConfirm={() =>
-            action.run(async () => {
-              await call(api.delete());
-              await props.onChanged();
-            })
-          }
-        />
+        {uses ? (
+          <InUse
+            label={words.remove}
+            name={fill(words.removeNamed, { name })}
+            reason={fill(words.removeUsed, { uses })}
+          />
+        ) : (
+          <Confirm
+            label={words.remove}
+            name={fill(words.removeNamed, { name })}
+            consequence={words.removeUnused}
+            confirmLabel={fill(words.removeConfirm, { name })}
+            disabled={action.busy}
+            onConfirm={() =>
+              action.run(async () => {
+                await call(api.delete());
+                await props.onChanged();
+              })
+            }
+          />
+        )}
       </div>
       <ErrorText error={action.error} />
     </li>
   );
 }
 
-export function ConnectionList(props: {
+/** The saved connections, and the way to add one. */
+export function Connections(props: {
   organizationId: string;
   connections: Connection[];
+  suggested: Suggestions;
   usesOf: (connectionId: string) => string[];
   onChanged: () => Promise<unknown>;
 }) {
   const { t } = useI18n();
-  if (props.connections.length === 0) return <Empty>{t.models.connections.none}</Empty>;
+  const [replacing, setReplacing] = useState<string>();
+  // Counts saved keys, so that a test made with an earlier key is forgotten.
+  const [keys, setKeys] = useState(0);
   return (
-    <Rows>
-      {props.connections.map((connection) => (
-        <ConnectionRow
-          key={connection.id}
-          organizationId={props.organizationId}
-          connection={connection}
-          uses={props.usesOf(connection.id)}
-          onChanged={props.onChanged}
-        />
-      ))}
-    </Rows>
+    <>
+      {props.connections.length === 0 ? (
+        <Empty>{t.models.connections.none}</Empty>
+      ) : (
+        <Rows>
+          {props.connections.map((connection) => (
+            <ConnectionRow
+              key={connection.id}
+              organizationId={props.organizationId}
+              connection={connection}
+              uses={props.usesOf(connection.id)}
+              replacing={replacing === connection.id}
+              onReplacing={(open) => setReplacing(open ? connection.id : undefined)}
+              onReplaced={() => setKeys((count) => count + 1)}
+              onChanged={props.onChanged}
+            />
+          ))}
+        </Rows>
+      )}
+      <AddConnection
+        organizationId={props.organizationId}
+        suggested={props.suggested}
+        none={props.connections.length === 0}
+        keys={keys}
+        onReplaceKey={setReplacing}
+        onChanged={props.onChanged}
+      />
+    </>
   );
 }
 
@@ -141,19 +229,28 @@ function FirstModel(props: {
   connection: { id: string; name: string; provider: ModelProvider };
   suggested: Suggestions;
   onChanged: () => Promise<unknown>;
+  /** Changes when a key is saved. */
+  keys: number;
+  onReplaceKey: () => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
   const words = t.models.add;
   const { id, name, provider } = props.connection;
+  const box = useRef<HTMLDivElement>(null);
+  const [tested, setTested] = useState<{ model: string; keys: number; outcome: TestOutcome }>();
+  useEffect(() => box.current?.focus(), []);
   const [model, setModel] = useState(props.suggested[provider][0]?.model ?? '');
   const [used, setUsed] = useState<string>();
   const action = useAction();
   const scope = { organizationId: props.organizationId };
   const entry = { connection: { connectionId: id }, model: model.trim() };
+  // Only what was tested as it now stands.
+  const outcome =
+    tested?.model === entry.model && tested.keys === props.keys ? tested.outcome : undefined;
 
   return (
-    <div className="grid gap-3 rounded-md border border-primary p-3">
+    <div ref={box} tabIndex={-1} className="grid gap-3 rounded-md border border-primary p-3">
       <h3 className="font-semibold">{fill(words.next, { name })}</h3>
       <ModelField
         provider={provider}
@@ -164,9 +261,20 @@ function FirstModel(props: {
           setModel(next);
         }}
       />
-      <ModelTest scope={scope} entry={entry} />
+      <ModelTest
+        key={props.keys}
+        scope={scope}
+        entry={entry}
+        onTested={(of, answer) => setTested({ model: of.model, keys: props.keys, outcome: answer })}
+      />
+      {outcome && !outcome.ok && outcome.code === 'auth_failed' ? (
+        <Button variant="outline" className="justify-self-start" onClick={props.onReplaceKey}>
+          {words.replaceKey}
+        </Button>
+      ) : null}
       <div className="grid justify-items-start gap-2">
         <Button
+          variant={outcome?.ok ? 'default' : 'outline'}
           disabled={action.busy || !entry.model}
           onClick={() =>
             void action.run(async () => {
@@ -189,9 +297,13 @@ function FirstModel(props: {
   );
 }
 
-export function AddConnection(props: {
+function AddConnection(props: {
   organizationId: string;
   suggested: Suggestions;
+  /** With no connection yet, the form is open. */
+  none: boolean;
+  keys: number;
+  onReplaceKey: (connectionId: string) => void;
   onChanged: () => Promise<unknown>;
 }) {
   const { t } = useI18n();
@@ -201,6 +313,22 @@ export function AddConnection(props: {
   const [missing, setMissing] = useState<string[]>([]);
   const [added, setAdded] = useState<{ id: string; name: string; provider: ModelProvider }>();
   const action = useAction();
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
+  const showing = !added && (props.none || open);
+  useEffect(() => {
+    if (showing || added || !returning.current) return;
+    returning.current = false;
+    opener.current?.focus();
+  }, [showing, added]);
+  const close = () => {
+    returning.current = true;
+    setOpen(false);
+    setAdded(undefined);
+    setForm(empty);
+    setMissing([]);
+  };
   const local = form.provider === 'ollama';
   const set = (part: Partial<typeof form>) => setForm({ ...form, ...part });
   const problem = (field: string) => (missing.includes(field) ? t.fields.required : undefined);
@@ -221,70 +349,93 @@ export function AddConnection(props: {
         }),
       );
       setForm(empty);
+      setOpen(false);
       setAdded(created);
       await props.onChanged();
     });
   }
 
+  if (added) {
+    return (
+      <FirstModel
+        key={added.id}
+        organizationId={props.organizationId}
+        connection={added}
+        suggested={props.suggested}
+        keys={props.keys}
+        onReplaceKey={() => props.onReplaceKey(added.id)}
+        onChanged={props.onChanged}
+        onClose={close}
+      />
+    );
+  }
+  if (!showing) {
+    return (
+      <Button
+        ref={opener}
+        variant="outline"
+        className="justify-self-start"
+        onClick={() => setOpen(true)}
+      >
+        {words.title}
+      </Button>
+    );
+  }
   return (
-    <>
-      <form onSubmit={submit} noValidate className="grid gap-3">
-        <h3 className="font-semibold">{words.title}</h3>
-        <Select
-          label={words.provider}
-          value={form.provider}
-          onChange={(event) =>
-            set({ provider: event.target.value as ModelProvider, apiKey: '', baseUrl: '' })
-          }
-        >
-          {MODEL_PROVIDERS.map((provider) => (
-            <option key={provider} value={provider}>
-              {t.models.providers[provider]}
-            </option>
-          ))}
-        </Select>
+    <form onSubmit={submit} noValidate className="grid gap-3">
+      <h3 className="font-semibold">{words.title}</h3>
+      <Select
+        autoFocus={open}
+        label={words.provider}
+        value={form.provider}
+        onChange={(event) =>
+          set({ provider: event.target.value as ModelProvider, apiKey: '', baseUrl: '' })
+        }
+      >
+        {MODEL_PROVIDERS.map((provider) => (
+          <option key={provider} value={provider}>
+            {t.models.providers[provider]}
+          </option>
+        ))}
+      </Select>
+      <Field
+        label={words.name}
+        hint={words.nameHint}
+        error={problem('name')}
+        maxLength={100}
+        value={form.name}
+        onChange={(event) => set({ name: event.target.value })}
+      />
+      {local ? (
         <Field
-          label={words.name}
-          hint={words.nameHint}
-          error={problem('name')}
-          maxLength={100}
-          value={form.name}
-          onChange={(event) => set({ name: event.target.value })}
-        />
-        {local ? (
-          <Field
-            label={words.address}
-            hint={words.addressHint}
-            error={problem('baseUrl')}
-            type="url"
-            value={form.baseUrl}
-            onChange={(event) => set({ baseUrl: event.target.value })}
-          />
-        ) : null}
-        <Field
-          label={words.key}
-          hint={local ? words.keyOptional : words.keyHint}
-          error={problem('apiKey')}
-          type="password"
-          autoComplete="off"
-          value={form.apiKey}
-          onChange={(event) => set({ apiKey: event.target.value })}
-        />
-        <ErrorText error={action.error} />
-        <Button type="submit" className="justify-self-start" disabled={action.busy}>
-          {words.save}
-        </Button>
-      </form>
-      {added ? (
-        <FirstModel
-          key={added.id}
-          organizationId={props.organizationId}
-          connection={added}
-          suggested={props.suggested}
-          onChanged={props.onChanged}
-          onClose={() => setAdded(undefined)}
+          label={words.address}
+          hint={words.addressHint}
+          error={problem('baseUrl')}
+          type="url"
+          value={form.baseUrl}
+          onChange={(event) => set({ baseUrl: event.target.value })}
         />
       ) : null}
-    </>
+      <Field
+        label={words.key}
+        hint={local ? words.keyOptional : words.keyHint}
+        error={problem('apiKey')}
+        type="password"
+        autoComplete="off"
+        value={form.apiKey}
+        onChange={(event) => set({ apiKey: event.target.value })}
+      />
+      <ErrorText error={action.error} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={action.busy}>
+          {words.save}
+        </Button>
+        {props.none ? null : (
+          <Button variant="outline" onClick={close}>
+            {t.app.cancel}
+          </Button>
+        )}
+      </div>
+    </form>
   );
 }

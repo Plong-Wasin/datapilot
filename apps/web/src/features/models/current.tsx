@@ -7,26 +7,41 @@ export function CurrentChoice({ current }: { current: Current }) {
   const { t } = useI18n();
   const words = t.models;
   if (!current.chosen) return <p>{words.current.none}</p>;
-  const say = (entry: Current['tasks']['analysis'][number]) =>
+  const say = (entry: Current['default'][number]) =>
     `${words.providers[entry.provider]} · ${entry.model} · ${entry.connectionName ?? words.platformNote}`;
+  const list = (entries: Current['default']) => {
+    const [first, ...fallbacks] = entries;
+    return (
+      <>
+        {first ? say(first) : words.choice.none}
+        {fallbacks.map((entry) => (
+          <span key={say(entry)} className="block text-muted-foreground">
+            {fill(words.current.fallback, { model: say(entry) })}
+          </span>
+        ))}
+      </>
+    );
+  };
+  const same = (a: Current['default'], b: Current['default']) =>
+    JSON.stringify(a) === JSON.stringify(b);
+  const [one, ...others] = MODEL_TASKS.map((task) => current.tasks[task]);
+  const rows =
+    one && others.every((each) => same(one, each))
+      ? [{ label: words.current.all, entries: one }]
+      : [
+          { label: words.current.default, entries: current.default },
+          ...MODEL_TASKS.filter((task) => !same(current.tasks[task], current.default)).map(
+            (task) => ({ label: words.tasks[task], entries: current.tasks[task] }),
+          ),
+        ];
   return (
     <dl className="grid gap-x-4 gap-y-2 sm:grid-cols-[max-content_1fr]">
-      {MODEL_TASKS.map((task) => {
-        const [first, ...fallbacks] = current.tasks[task];
-        return (
-          <div key={task} className="contents">
-            <dt className="font-medium">{words.tasks[task]}</dt>
-            <dd className="min-w-0 break-words">
-              {first ? say(first) : words.choice.none}
-              {fallbacks.map((entry) => (
-                <span key={say(entry)} className="block text-muted-foreground">
-                  {fill(words.current.fallback, { model: say(entry) })}
-                </span>
-              ))}
-            </dd>
-          </div>
-        );
-      })}
+      {rows.map((row) => (
+        <div key={row.label} className="contents">
+          <dt className="font-medium">{row.label}</dt>
+          <dd className="min-w-0 break-words">{list(row.entries)}</dd>
+        </div>
+      ))}
     </dl>
   );
 }

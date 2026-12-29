@@ -18,6 +18,8 @@ type Editing = {
   onSaved: () => Promise<unknown>;
 };
 
+const compared = (access: string, model: string) => [access, model.trim()];
+
 /** The models of one task, in order: the first is used and the rest are fallbacks. */
 function TaskChoice(props: Editing & { task?: ModelTask; entries: ModelChoiceEntry[] }) {
   const { t } = useI18n();
@@ -42,6 +44,11 @@ function TaskChoice(props: Editing & { task?: ModelTask; entries: ModelChoiceEnt
   const title = t.models.tasks[props.task ?? 'default'];
   const incomplete = lines.some((line) => !line.model.trim());
   const first = props.access[0];
+  const changed =
+    JSON.stringify(lines.map((line) => compared(line.access, line.model))) !==
+    JSON.stringify(
+      props.entries.map(({ connection, model }) => compared(accessValue(connection), model)),
+    );
 
   function change(update: (lines: Line[]) => Line[]) {
     setSaved(false);
@@ -123,7 +130,7 @@ function TaskChoice(props: Editing & { task?: ModelTask; entries: ModelChoiceEnt
           </Button>
         ) : null}
         <Button
-          disabled={action.busy || incomplete}
+          disabled={action.busy || incomplete || !changed}
           aria-label={fill(words.saveNamed, { task: title })}
           onClick={() =>
             void action.run(async () => {
@@ -144,11 +151,19 @@ function TaskChoice(props: Editing & { task?: ModelTask; entries: ModelChoiceEnt
 }
 
 /** One scope's choice: its default, and behind a fold the tasks with a model of their own. */
-export function ChoiceEditor({ choice, ...editing }: Editing & { choice: Choice }) {
+export function ChoiceEditor({
+  choice,
+  noAccess,
+  ...editing
+}: Editing & {
+  choice: Choice;
+  /** What to do when there is nothing to choose from, which depends on who reads it. */
+  noAccess: string;
+}) {
   const { t } = useI18n();
   const words = t.models.choice;
   if (editing.access.length === 0) {
-    return <p className="text-muted-foreground">{words.noAccess}</p>;
+    return <p className="text-muted-foreground">{noAccess}</p>;
   }
   const task = (name?: ModelTask) => {
     const entries = name ? choice.tasks[name] : choice.default;

@@ -12,7 +12,7 @@ import {
   workspaceChoice,
 } from './api';
 import { ChoiceEditor } from './choice-editor';
-import { AddConnection, ConnectionList } from './connections';
+import { Connections } from './connections';
 import { CurrentChoice } from './current';
 import { Sharing, type SourceLink } from './sharing';
 
@@ -101,15 +101,11 @@ export function OrganizationModels(props: {
             })}
           </p>
         ) : null}
-        <ConnectionList
+        <Connections
           organizationId={organizationId}
           connections={list.connections}
-          usesOf={usesOf}
-          onChanged={loaded.reload}
-        />
-        <AddConnection
-          organizationId={organizationId}
           suggested={list.suggestedModels}
+          usesOf={usesOf}
           onChanged={loaded.reload}
         />
       </Section>
@@ -118,6 +114,7 @@ export function OrganizationModels(props: {
         <ChoiceEditor
           scope={{ organizationId }}
           choice={choice}
+          noAccess={words.choice.addAbove}
           access={accessList(words, list.connections, list.platform)}
           suggested={list.suggestedModels}
           onSaved={loaded.reload}
@@ -137,6 +134,8 @@ export function WorkspaceModels(props: {
   organizationId: string;
   workspace: { id: string; name: string };
   manage: boolean;
+  /** An owner or admin of the organization, who can add a connection. */
+  organizationAdmin?: boolean;
   sourceLink: SourceLink;
 }) {
   const { t } = useI18n();
@@ -166,6 +165,9 @@ export function WorkspaceModels(props: {
           <ChoiceEditor
             scope={{ organizationId, workspaceId: workspace.id }}
             choice={own.choice}
+            noAccess={
+              props.organizationAdmin ? words.choice.addOnOrganization : words.choice.noAccess
+            }
             access={accessList(words, own.connections, own.platform)}
             suggested={own.suggestedModels}
             onSaved={loaded.reload}

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useWorkspace } from '@/components/shell/organization-context';
+import { isOrganizationAdmin, useWorkspace } from '@/components/shell/organization-context';
 import { WorkspaceModels } from '@/features/models/screens';
 import { sourceRouteLink } from '@/features/models/source-link';
 
@@ -14,6 +14,7 @@ function Models() {
       organizationId={organization.id}
       workspace={workspace}
       manage={workspace.manage !== undefined}
+      organizationAdmin={isOrganizationAdmin(organization.role)}
       sourceLink={sourceRouteLink(organization.id)}
     />
   );

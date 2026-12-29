@@ -272,7 +272,7 @@ function choiceOf(rows: Choice[], workspaceId: string | null) {
  * The models for a task, in order. The workspace's choice comes before the organization's, and in
  * each the choice for the task before the default.
  */
-function effective(rows: Choice[], workspaceId: string | null, task: ModelTask): Choice[] {
+function effective(rows: Choice[], workspaceId: string | null, task: ModelTask | null): Choice[] {
   for (const scope of [workspaceId, null]) {
     for (const wanted of [task, null]) {
       const found = rows.filter((row) => row.workspaceId === scope && row.task === wanted);
@@ -528,7 +528,7 @@ export async function currentModel(deps: ModelDeps, actor: Actor, workspaceId: s
   const connections = new Map(
     (await connectionsOf(deps.db, actor.organizationId)).map((found) => [found.id, found]),
   );
-  const named = (task: ModelTask) =>
+  const named = (task: ModelTask | null) =>
     effective(rows, workspace.id, task).flatMap((row) => {
       const saved = connections.get(row.connectionId ?? '');
       const found = candidate(deps, row, saved);
@@ -540,5 +540,7 @@ export async function currentModel(deps: ModelDeps, actor: Actor, workspaceId: s
     ModelTask,
     ReturnType<typeof named>
   >;
-  return { chosen: Object.values(tasks).some((list) => list.length > 0), tasks };
+  const chosen = Object.values(tasks).some((list) => list.length > 0);
+  // What a task without a choice of its own uses.
+  return { chosen, default: named(null), tasks };
 }
