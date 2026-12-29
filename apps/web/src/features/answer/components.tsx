@@ -17,6 +17,7 @@ import { useMessages } from './messages';
 import {
   type ResultData,
   useAnswerTimeZone,
+  useResult,
   useSources,
   Waiting,
   WithResult,
@@ -205,9 +206,15 @@ function ChartOf(props: Props<'Chart'>) {
   );
 }
 
+const repeatsName = ({ columns }: ResultData) =>
+  new Set(columns.map((column) => column.name)).size < columns.length;
+
 function TableOf(props: Props<'DataTable'>) {
-  // A chart of the same result already holds this table.
-  if (useTableOf(props.resultId)) return null;
+  const charted = useTableOf(props.resultId);
+  const { state } = useResult(props.resultId);
+  // A chart of the same result already holds this table, and tells of a result it cannot read.
+  // It finds columns by name, so a name used twice needs the table itself.
+  if (charted && !(state.status === 'ready' && repeatsName(state.data))) return null;
   return (
     <WithResult id={props.resultId}>
       {(data) => (

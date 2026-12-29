@@ -91,6 +91,7 @@ export function ResultTable({
                   <th
                     key={index}
                     scope="col"
+                    title={column?.name}
                     className={`px-3 py-2 align-bottom font-semibold ${isNumeric(column?.type ?? '') ? 'text-right' : 'text-left'}`}
                   >
                     {labels?.[place] ?? column?.name}

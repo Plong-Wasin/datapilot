@@ -146,8 +146,12 @@ export function Thread({
   if (!loaded.data) return <Loading />;
 
   async function ask(question: string) {
-    await askQuestion(place, conversationId, question);
-    await loaded.reload();
+    try {
+      await askQuestion(place, conversationId, question);
+    } finally {
+      // Refused, too: another tab may have asked, and its run is then shown here.
+      await loaded.reload();
+    }
     toEnd();
     onChanged();
   }

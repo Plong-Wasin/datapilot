@@ -7,7 +7,12 @@ import { DEFAULT_RUN_LIMITS, executeRun } from '../agent-runs/execute.ts';
 import { getRun } from '../agent-runs/index.ts';
 import { silentAnnouncer } from '../agent-runs/testing.ts';
 import { askQuestion, startConversation } from '../conversations/index.ts';
-import { createDataSource, setAllowedTables, updateDataSource } from '../data-sources/index.ts';
+import {
+  createDataSource,
+  deleteDataSource,
+  setAllowedTables,
+  updateDataSource,
+} from '../data-sources/index.ts';
 import { createWorld } from '../data-sources/testing.ts';
 import { createLogger } from '../logger.ts';
 import { executeQuery, readResult } from '../query-execution/index.ts';
@@ -58,14 +63,19 @@ const table = (id: string) => `root = Stack([rows])\nrows = DataTable(${JSON.str
 const SELECT = 'select id, name from shop.customers order by id';
 
 /** Runs a queued run with the analyst, as the worker would. */
-async function runAnalyst(data: ReturnType<typeof world.deps>, runId: string, model: Model) {
+async function runAnalyst(
+  data: ReturnType<typeof world.deps>,
+  runId: string,
+  model: Model,
+  limits: Partial<typeof DEFAULT_RUN_LIMITS> = {},
+) {
   await executeRun(
     {
       db: data.db,
       announcer: silentAnnouncer,
       logger: createLogger({ write: () => {} }),
       models: async () => ({ adapter: model.adapter, used: () => undefined }),
-      limits: DEFAULT_RUN_LIMITS,
+      limits: { ...DEFAULT_RUN_LIMITS, ...limits },
       ...createAnalyst(data, NOW),
     },
     runId,
@@ -76,7 +86,11 @@ async function runAnalyst(data: ReturnType<typeof world.deps>, runId: string, mo
 }
 
 async function setup(
-  options: { sharing?: 'schema_only' | 'schema_and_results'; allowed?: string[] } = {},
+  options: {
+    sharing?: 'schema_only' | 'schema_and_results';
+    allowed?: string[];
+    limits?: Partial<typeof DEFAULT_RUN_LIMITS>;
+  } = {},
 ) {
   const at = await world.tenant();
   const data = world.deps();
@@ -100,7 +114,7 @@ async function setup(
       runId = started.run.id;
     }
     const model: Model = createFakeAdapter(script(() => model));
-    return { run: await runAnalyst(data, runId, model), model };
+    return { run: await runAnalyst(data, runId, model, options.limits), model };
   }
 
   const query = (statement = SELECT) =>
@@ -415,6 +429,53 @@ for (const [name, change] of Object.entries(changes)) {
     expect(sent(back.model)).toContain(ROWS[0] ?? '');
   });
 }
+
+const withdrawals = {
+  'its table is no longer allowed': changes['its table is no longer allowed'],
+  'its data source is deleted': async (of: Awaited<ReturnType<typeof setup>>) => {
+    await deleteDataSource(of.data.db, of.at.admin, of.at.workspaceId, of.source.id);
+  },
+};
+for (const [name, withdraw] of Object.entries(withdrawals)) {
+  test(`after ${name}, what earlier answers said about its columns stays here (D4)`, async () => {
+    const at = await setup({ allowed: ['customers'] });
+    const limit = (text: string) => turns(call('answer', { limit: text }));
+    const tables = [{ schema: 'shop', name: 'customers' }];
+    // No query: the model only read the schema.
+    await at.ask('What is there?', () =>
+      turns(
+        call('get_table_info', { dataSourceId: at.source.id, tables }),
+        call('answer', { limit: 'A secret_column.' }),
+      ),
+    );
+    // Said again from the conversation alone.
+    const again = await at.ask('Say it again?', () => limit('It was secret_column.'));
+    expect(sent(again.model)).toContain('secret_column');
+
+    await withdraw(at);
+    const next = await at.ask('And now?', () => limit('A new start.'));
+    expect(sent(next.model)).toContain('Say it again?');
+    expect(sent(next.model)).not.toContain('secret_column');
+    const last = await at.ask('Still there?', () => limit('Yes.'));
+    expect(sent(last.model)).toContain('A new start.');
+  });
+}
+
+test('a run is about the earlier exchanges it was sent, not about those cut for size', async () => {
+  const at = await setup({ limits: { historyMaxChars: 10 } });
+  await at.ask('Customers', (m) => turns(at.query(), at.read(m), at.answer(m)));
+  const { run } = await at.ask('Hello', () => turns(call('answer', { limit: 'Hi.' })));
+  expect(run).toMatchObject({ rowExecutionIds: [], seenTables: [] });
+});
+
+test('nothing runs once the run has its answer', async () => {
+  const { ask, query } = await setup();
+  const { run } = await ask('Customers', () => [
+    { steps: [call('answer', { limit: 'Done.' }), ...Array.from({ length: 45 }, () => query())] },
+  ]);
+  expect(run).toMatchObject({ status: 'completed', queryExecutionIds: [] });
+  expect(run.answer).toContain('Done.');
+});
 
 test('under schema only, a later question still sees the earlier statement', async () => {
   const { ask, query, answer } = await setup({ sharing: 'schema_only' });

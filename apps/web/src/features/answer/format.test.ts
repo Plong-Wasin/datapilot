@@ -9,12 +9,15 @@ test('at most two decimals, trailing zeros dropped, thousands grouped', () => {
   expect(formatNumber('1234.5000')).toBe('1,234.5');
   expect(formatNumber('-0.125')).toBe('-0.13');
   expect(formatNumber(0.1 + 0.2)).toBe('0.30');
-  expect(formatNumber(1e-7)).toBe('0.00');
+  expect(formatNumber(1e-7)).toBe('0.0000001');
 });
 
 test('a rounded value never reads as an exact whole number, and keeps the stored one', () => {
   expect(read('2.999', 'decimal')).toEqual({ text: '3.00', full: '2.999' });
-  expect(read('-0.001', 'decimal')).toEqual({ text: '0.00', full: '-0.001' });
+  // Two decimals would call it zero.
+  expect(read('-0.001', 'decimal')).toEqual({ text: '-0.001' });
+  expect(read('0.004267', 'decimal')).toEqual({ text: '0.0043', full: '0.004267' });
+  expect(read('0.00', 'decimal')).toEqual({ text: '0' });
   expect(read('114085.0000', 'decimal')).toEqual({ text: '114,085' });
   expect(read('123456789012345678.901234567890', 'decimal')).toEqual({
     text: '123,456,789,012,345,678.90',
@@ -27,6 +30,9 @@ test('a big integer shows every digit, and a naming number is not grouped', () =
   expect(read(integer, 'bigint')?.text).toBe('-9,223,372,036,854,775,807,123');
   expect(read(integer, 'bigint', 'order_id')?.text).toBe(integer);
   expect(read(2026, 'integer', 'year')?.text).toBe('2026');
+  // Money whose alias happens to end like a year.
+  expect(read('12345678.901234', 'decimal', 'revenue_this_year')?.text).toBe('12,345,678.90');
+  expect(read(1234567, 'bigint', 'ยอด_ปี')?.text).toBe('1,234,567');
 });
 
 test('dates read in the language, and a first-of-month column as months', () => {
