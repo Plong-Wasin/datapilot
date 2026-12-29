@@ -1,0 +1,3 @@
+# The SQL guard walks the syntax tree and refuses what it does not know
+
+SQL is checked against an allow-list of node types and functions, not a deny-list, so valid but unusual queries are sometimes refused. We accept that: a missed construct on a deny-list reads or changes customer data. PostgreSQL statements are parsed with PostgreSQL's own parser. No equal exists for T-SQL, and the parser we use leaves `SELECT ... INTO` and `OPENROWSET` out of its summaries, so SQL Server runs the statement regenerated from the checked tree rather than the text we were given. The guard is one of two layers: queries are also refused while the database credential is able to write.
