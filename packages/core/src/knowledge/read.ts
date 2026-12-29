@@ -374,7 +374,8 @@ export async function getKnowledgeVersion(
   versionId: string,
 ) {
   await requireScope(db, actor, workspaceId, 'knowledge.view');
-  const found = (await openVersions(db, actor, workspaceId, [parseId(versionId)])).get(versionId);
+  const id = parseId(versionId);
+  const found = (await openVersions(db, actor, workspaceId, [id])).get(id);
   if (!found) throw notFound();
   return found;
 }
