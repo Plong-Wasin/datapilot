@@ -13,7 +13,7 @@ import { fill } from '../i18n';
 import { en } from '../i18n/en';
 import { th } from '../i18n/th';
 import { dataDeps } from './data-deps';
-import { flowKit, SIZES } from './flow-kit';
+import { flowKit, SIZES, whileHeld } from './flow-kit';
 
 const root = new URL('../../', import.meta.url).pathname;
 const shots = process.env.SHOTS_DIR ?? `${root}../../.local/screenshots/15-model-settings`;
@@ -163,7 +163,7 @@ try {
     route.fulfill({ status: 500, json: { error: { code: 'INTERNAL' } } }),
   );
   await owner.reload();
-  await see(owner, en.errors.generic);
+  await see(owner, words.loadFailed);
   await shoot(owner, '02-load-failed');
   await owner.unroute('**/provider-connections');
   await owner.reload();
@@ -191,7 +191,16 @@ try {
   await see(owner, en.errors.ADDRESS_REFUSED);
   await shoot(owner, '08-add-address-refused');
   await owner.getByLabel(words.add.address).fill(PROVIDER_URL);
-  await button(owner, words.add.save).click();
+  await whileHeld(
+    owner,
+    '**/provider-connections',
+    'POST',
+    () => button(owner, words.add.save).click(),
+    async () => {
+      await owner.locator('form button[type="submit"]:disabled').waitFor();
+      await shoot(owner, '08-saving-connection');
+    },
+  );
   await see(owner, fill(words.add.next, { name: 'Office server' }));
   await shoot(owner, '09-added');
 
@@ -216,6 +225,10 @@ try {
     '11-unknown-model',
   );
   await tried({ kind: 'status', status: 503 }, words.test.reasons.overloaded, '12-provider-down');
+  await button(owner, words.add.useDefault).click();
+  await see(owner, words.add.useAnyway);
+  await shoot(owner, '12-use-failed-confirm');
+  await button(owner, en.app.cancel).click();
   stalled = true;
   await forgetTests();
   await run.click();
@@ -240,7 +253,18 @@ try {
   await button(owner, fill(words.connections.replaceNamed, { name: 'Office server' })).click();
   await see(owner, words.connections.newKey);
   await shoot(owner, '18-replace-key');
-  await button(owner, en.app.cancel).click();
+  await owner.getByLabel(words.connections.newKey).fill(KEY);
+  await whileHeld(
+    owner,
+    '**/provider-connections/*',
+    'PATCH',
+    () => button(owner, words.connections.saveKey).click(),
+    async () => {
+      await owner.locator('form button[type="submit"]:disabled').waitFor();
+      await shoot(owner, '18-saving-key');
+    },
+  );
+  await button(owner, fill(words.connections.replaceNamed, { name: 'Office server' })).waitFor();
   await button(owner, fill(words.connections.removeNamed, { name: 'Office server' })).click();
   await shoot(owner, '19-remove-in-use');
   await button(owner, words.connections.close).click();
@@ -280,6 +304,13 @@ try {
   await shoot(owner, '21-fallback-incomplete');
   const defaults = owner.locator('fieldset').first();
   await defaults.getByLabel(words.choice.access).nth(1).selectOption('platform:anthropic');
+  // The suggestions are the browser's own list: a screenshot cannot hold it open, so its options
+  // are read and the field is shot with the list asked for.
+  const field = defaults.getByLabel(words.choice.model).nth(1);
+  await field.press('ArrowDown');
+  const listed = await field.evaluate((input) => (input as HTMLInputElement).list?.options.length);
+  if (!listed) throw new Error('Flow failed: no suggested model is listed');
+  await shoot(owner, '21-model-list');
   await defaults.getByLabel(words.choice.model).nth(1).fill('claude-haiku-5-5');
   await button(owner, fill(words.choice.saveNamed, { task: words.tasks.default })).click();
   await see(owner, en.app.saved);
@@ -304,6 +335,19 @@ try {
   await button(owner, fill(words.connections.removeNamed, { name: 'No key' })).click();
   await see(owner, words.connections.removeUnused);
   await shoot(owner, '24-remove-unused');
+  await whileHeld(
+    owner,
+    '**/provider-connections/*',
+    'DELETE',
+    () => button(owner, fill(words.connections.removeConfirm, { name: 'No key' })).click(),
+    async () => {
+      await owner
+        .getByRole('button', { name: fill(words.connections.removeNamed, { name: 'No key' }) })
+        .and(owner.locator(':disabled'))
+        .waitFor();
+      await shoot(owner, '24-removing');
+    },
+  );
 
   // A workspace admin chooses; an analyst reads.
   await manager.goto(workspaceUrl);

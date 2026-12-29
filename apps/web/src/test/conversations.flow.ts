@@ -8,6 +8,7 @@ import { createFakeAdapter, type FakeStep, type FakeTurn } from '@datapilot/ai/t
 import { createApi } from '@datapilot/api';
 import { createPostgresFixture } from '@datapilot/connectors/testing/postgres';
 import {
+  askQuestion,
   createAnalyst,
   createDataSource,
   createLogger,
@@ -35,6 +36,8 @@ import { createTestDatabase } from '@datapilot/db/testing';
 import { eq } from 'drizzle-orm';
 import { type Browser, chromium, type Page } from 'playwright-core';
 import { createAuth } from '../../../api/src/auth/index.ts';
+import { MESSAGES } from '../features/answer/messages';
+import { fill } from '../i18n';
 import { en } from '../i18n/en';
 import { dataDeps } from './data-deps';
 import { flowKit, SIZES, whileHeld } from './flow-kit';
@@ -293,7 +296,7 @@ try {
   // Ask; the worker has not started. Then watch the steps, held before the second one.
   const chartProgram = {
     toJSON: () =>
-      `root = Stack([summary, trend, rows])\nsummary = Text("Order totals by month, July to December 2026 (UTC). Every order is counted.")\ntrend = Chart("bar", "${lastResult}", "month", ["total"], "Order total by month")\nrows = DataTable("${lastResult}")`,
+      `root = Stack([summary, latest, trend, rows])\nsummary = Text("Order totals by month, Jul to Dec 2026 (UTC). Every order is counted.")\nlatest = MetricCard("ยอดสั่งซื้อ เดือนล่าสุด", "${lastResult}", "total", 5, "บาท")\ntrend = Chart("bar", "${lastResult}", "month", ["total"], "Order total by month", ["Month", "Order total (THB)"])\nrows = DataTable("${lastResult}")`,
   };
   const answering: Script = {
     turns: [
@@ -314,7 +317,7 @@ try {
   const runId = queued?.id;
   check(runId, 'no queued run');
   void work(runId ?? '');
-  await see(analyst, words.steps.execute_query);
+  await see(analyst, words.stepsDone.execute_query);
   await shoot(analyst, '10-steps');
 
   await analystContext.setOffline(true);
@@ -325,15 +328,19 @@ try {
 
   // Reload in the middle: the steps come back, and the run goes on.
   await analyst.reload();
-  await see(analyst, words.steps.search_schema);
+  await see(analyst, words.stepsDone.search_schema);
   release();
   await see(analyst, 'Order totals by month');
   await analyst.locator('figure, svg').first().waitFor();
-  await analyst.getByRole('table').first().waitFor();
+  // The table of the charted result is the chart's own: one table, folded.
+  check((await analyst.locator('main table').count()) === 1, 'the result is tabled twice');
   await shoot(analyst, '12-answer-chart');
+  await analyst.getByText(MESSAGES.en.asTable).click();
+  await see(analyst, 'Jul 2026');
+  await shoot(analyst, '12-answer-chart-as-table');
   await analyst.getByText(words.details.title).click();
   await see(analyst, 'group by 1');
-  await see(analyst, '2026-07-01');
+  await see(analyst, words.details.sql);
   check(
     (await analyst.getByText('GMT+', { exact: false }).count()) === 0,
     'a date was reformatted',
@@ -343,6 +350,9 @@ try {
   await analyst.emulateMedia({ colorScheme: 'dark' });
   await shoot(analyst, '14-answer-details-dark');
   await analyst.emulateMedia({ colorScheme: 'light' });
+  await analyst.getByText(fill(words.details.attempts, { count: '1' })).click();
+  await see(analyst, 'select nothing from nowhere');
+  await shoot(analyst, '14-answer-details-attempts');
   const chartUrl = analyst.url();
 
   // Scrolled up while an answer is made: new text does not pull the reader down.
@@ -353,7 +363,7 @@ try {
   await analyst.evaluate(() => window.scrollTo(0, 0));
   await analyst.waitForTimeout(300);
   release();
-  await see(analyst, words.steps.search_schema);
+  await see(analyst, words.stepsDone.search_schema);
   await analyst.waitForTimeout(500);
   check((await analyst.evaluate(() => window.scrollY)) === 0, 'pulled down while reading above');
   // The script has no second turn, so this run fails.
@@ -379,6 +389,9 @@ try {
   });
   await button(analyst, words.askAgain).click();
   await see(analyst, 'no table of returns');
+  await see(analyst, words.exampleQuestions.title);
+  const offered = analyst.locator('section:has(> h2) li button');
+  check((await offered.count()) === 2, 'a stated limit offers two other questions');
   await shoot(analyst, '17-asked-again-limit');
 
   // A clarifying question, answered in place.
@@ -422,7 +435,24 @@ try {
     await endRun(db, run.id, { status: 'failed', code, message: code });
     await analyst.goto(`${base}/${conversation.id}`);
     await see(analyst, words.failure.title);
+    const next =
+      code === 'model_context_too_long'
+        ? analyst.locator('li a').filter({ hasText: words.newConversation })
+        : button(
+            analyst,
+            ['model_refused', 'step_limit', 'time_limit', 'token_limit', 'no_answer'].includes(code)
+              ? words.editQuestion
+              : words.askAgain,
+          );
+    await next.waitFor();
     await shoot(analyst, `20-failed-${code}`);
+    if (code === 'step_limit') {
+      await next.click();
+      await analyst.waitForTimeout(500);
+      const value = await analyst.locator('textarea').inputValue();
+      check(value === `Failure: ${code}`, `the box holds ${JSON.stringify(value)}`);
+      await shoot(analyst, '20-edit-the-question');
+    }
   }
   // The same, for an owner, who gets the way to the model settings.
   const own = await startConversation(
@@ -451,15 +481,65 @@ try {
   await db.update(dataSources).set({ sample: true }).where(eq(dataSources.id, source.id));
   await analyst.reload();
   await see(analyst, words.madeUp);
-  await analyst.getByRole('table').first().waitFor();
+  await analyst.locator('main figure').first().waitFor();
   await shoot(analyst, '24-answer-made-up');
   await db.delete(queryResults);
   await analyst.reload();
-  await analyst.getByRole('alert').first().waitFor();
+  await see(analyst, MESSAGES.en.expired);
+  check(
+    (await analyst.getByText(MESSAGES.en.expired).count()) === 1,
+    'one notice for each expired answer',
+  );
   await shoot(analyst, '25-answer-expired');
   await analyst.goto(base);
   await see(analyst, en.dataSources.sample.madeUp);
   await shoot(analyst, '26-new-conversation-sample');
+
+  // A result cut at the row limit.
+  await analyst.goto(base);
+  scripts.push({
+    turns: [
+      one(
+        call('execute_query', {
+          dataSourceId: source.id,
+          sql: 'select a.id, b.total from shop.orders as a cross join shop.orders as b',
+        }),
+      ),
+      one(
+        call('answer', {
+          program: { toJSON: () => `root = Stack([rows])\nrows = DataTable("${lastResult}")` },
+        }),
+      ),
+    ],
+  });
+  await analyst.getByLabel(words.question).fill('List every order beside every total.');
+  await button(analyst, words.send).click();
+  await see(analyst, MESSAGES.en.truncated);
+  await shoot(analyst, '28-truncated-result');
+
+  // More than ten questions: the latest ten, and the rest on request.
+  const long = await startConversation(
+    { db, enqueue: async () => {} },
+    analystActor,
+    workspaceId,
+    'Question 1',
+  );
+  await endRun(db, long.run.id, { status: 'cancelled' });
+  for (let n = 2; n <= 12; n += 1) {
+    const run = await askQuestion(
+      { db, enqueue: async () => {} },
+      analystActor,
+      workspaceId,
+      long.conversation.id,
+      `Question ${n}`,
+    );
+    await endRun(db, run.id, { status: 'cancelled' });
+  }
+  await analyst.goto(`${base}/${long.conversation.id}`);
+  await button(analyst, words.showEarlier).waitFor();
+  await shoot(analyst, '29-show-earlier');
+  await button(analyst, words.showEarlier).click();
+  await see(analyst, 'Question 1');
 
   await analyst.goto(chartUrl);
   await button(analyst, words.delete).click();
