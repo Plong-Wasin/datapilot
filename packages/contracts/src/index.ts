@@ -1,5 +1,6 @@
 export * from './data-sources.ts';
 export * from './env.ts';
+export * from './knowledge.ts';
 export * from './models.ts';
 export * from './roles.ts';
 export * from './runs.ts';

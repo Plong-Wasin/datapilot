@@ -6,6 +6,8 @@ export class AppError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    /** Ids a screen needs to point at what stood in the way. Never values. */
+    readonly details?: Record<string, string>,
   ) {
     super(message);
   }

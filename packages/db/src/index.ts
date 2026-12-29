@@ -4,6 +4,7 @@ export * from './schema/audit.ts';
 export * from './schema/auth.ts';
 export * from './schema/conversations.ts';
 export * from './schema/data-sources.ts';
+export * from './schema/knowledge.ts';
 export * from './schema/models.ts';
 export * from './schema/queries.ts';
 export * from './schema/runs.ts';
