@@ -1,7 +1,13 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { createSqlServerFixture } from '@datapilot/connectors/testing/sqlserver';
-import { createDb, queryExecutions, workspaceMembers } from '@datapilot/db';
-import { eq } from 'drizzle-orm';
+import {
+  createDb,
+  dataSources,
+  queryExecutions,
+  queryResults,
+  workspaceMembers,
+} from '@datapilot/db';
+import { eq, sql } from 'drizzle-orm';
 import { loadActor } from '../access/load.ts';
 import { createDataSource, requireDataSource, setAllowedTables } from '../data-sources/index.ts';
 import { createWorld } from '../data-sources/testing.ts';
@@ -209,3 +215,26 @@ test('a SQL Server data source is checked in the T-SQL dialect and runs', async 
     await server.drop();
   }
 }, 60_000);
+
+test('no row is kept of a query that was running while the data source pointed elsewhere', async () => {
+  const { at, deps, source } = await setup();
+  const report = await executeQuery(deps, at.analyst, at.workspaceId, source.id, SELECT, {
+    // Under way: the connection details were read before this.
+    recorded: async () => {
+      await deps.db
+        .update(dataSources)
+        .set({ repointedAt: sql`clock_timestamp()` })
+        .where(eq(dataSources.id, source.id));
+    },
+  });
+  expect(report).toMatchObject({
+    outcome: 'failed',
+    resultId: null,
+    error: { code: 'repointed' },
+  });
+  const kept = await deps.db
+    .select()
+    .from(queryResults)
+    .where(eq(queryResults.dataSourceId, source.id));
+  expect(kept).toEqual([]);
+});

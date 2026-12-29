@@ -422,6 +422,7 @@ try {
   // Sent back: the note is read, and writing starts again from it.
   await analyst.goto(base);
   await analyst.getByRole('link', { name: /ตะกร้าสินค้า/ }).click();
+  await unfold(analyst, words.history.title);
   await see(analyst, 'บอกด้วยว่านับรายการที่ยกเลิกไหม');
   await shoot(analyst, '31-sent-back');
   await link(analyst, words.startAgain).click();

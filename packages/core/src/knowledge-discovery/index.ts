@@ -13,7 +13,7 @@ import { recordAudit } from '../audit/index.ts';
 import { allowedObjects, type DataDeps } from '../data-sources/index.ts';
 import { AppError } from '../errors.ts';
 import { referencedSource } from '../knowledge/content.ts';
-import { type ProposalContent, proposeKnowledge } from '../knowledge/propose.ts';
+import { knownSubjects, type ProposalContent, proposeKnowledge } from '../knowledge/propose.ts';
 import { requireScope } from '../knowledge/read.ts';
 import { inferRelationships } from './infer.ts';
 import { askModel, type Described, readAnswer } from './model.ts';
@@ -480,9 +480,11 @@ export async function runDiscovery(
     }
 
     candidates.sort((a, b) => b.rank - a.rank);
+    const taken = await knownSubjects(db, actor, { workspaceId, dataSourceId });
     for (const { proposal } of candidates) {
       if (progress.proposed >= limits.maxProposals) break;
       if (!(await report())) return 'cancelled';
+      if (abort.signal.aborted) break;
       try {
         await proposeKnowledge(
           deps,
@@ -490,6 +492,7 @@ export async function runDiscovery(
           workspaceId,
           { ...proposal, dataSourceId },
           { discoveryId: found.id },
+          taken,
         );
         progress.proposed += 1;
       } catch (error) {

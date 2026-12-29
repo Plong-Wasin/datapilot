@@ -10,7 +10,15 @@ import {
   retrievableKnowledge,
   saveKnowledgeVersion,
 } from './index.ts';
-import { createKnowledgeWorld, type KnowledgeWorld, refused, term, write } from './testing.ts';
+import {
+  createKnowledgeWorld,
+  type KnowledgeWorld,
+  readOf,
+  refused,
+  SHOP,
+  term,
+  write,
+} from './testing.ts';
 
 let database: TestDatabase;
 beforeAll(async () => {
@@ -113,6 +121,7 @@ describe('who sees what (K5, K9)', () => {
       title: 'about orders',
       body: '',
       save: 'submit',
+      read: await readOf(w.db, item.id),
     });
     expect(await refused(edit)).toBe('404 NOT_FOUND');
   });
@@ -126,6 +135,7 @@ describe('who sees what (K5, K9)', () => {
       body: '',
       references: orders(source.id),
       save: 'submit',
+      read: await readOf(w.db, item.id),
     });
     await source.allow();
     const seen = await getKnowledge(w.db, w.people.analyst, w.workspaceId, item.id);
@@ -341,5 +351,40 @@ describe('finding by title', () => {
     expect(await find('ร่าง')).toEqual(['ร่างใหม่']);
     expect(await find('ไม่มี')).toEqual([]);
     expect(await find('', 'rule')).toEqual([]);
+  });
+});
+
+test('a column used only in the SQL counts as a reference, so its removal marks the item', async () => {
+  const w = await world();
+  const source = await w.source();
+  const item = await write(w, {
+    type: 'metric',
+    title: 'Total',
+    body: 'The total.',
+    dataSourceId: source.id,
+    details: { sql: 'select sum(o.total) from shop.orders o' },
+    save: 'approve',
+  });
+  const [before] = (await getKnowledge(w.db, w.people.admin, w.workspaceId, item.id)).versions;
+  expect(before?.references).toContainEqual({
+    dataSourceId: source.id,
+    schema: 'shop',
+    table: 'orders',
+    column: 'total',
+    fromSql: true,
+  });
+  // Not the columns it does not use.
+  expect(before?.references.map((each) => each.column).filter(Boolean)).toEqual(['total']);
+  await source.snapshot(
+    SHOP.map((table) => ({
+      ...table,
+      columns: table.columns.filter((column) => column.name !== 'total'),
+    })),
+    new Date(Date.now() + 1000),
+  );
+  const after = await getKnowledge(w.db, w.people.admin, w.workspaceId, item.id);
+  expect(after).toMatchObject({
+    needsReview: true,
+    notUsed: { reason: 'column_removed', column: 'shop.orders.total' },
   });
 });

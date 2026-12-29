@@ -11,6 +11,8 @@ import { AppError } from '../errors.ts';
 /** A table, or one of its columns, that a version speaks about. */
 export type Reference = Required<Pick<TableReference, 'dataSourceId' | 'schema' | 'table'>> & {
   column?: string;
+  /** Found in the SQL, not named by the writer: it is looked for again at every save. */
+  fromSql?: boolean;
 };
 
 export type Scope = {
@@ -19,6 +21,9 @@ export type Scope = {
   /** `null` for the organization or the workspace. */
   dataSourceId: string | null;
 };
+
+export const referenceKey = ({ dataSourceId, schema, table, column }: Reference) =>
+  JSON.stringify([dataSourceId, schema, table, column ?? null]);
 
 export const tableKey = ({ schema, name }: TableName) => JSON.stringify([schema, name]);
 
@@ -100,16 +105,7 @@ export async function checkContent(
     ),
   ];
   const references = new Map<string, Reference>();
-  const add = (reference: Reference) =>
-    references.set(
-      JSON.stringify([
-        reference.dataSourceId,
-        reference.schema,
-        reference.table,
-        reference.column ?? null,
-      ]),
-      reference,
-    );
+  const add = (reference: Reference) => references.set(referenceKey(reference), reference);
 
   const known = new Map<string, SchemaObject[]>();
   for (const reference of wanted) {
@@ -164,24 +160,35 @@ export async function checkContent(
 
   if (details.sql && scope.dataSourceId) {
     const source = await referencedSource(deps, actor, scope, scope.dataSourceId);
-    const allowed = await allowedObjects(db, source.id);
-    const verdict = await guard(details.sql, {
-      dialect: DIALECTS[source.type],
-      parser: deps.parser,
-      tables: allowed.map(({ schema, name, columns }) => ({
-        schema,
-        name,
-        columns: columns.map((column) => column.name),
-      })),
-    });
+    const tables = (await allowedObjects(db, source.id)).map(({ schema, name, columns }) => ({
+      schema,
+      name,
+      columns: columns.map((column) => column.name),
+    }));
+    const options = { dialect: DIALECTS[source.type], parser: deps.parser };
+    const verdict = await guard(details.sql, { ...options, tables });
     if (!verdict.ok) {
       throw invalid('SQL_REFUSED', verdict.message, {
         reason: verdict.reason,
         ...(verdict.name !== undefined && { name: verdict.name }),
       });
     }
+    const statement = details.sql.toLowerCase();
     for (const { schema, name } of verdict.tables) {
       add({ dataSourceId: source.id, schema, table: name });
+      const read = tables.find((table) => table.schema === schema && table.name === name);
+      for (const column of read?.columns ?? []) {
+        if (!statement.includes(column.toLowerCase())) continue;
+        // It uses the column when it would not pass without it.
+        const without = tables.map((table) =>
+          table === read
+            ? { ...table, columns: table.columns.filter((each) => each !== column) }
+            : table,
+        );
+        if ((await guard(details.sql, { ...options, tables: without })).ok) continue;
+        const found = { dataSourceId: source.id, schema, table: name, column };
+        if (!references.has(referenceKey(found))) add({ ...found, fromSql: true });
+      }
     }
   }
 

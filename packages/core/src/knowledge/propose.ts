@@ -7,7 +7,7 @@ import {
 import { knowledgeItems, knowledgeVersions } from '@datapilot/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
-import { changeOrganization, type Tx } from '../access/load.ts';
+import { changeOrganization, type Db, type Executor, type Tx } from '../access/load.ts';
 import { recordAudit } from '../audit/index.ts';
 import { allowedObjects, type DataDeps } from '../data-sources/index.ts';
 import { AppError } from '../errors.ts';
@@ -124,6 +124,39 @@ async function insertProposal(
   return { id: item.id, versionId: version.id };
 }
 
+/** What every item of this scope is about, whatever became of it. */
+export async function knownSubjects(
+  db: Executor,
+  actor: Actor,
+  scope: Scope & { workspaceId: string | null },
+  type?: KnowledgeType,
+): Promise<Set<string>> {
+  const versions = await db
+    .select({
+      type: knowledgeItems.type,
+      title: knowledgeVersions.title,
+      details: knowledgeVersions.details,
+      references: knowledgeVersions.references,
+    })
+    .from(knowledgeVersions)
+    .innerJoin(knowledgeItems, eq(knowledgeItems.id, knowledgeVersions.itemId))
+    .where(
+      and(
+        eq(knowledgeItems.organizationId, actor.organizationId),
+        eq(knowledgeItems.workspaceId, scope.workspaceId as string),
+        scope.dataSourceId
+          ? eq(knowledgeItems.dataSourceId, scope.dataSourceId)
+          : isNull(knowledgeItems.dataSourceId),
+        type ? eq(knowledgeItems.type, type) : undefined,
+      ),
+    );
+  return new Set(
+    versions.flatMap((version) =>
+      subjects(version.type, version as Described).map((subject) => `${version.type} ${subject}`),
+    ),
+  );
+}
+
 /**
  * Proposes a new item for a workspace or one of its data sources, never for the organization.
  * Refused when its subject is in any item there, whatever became of that one.
@@ -134,6 +167,8 @@ export async function proposeKnowledge(
   workspaceId: string,
   input: ProposalContent & { type: KnowledgeType; dataSourceId?: string },
   source: ProposalSource,
+  /** From `knownSubjects`, for a caller that proposes many at once. */
+  loaded?: Set<string>,
 ) {
   const { type, dataSourceId, ...content } = input;
   await requireScope(deps.db, actor, workspaceId, 'knowledge.write');
@@ -143,29 +178,9 @@ export async function proposeKnowledge(
 
   return changeOrganization(deps.db, actor, async (tx, current) => {
     await requireScope(tx, current, workspaceId, 'knowledge.write');
-    const versions = await tx
-      .select({
-        title: knowledgeVersions.title,
-        details: knowledgeVersions.details,
-        references: knowledgeVersions.references,
-      })
-      .from(knowledgeVersions)
-      .innerJoin(knowledgeItems, eq(knowledgeItems.id, knowledgeVersions.itemId))
-      .where(
-        and(
-          eq(knowledgeItems.organizationId, current.organizationId),
-          eq(knowledgeItems.workspaceId, workspaceId),
-          scope.dataSourceId
-            ? eq(knowledgeItems.dataSourceId, scope.dataSourceId)
-            : isNull(knowledgeItems.dataSourceId),
-          eq(knowledgeItems.type, type),
-        ),
-      );
-    const wanted = new Set(subjects(type, checked));
-    const taken = versions.some((version) =>
-      subjects(type, version as Described).some((subject) => wanted.has(subject)),
-    );
-    if (taken) throw known();
+    const taken = loaded ?? (await knownSubjects(tx, current, scope, type));
+    const wanted = subjects(type, checked).map((subject) => `${type} ${subject}`);
+    if (wanted.some((subject) => taken.has(subject))) throw known();
     const [item] = await tx
       .insert(knowledgeItems)
       .values({
@@ -176,8 +191,33 @@ export async function proposeKnowledge(
       })
       .returning();
     if (!item) throw new Error('knowledge item was not inserted');
-    return insertProposal(tx, current, item, 1, checked, source);
+    const made = await insertProposal(tx, current, item, 1, checked, source);
+    for (const subject of wanted) loaded?.add(subject);
+    return made;
   });
+}
+
+/**
+ * What the writer of the base version named. A column that is gone since is left out, its table
+ * is kept; what the SQL reads is found again from the new SQL.
+ */
+async function keptReferences(db: Db, item: { id: string }, versionId: string) {
+  const versions = (await versionsOf(db, [item.id])).get(item.id) ?? [];
+  const base = versions.find((version) => version.id === versionId);
+  const allowed = new Map<string, Awaited<ReturnType<typeof allowedObjects>>>();
+  const kept: Reference[] = [];
+  for (const { fromSql, column, ...reference } of base?.references ?? []) {
+    if (fromSql) continue;
+    const objects =
+      allowed.get(reference.dataSourceId) ?? (await allowedObjects(db, reference.dataSourceId));
+    allowed.set(reference.dataSourceId, objects);
+    const table = objects.find(
+      (each) => each.schema === reference.schema && each.name === reference.table,
+    );
+    const gone = table && column && !table.columns.some((each) => each.name === column);
+    kept.push({ ...reference, ...(column && !gone && { column }) });
+  }
+  return kept;
 }
 
 /**
@@ -203,7 +243,12 @@ export async function proposeKnowledgeUpdate(
     return item;
   };
   const before = await deps.db.transaction((tx) => read(tx, actor));
-  const checked = await checkProposal(deps, actor, before, before.type, content);
+  const references =
+    content.references ?? (await keptReferences(deps.db, before, basedOnVersionId));
+  const checked = await checkProposal(deps, actor, before, before.type, {
+    ...content,
+    references,
+  });
 
   return changeOrganization(deps.db, actor, async (tx, current) => {
     const item = await read(tx, current);
@@ -212,6 +257,17 @@ export async function proposeKnowledgeUpdate(
     const since = versions.filter((version) => version.number > (base?.number ?? 0));
     if (since.some((each) => each.origin === 'ai' && each.status !== 'superseded')) throw known();
     const next = Math.max(0, ...versions.map((version) => version.number)) + 1;
+    // One still waiting was made from an older version than this: it gives way.
+    await tx
+      .update(knowledgeVersions)
+      .set({ status: 'superseded' })
+      .where(
+        and(
+          eq(knowledgeVersions.itemId, item.id),
+          eq(knowledgeVersions.origin, 'ai'),
+          eq(knowledgeVersions.status, 'pending'),
+        ),
+      );
     return insertProposal(tx, current, item, next, checked, source);
   });
 }

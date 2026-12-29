@@ -19,7 +19,13 @@ import {
 import { createDataSource } from '@datapilot/db/testing';
 import { eq } from 'drizzle-orm';
 import type { ReactNode } from 'react';
-import { knowledgeAccess, knowledgeApi, type Place } from '../features/knowledge/api';
+import {
+  getItem,
+  knowledgeAccess,
+  knowledgeApi,
+  type Place,
+  readOf,
+} from '../features/knowledge/api';
 import { KnowledgeEdit, KnowledgeNew } from '../features/knowledge/editor';
 import { KnowledgeItem } from '../features/knowledge/item';
 import { KnowledgeList } from '../features/knowledge/list';
@@ -209,6 +215,8 @@ const review = (at: World, who: keyof World['access']) => {
   return show(<ReviewQueue place={at.place} access={at.access[who]} nav={nav().value} />);
 };
 
+const readNow = async (place: Place, id: string) => readOf(await getItem(place, id));
+
 describe('the list', () => {
   test('with nothing written, offers a writer to write the first term', async () => {
     const at = await world();
@@ -371,7 +379,9 @@ describe('writing', () => {
       body: 'Sales after refunds.',
       details: { unit: 'baht', sql: 'select total from shop.orders' },
     });
-    expect(newest?.references.map((each) => each.table)).toEqual(['orders']);
+    expect(newest?.references.filter((each) => !each.fromSql).map((each) => each.table)).toEqual([
+      'orders',
+    ]);
   });
 
   test('a name that is taken can be changed instead', async () => {
@@ -397,6 +407,7 @@ describe('writing', () => {
         title: 'Margin',
         body: 'Analyst wording.',
         save: 'submit',
+        read: await readNow(at.place, id),
       }),
     );
     at.as('admin');
@@ -405,6 +416,36 @@ describe('writing', () => {
     await press(words.saveApprove);
     await see(en.errors.KNOWLEDGE_PENDING);
     expect(screen.getAllByRole('link', { name: words.pendingOpen })).toHaveLength(2);
+  });
+});
+
+describe('saving what was read', () => {
+  test('a refused save keeps what was typed and shows what is there now', async () => {
+    const at = await world();
+    const { id } = await at.add('Margin', { body: 'First words.' });
+    at.as('admin');
+    show(<KnowledgeEdit place={at.place} itemId={id} access={at.access.admin} nav={nav().value} />);
+    await found(words.saveApprove);
+    type(words.body, 'My words.');
+    await call(
+      knowledgeApi(at.place)({ itemId: id }).versions.post({
+        ...empty,
+        title: 'Margin',
+        body: 'Their words.',
+        save: 'approve',
+        read: await readNow(at.place, id),
+      }),
+    );
+    await press(words.saveApprove);
+    await see(words.moved.help);
+    expect(screen.getByText(words.moved.there)).toBeDefined();
+    expect((screen.getByLabelText(words.body) as HTMLTextAreaElement).value).toBe('My words.');
+    expect(document.body.textContent).toContain('Their');
+    // Having seen it, they may put theirs over it.
+    await press(words.saveApprove);
+    await waitFor(async () =>
+      expect((await getItem(at.place, id)).versions[0]?.body).toBe('My words.'),
+    );
   });
 });
 
@@ -474,6 +515,7 @@ describe('one item', () => {
         title: 'Net sales',
         body: 'Sales after refunds.',
         save: 'approve',
+        read: await readNow(at.place, id),
       }),
     );
     item(at, 'admin', id);
@@ -519,6 +561,7 @@ describe('the review queue', () => {
         title: 'Margin',
         body: 'Price minus shipping.',
         save: 'submit',
+        read: await readNow(at.place, id),
       }),
     );
     review(at, 'admin');
@@ -638,6 +681,7 @@ describe('what a decision says before it is made', () => {
         body: 'ยอดหลังหักเงินคืน',
         details: { unit: 'บาท', sql: 'select total from shop.orders' },
         save: 'submit',
+        read: await readNow(at.place, id),
       }),
     );
     review(at, 'admin');
@@ -722,6 +766,7 @@ describe('the queue', () => {
         title: 'กำไร',
         body: 'ใหม่',
         save: 'submit',
+        read: await readNow(at.place, id),
       }),
     );
     await at.propose('ตะกร้า');
@@ -823,6 +868,7 @@ describe('the editor', () => {
         title: 'กำไร',
         body: 'ของนักวิเคราะห์',
         save: 'submit',
+        read: await readNow(at.place, id),
       }),
     );
     at.as('admin');
@@ -873,6 +919,7 @@ describe('the small things', () => {
         title: 'กำไร',
         body: 'ใหม่',
         save: 'submit',
+        read: await readNow(at.place, id),
       }),
     );
     item(at, 'admin', id);
@@ -920,6 +967,7 @@ describe('the small things', () => {
         title: 'กำไร',
         body: 'ใหม่',
         save: 'approve',
+        read: await readNow(at.place, id),
       }),
     );
     item(at, 'admin', id);

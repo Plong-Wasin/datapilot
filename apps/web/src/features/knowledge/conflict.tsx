@@ -5,7 +5,15 @@ import { useI18n } from '@/i18n';
 import { call } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
-import { currentVersion, getItem, itemApi, type Place, type Version } from './api';
+import {
+  currentVersion,
+  getItem,
+  type Item,
+  itemApi,
+  type Place,
+  readOf,
+  type Version,
+} from './api';
 import { Difference } from './difference';
 import { contentOf, type Draft } from './draft';
 import type { Nav } from './nav';
@@ -26,13 +34,14 @@ function Theirs(props: {
 
   // Only what was written again changes: a field left empty keeps what the other one has.
   const written = contentOf(props.draft);
-  const known = new Set(theirs.references.map((each) => JSON.stringify(each)));
+  const named = theirs.references.filter((each) => !each.fromSql);
+  const known = new Set(named.map((each) => JSON.stringify(each)));
   const content = {
     ...written,
     title: theirs.title,
     details: { ...(theirs.details as typeof written.details), ...written.details },
     references: [
-      ...theirs.references,
+      ...named,
       ...written.references.filter((each) => !known.has(JSON.stringify(each))),
     ],
     evidence: theirs.evidence as typeof written.evidence,
@@ -68,9 +77,19 @@ function Theirs(props: {
           disabled={busy}
           onClick={() =>
             void run(async () => {
-              await call(
-                itemApi(props.place, props.itemId).versions.post({ ...content, save: props.save }),
-              );
+              try {
+                await call(
+                  itemApi(props.place, props.itemId).versions.post({
+                    ...content,
+                    save: props.save,
+                    read: readOf(loaded.data as Item),
+                  }),
+                );
+              } catch (refused) {
+                // What is there now takes the place of what was shown.
+                await loaded.reload();
+                throw refused;
+              }
               props.nav.go(to);
             })
           }
@@ -80,6 +99,46 @@ function Theirs(props: {
         {props.nav.link(to, t.conflict.open, 'outline')}
       </div>
     </>
+  );
+}
+
+/**
+ * A save refused because the item changed while it was written: what is there now beside what
+ * was typed, which stays in the form. Saving again is then about what is shown here.
+ */
+export function Moved(props: {
+  place: Place;
+  itemId: string;
+  draft: Draft;
+  onRead: (item: Item) => void;
+}) {
+  const t = useI18n().t.knowledge.moved;
+  const loaded = useLoad(`moved/${props.itemId}`, async () => {
+    const item = await getItem(props.place, props.itemId);
+    props.onRead(item);
+    return item;
+  });
+  if (loaded.error) return <ErrorText error={loaded.error} />;
+  const item = loaded.data;
+  const there =
+    item &&
+    (item.versions.find(
+      (version) =>
+        version.origin === 'person' && (version.status === 'draft' || version.status === 'pending'),
+    ) ??
+      currentVersion(item));
+  if (!there) return <Loading />;
+  const written = contentOf(props.draft);
+  return (
+    <section role="alert" className="grid min-w-0 gap-3 rounded-md border border-destructive p-4">
+      <p className="max-w-prose">{t.help}</p>
+      <Difference
+        before={there}
+        after={{ ...there, ...written } as Version}
+        beforeLabel={t.there}
+        afterLabel={t.mine}
+      />
+    </section>
   );
 }
 

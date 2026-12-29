@@ -7,7 +7,9 @@ export type Details = { sql?: string; unit?: string; from?: Columns; to?: Column
 const side = ({ schema, table, columns }: Columns) => `${schema}.${table} (${columns.join(', ')})`;
 
 export const tableNames = (references: Version['references']) =>
-  references.map((each) => [each.schema, each.table, each.column].filter(Boolean).join('.'));
+  references
+    .filter((each) => !each.fromSql)
+    .map((each) => [each.schema, each.table, each.column].filter(Boolean).join('.'));
 
 /** A version as plain text, one field at a time: what is shown and what is compared. */
 export function fieldsOf(version: Version) {

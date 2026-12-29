@@ -5,7 +5,7 @@ import { answeredRun } from '../answer-feedback/testing.ts';
 import { getAnswerKnowledge } from './correct.ts';
 import { deprecateKnowledge, saveKnowledgeVersion } from './index.ts';
 import { proposeKnowledge } from './propose.ts';
-import { createKnowledgeWorld, refused, term, write } from './testing.ts';
+import { createKnowledgeWorld, readOf, refused, term, write } from './testing.ts';
 
 let database: TestDatabase;
 beforeAll(async () => {
@@ -52,6 +52,7 @@ describe('the definitions an answer used', () => {
       title: 'Net sales',
       body: 'Sales less refunds.',
       save: 'approve',
+      read: await readOf(world.db, edited.id),
     });
     await deprecateKnowledge(world.db, world.people.admin, world.workspaceId, gone.id);
     expect((await read(world, runId)).used).toMatchObject([

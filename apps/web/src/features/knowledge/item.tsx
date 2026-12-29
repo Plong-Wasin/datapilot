@@ -7,7 +7,15 @@ import { fill, useI18n } from '@/i18n';
 import { call } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
-import { type Access, currentVersion, getItem, itemApi, type Place, type Version } from './api';
+import {
+  type Access,
+  currentVersion,
+  getItem,
+  itemApi,
+  type Place,
+  readOf,
+  type Version,
+} from './api';
 import { ContentView } from './content-view';
 import { Disagreements } from './disagreements';
 import { History } from './history';
@@ -46,8 +54,11 @@ export function KnowledgeItem({
   const workspaceId = place.workspaceId ?? within;
   const act = (action: () => Promise<unknown>) =>
     run(async () => {
-      await action();
-      await loaded.reload();
+      try {
+        await action();
+      } finally {
+        await loaded.reload();
+      }
     });
   const approved = item.versions.find((version) => version.id === item.approvedVersionId);
   const active = item.state === 'active';
@@ -58,6 +69,7 @@ export function KnowledgeItem({
       call(
         api.versions({ versionId: version.id }).restore.post({
           save: access.approve ? 'approve' : 'submit',
+          read: readOf(item),
         }),
       ),
     );
