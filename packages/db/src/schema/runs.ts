@@ -54,6 +54,8 @@ export const agentRuns = pgTable(
     outputTokens: integer('output_tokens').notNull().default(0),
     knowledgeVersionIds: ids('knowledge_version_ids'),
     queryExecutionIds: ids('query_execution_ids'),
+    /** Executions whose rows its model could see, those carried over by the conversation included. */
+    rowExecutionIds: ids('row_execution_ids'),
     createdAt: moment('created_at').notNull().defaultNow(),
     startedAt: moment('started_at'),
     finishedAt: moment('finished_at'),

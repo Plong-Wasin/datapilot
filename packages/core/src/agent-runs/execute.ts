@@ -15,6 +15,7 @@ import { AppError } from '../errors.ts';
 import type { Logger } from '../logger.ts';
 import type { Announcer } from './announce.ts';
 import { fitHistory } from './history.ts';
+import { shareableExecutions } from './shareable.ts';
 import {
   type AgentRun,
   after,
@@ -37,6 +38,8 @@ export type RunLimits = {
   timeLimitMs: number;
   /** Model calls in one attempt. */
   stepLimit: number;
+  /** Tool calls in one attempt: one model call may ask for any number. */
+  toolCallLimit: number;
   /** Input and output tokens of the whole run. */
   tokenLimit: number;
   historyMaxChars: number;
@@ -51,6 +54,7 @@ export const DEFAULT_RUN_LIMITS: RunLimits = {
   maxAttempts: 3,
   timeLimitMs: 300_000,
   stepLimit: 12,
+  toolCallLimit: 40,
   tokenLimit: 400_000,
   historyMaxChars: 100_000,
   textBatchMs: 100,
@@ -180,9 +184,25 @@ function createWriter(deps: RunDeps, runId: string, claim: string, stop: (reason
   };
 }
 
-async function pastExchanges(db: Db, run: AgentRun): Promise<ModelMessage[][]> {
+const WITHHELD =
+  'This answer is withheld from you: the data it was about may no longer be shared. Query again if you need it.';
+
+/**
+ * The conversation so far. What a run answered goes along only while everything it was about may
+ * still go to a model: a data source can stop sharing rows, and a table can stop being allowed
+ * (D4, D8).
+ */
+async function pastExchanges(
+  db: Db,
+  run: AgentRun,
+): Promise<{ exchanges: ModelMessage[][]; rowExecutionIds: string[] }> {
   const found = await db
-    .select({ question: agentRuns.question, transcript: agentRuns.transcript })
+    .select({
+      question: agentRuns.question,
+      transcript: agentRuns.transcript,
+      queryExecutionIds: agentRuns.queryExecutionIds,
+      rowExecutionIds: agentRuns.rowExecutionIds,
+    })
     .from(agentRuns)
     .where(
       and(
@@ -193,12 +213,21 @@ async function pastExchanges(db: Db, run: AgentRun): Promise<ModelMessage[][]> {
     )
     .orderBy(desc(agentRuns.createdAt), asc(agentRuns.id))
     .limit(100);
-  return found
-    .reverse()
-    .map(({ question, transcript }) => [
-      { role: 'user' as const, content: question },
-      ...(JSON.parse(transcript ?? '[]') as ModelMessage[]),
-    ]);
+  const shareable = await shareableExecutions(
+    db,
+    found.flatMap((past) => [...past.queryExecutionIds, ...past.rowExecutionIds]),
+  );
+  const carried = new Set<string>();
+  const exchanges = found.reverse().map((past): ModelMessage[] => {
+    const question = { role: 'user' as const, content: past.question };
+    const open =
+      past.queryExecutionIds.every((id) => shareable.has(id)) &&
+      past.rowExecutionIds.every((id) => shareable.get(id)?.rows);
+    if (!open) return [question, { role: 'assistant', content: WITHHELD }];
+    for (const id of past.rowExecutionIds) carried.add(id);
+    return [question, ...(JSON.parse(past.transcript ?? '[]') as ModelMessage[])];
+  });
+  return { exchanges, rowExecutionIds: [...carried] };
 }
 
 /**
@@ -251,6 +280,7 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
 
   let tokens = run.inputTokens + run.outputTokens;
   let concluded: string | undefined;
+  let toolCalls = 0;
   /** What the transcript keeps in place of a tool's result, by tool call. */
   const remembered = new Map<string, string>();
 
@@ -264,6 +294,7 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
       const named = { toolCallId, name: tool.name };
       const actor = await currentActor();
       if (tokens >= limits.tokenLimit) stop('token_limit');
+      if (++toolCalls > limits.toolCallLimit) stop('step_limit');
       if (stopped() || !(await writer.event({ type: 'tool.started', ...named }))) {
         throw new Error('The run stopped.');
       }
@@ -281,6 +312,14 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
             .update(agentRuns)
             .set({
               queryExecutionIds: sql`${agentRuns.queryExecutionIds} || ${JSON.stringify([id])}::jsonb`,
+            })
+            .where(mine);
+        },
+        addRowExecution: async (id) => {
+          await db
+            .update(agentRuns)
+            .set({
+              rowExecutionIds: sql`${agentRuns.rowExecutionIds} || ${JSON.stringify([id])}::jsonb`,
             })
             .where(mine);
         },
@@ -324,8 +363,11 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
   async function converse() {
     const actor = await currentActor();
     model = await deps.models(actor, run?.workspaceId ?? '');
+    const past = await pastExchanges(db, run as AgentRun);
+    // An answer may repeat what an earlier one said, so it is about the same rows.
+    await db.update(agentRuns).set({ rowExecutionIds: past.rowExecutionIds }).where(mine);
     const messages = fitHistory(
-      await pastExchanges(db, run as AgentRun),
+      past.exchanges,
       { role: 'user', content: run?.question ?? '' },
       limits.historyMaxChars,
     );

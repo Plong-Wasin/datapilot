@@ -31,6 +31,13 @@ const NO_TABLES = 'No table is open for questions. A workspace admin can allow t
 const NOT_SHARED =
   'This data source shares only its schema with models, so you cannot see the rows. Cite the result by its id in the answer.';
 
+/** Such as `select 9000000 as revenue`: the number is the model's own. */
+const NO_TABLE_READ = new AppError(
+  422,
+  'ANSWER_REFUSED',
+  'The answer was not accepted: it cites a result that read no table. Query the data, or answer with "limit".',
+);
+
 const tableName = z.object({ schema: z.string(), name: z.string() });
 
 function tool<Input extends z.ZodType>(definition: {
@@ -87,7 +94,11 @@ export function analystTools(data: DataDeps): RunTool[] {
     page: { offset: number; limit: number },
   ) {
     const [found] = await db
-      .select({ id: queryResults.id })
+      .select({
+        id: queryResults.id,
+        executionId: queryResults.executionId,
+        tables: queryResults.tables,
+      })
       .from(queryResults)
       .where(
         and(
@@ -96,7 +107,8 @@ export function analystTools(data: DataDeps): RunTool[] {
         ),
       );
     if (!found) throw notFound();
-    return readResult(db, context.actor, context.workspaceId, found.id, page);
+    const read = await readResult(db, context.actor, context.workspaceId, found.id, page);
+    return { ...read, executionId: found.executionId, tables: found.tables };
   }
 
   async function failedQueries(context: ToolContext): Promise<number> {
@@ -223,9 +235,8 @@ export function analystTools(data: DataDeps): RunTool[] {
           context.workspaceId,
           dataSourceId,
           statement,
-          { signal: context.signal },
+          { signal: context.signal, recorded: context.addQueryExecution },
         );
-        await context.addQueryExecution(report.executionId);
         const { outcome, resultId, rowCount, truncated, error } = report;
         if (!resultId) return { outcome, error };
         const { columns } = await readOwn(context, resultId, { offset: 0, limit: 0 });
@@ -263,6 +274,7 @@ export function analystTools(data: DataDeps): RunTool[] {
         if (source.modelSharing !== 'schema_and_results') {
           return { ...summary, data: { columns: page.columns }, note: NOT_SHARED };
         }
+        await context.addRowExecution(page.executionId);
         let size = 0;
         const end = page.rows.findIndex((row) => {
           size += JSON.stringify(row).length;
@@ -301,9 +313,10 @@ export function analystTools(data: DataDeps): RunTool[] {
           await checkAnswer(program, async (resultId) => {
             try {
               const found = await readOwn(context, resultId, { offset: 0, limit: 0 });
+              if (found.tables.length === 0) throw NO_TABLE_READ;
               return { columns: found.columns, rowCount: found.totalRows };
             } catch (error) {
-              if (error instanceof AppError) return undefined;
+              if (error instanceof AppError && error !== NO_TABLE_READ) return undefined;
               throw error;
             }
           });

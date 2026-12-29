@@ -9,6 +9,11 @@ export type Progress = { started: boolean; restarted: boolean; steps: Step[] };
 
 export const NO_PROGRESS: Progress = { started: false, restarted: false, steps: [] };
 
+/** `over` once no more events will come. */
+type Followed = { progress: Progress; connected: boolean; over: boolean };
+
+const NOT_FOLLOWED: Followed = { progress: NO_PROGRESS, connected: true, over: false };
+
 /** A new attempt replaces what an earlier one showed. */
 export function progress(before: Progress, { attempt, event }: StoredRunEvent): Progress {
   switch (event.type) {
@@ -38,10 +43,7 @@ export function progress(before: Progress, { attempt, event }: StoredRunEvent): 
 
 /** The progress of the active run. `onEnd` is called once it can be read as ended. */
 export function useRunEvents(place: Place, runId: string | undefined, onEnd: () => void) {
-  const [state, setState] = useState<{ runId?: string; progress: Progress; connected: boolean }>({
-    progress: NO_PROGRESS,
-    connected: true,
-  });
+  const [state, setState] = useState<Followed & { runId?: string }>(NOT_FOLLOWED);
   const ended = useRef(onEnd);
   ended.current = onEnd;
   const { organizationId, workspaceId } = place;
@@ -49,19 +51,22 @@ export function useRunEvents(place: Place, runId: string | undefined, onEnd: () 
   useEffect(() => {
     if (!runId) return;
     const stop = new AbortController();
-    setState({ runId, progress: NO_PROGRESS, connected: true });
+    setState({ runId, ...NOT_FOLLOWED });
     followEvents({ organizationId, workspaceId }, runId, {
       signal: stop.signal,
       onEvent: (stored) =>
         setState((now) => ({ ...now, progress: progress(now.progress, stored) })),
       onConnection: (connected) => setState((now) => ({ ...now, connected })),
-    }).then(
-      () => !stop.signal.aborted && ended.current(),
+    })
       // Access was refused: reading the conversation again says why.
-      () => !stop.signal.aborted && ended.current(),
-    );
+      .catch(() => {})
+      .then(() => {
+        if (stop.signal.aborted) return;
+        ended.current();
+        setState((now) => ({ ...now, over: true }));
+      });
     return () => stop.abort();
   }, [organizationId, workspaceId, runId]);
 
-  return state.runId === runId ? state : { progress: NO_PROGRESS, connected: true };
+  return state.runId === runId ? state : NOT_FOLLOWED;
 }

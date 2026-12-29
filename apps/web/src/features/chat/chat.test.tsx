@@ -281,6 +281,29 @@ describe('while an answer is made', () => {
     expect(screen.queryByText(words.reconnecting)).toBeNull();
   });
 
+  test('an answer that could not be fetched at the end is fetched again', async () => {
+    const at = await workspace();
+    const { conversation, run } = await asks(at, 'How many orders?');
+    thread(at.place, conversation.id);
+    await see(words.steps.waiting);
+    const through = globalThis.fetch;
+    let missed = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (missed === 0 && new Request(input, init).url.endsWith(conversation.id)) {
+        missed += 1;
+        return new Response('', { status: 502 });
+      }
+      return through(input, init);
+    }) as typeof fetch;
+    try {
+      await work(run.id, [tool('answer', { limit: 'Nothing to count.' })]);
+      await see('Nothing to count.');
+      expect(missed).toBe(1);
+    } finally {
+      globalThis.fetch = through;
+    }
+  });
+
   test('a clarifying question is answered in place', async () => {
     const at = await workspace();
     const { conversation, run } = await asks(at, 'How are sales?');

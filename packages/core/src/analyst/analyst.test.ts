@@ -367,6 +367,97 @@ for (const [name, change] of Object.entries(changes)) {
   });
 }
 
+for (const [name, change] of Object.entries(changes)) {
+  if (name === 'a result expires') continue;
+  test(`after ${name}, what earlier answers said about the rows stays here`, async () => {
+    const at = await setup();
+    const { ask, query, read, source } = at;
+    const saying = (m: () => Model, text: string) =>
+      call(
+        'answer',
+        later(() => ({
+          program: `root = Stack([note, rows])\nnote = Text("${text}")\nrows = DataTable("${resultId(m())}")`,
+        })),
+      );
+    const limit = (text: string) => turns(call('answer', { limit: text }));
+    await ask('Who is first?', (m) =>
+      turns(query(), read(m), saying(m, `The first is ${ROWS[0]}.`)),
+    );
+    // Said again from the conversation alone, with no query of its own.
+    const again = await ask('Say it again?', () => limit(`It was ${ROWS[0]}.`));
+    expect(sent(again.model)).toContain(ROWS[0] ?? '');
+
+    await change(at);
+    const next = await ask('And now?', () => limit('A new start.'));
+    expect(sent(next.model)).toContain('Who is first?');
+    expect(sent(next.model)).toContain('withheld');
+    expect(sent(next.model)).not.toContain(ROWS[0] ?? '');
+
+    // What came after the change is remembered, and allowing it again brings the rest back.
+    const later1 = await ask('Still there?', () => limit('Yes.'));
+    expect(sent(later1.model)).toContain('A new start.');
+    expect(sent(later1.model)).not.toContain(ROWS[0] ?? '');
+    await setAllowedTables(at.data.db, at.at.admin, at.at.workspaceId, source.id, [
+      { schema: 'shop', name: 'customers' },
+    ]);
+    await updateDataSource(at.data, at.at.admin, at.at.workspaceId, source.id, {
+      modelSharing: 'schema_and_results',
+    });
+    const back = await ask('And then?', () => limit('Yes.'));
+    expect(sent(back.model)).toContain(ROWS[0] ?? '');
+  });
+}
+
+test('under schema only, a later question still sees the earlier statement', async () => {
+  const { ask, query, answer } = await setup({ sharing: 'schema_only' });
+  await ask('Who are our customers?', (m) => turns(query(), answer(m)));
+  const { model } = await ask('Only the first?', () => turns(call('answer', { limit: 'No.' })));
+  expect(sent(model)).toContain(SELECT);
+});
+
+test('a number that no table backs is no answer', async () => {
+  const { ask, query } = await setup();
+  const { run, model } = await ask('Revenue?', (m) =>
+    turns(
+      query('select 9000000 as revenue'),
+      call(
+        'answer',
+        later(() => ({
+          program: `root = Stack([card])\ncard = MetricCard("Revenue", "${resultId(m())}", "revenue", 0)`,
+        })),
+      ),
+      call('answer', { limit: 'I cannot tell.' }),
+    ),
+  );
+  expect(toolResults(model)[1]).toContain('read no table');
+  expect(run.answer).toContain('I cannot tell.');
+});
+
+test('one model turn cannot run queries without end', async () => {
+  const { ask, query } = await setup();
+  const { run } = await ask('Everything', () => [
+    { steps: Array.from({ length: 60 }, () => query('select id from shop.customers')) },
+  ]);
+  expect(run).toMatchObject({ status: 'failed', errorCode: 'step_limit' });
+  expect(run.queryExecutionIds).toHaveLength(DEFAULT_RUN_LIMITS.toolCallLimit);
+});
+
+test('a query that fails inside DataPilot is on the record of its run', async () => {
+  const { ask, query, data } = await setup();
+  const { network } = data;
+  data.network = async () => {
+    throw new Error('broken');
+  };
+  try {
+    const { run } = await ask('Customers', () =>
+      turns(query(), call('answer', { limit: 'It broke.' })),
+    );
+    expect(run.queryExecutionIds).toHaveLength(1);
+  } finally {
+    data.network = network;
+  }
+});
+
 test('a run on SQL Server, end to end', async () => {
   const sqlServer = await createSqlServerFixture();
   try {

@@ -59,6 +59,7 @@ CREATE TABLE "agent_runs" (
 	"output_tokens" integer DEFAULT 0 NOT NULL,
 	"knowledge_version_ids" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"query_execution_ids" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"row_execution_ids" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"started_at" timestamp with time zone,
 	"finished_at" timestamp with time zone,

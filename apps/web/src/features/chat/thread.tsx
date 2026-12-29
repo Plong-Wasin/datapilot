@@ -113,9 +113,18 @@ export function Thread({
   const content = useRef<HTMLDivElement>(null);
   const toEnd = useFollowBottom(content, loaded.data !== undefined);
 
-  // Back from sleep or a lost network: what happened meanwhile is read again.
   const reload = useRef(loaded.reload);
   reload.current = loaded.reload;
+
+  // Its events are over but it still reads as running: the read at the end failed, or was early.
+  const stuck = active !== undefined && events.over;
+  useEffect(() => {
+    if (!stuck) return;
+    const timer = setInterval(() => void reload.current(), 2000);
+    return () => clearInterval(timer);
+  }, [stuck]);
+
+  // Back from sleep or a lost network: what happened meanwhile is read again.
   useEffect(() => {
     const again = () => void reload.current();
     window.addEventListener('online', again);

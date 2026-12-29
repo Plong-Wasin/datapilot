@@ -1,5 +1,5 @@
 {
-  "id": "637cb74d-5a37-46d3-abad-d57c23ab236f",
+  "id": "634917ef-ee4b-4503-99d1-09daeb8214eb",
   "prevId": "83f0a103-5917-44d1-b4f5-dac1c2ba42a4",
   "version": "7",
   "dialect": "postgresql",
@@ -1860,6 +1860,13 @@
         },
         "query_execution_ids": {
           "name": "query_execution_ids",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "row_execution_ids": {
+          "name": "row_execution_ids",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true,

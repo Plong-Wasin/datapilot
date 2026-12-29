@@ -51,7 +51,11 @@ export async function executeQuery(
   workspaceId: string,
   dataSourceId: string,
   statement: string,
-  options: { signal?: AbortSignal } = {},
+  options: {
+    signal?: AbortSignal;
+    /** Called once the execution is on record, before anything else can fail. */
+    recorded?: (executionId: string) => Promise<void>;
+  } = {},
 ): Promise<ExecutionReport> {
   const { db, limits } = deps;
   const workspace = await requireWorkspace(db, actor, workspaceId);
@@ -76,6 +80,7 @@ export async function executeQuery(
     actorUserId: actor.userId,
     sql: statement.slice(0, MAX_RECORDED_SQL).replaceAll('\0', '').toWellFormed(),
   });
+  await options.recorded?.(executionId);
 
   let tables: TableName[] = [];
   const finish = async (
