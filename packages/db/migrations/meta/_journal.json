@@ -61,15 +61,8 @@
     {
       "idx": 8,
       "version": "7",
-      "when": 1798554014848,
-      "tag": "0008_open_punisher",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "7",
-      "when": 1798554336916,
-      "tag": "0009_famous_masque",
+      "when": 1798554865890,
+      "tag": "0008_cynical_vanisher",
       "breakpoints": true
     }
   ]

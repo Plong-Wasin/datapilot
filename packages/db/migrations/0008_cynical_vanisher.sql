@@ -11,6 +11,7 @@ CREATE TABLE "report_results" (
 	"columns" text NOT NULL,
 	"rows" text NOT NULL,
 	"truncated" boolean NOT NULL,
+	"ran_at" timestamp with time zone NOT NULL,
 	CONSTRAINT "report_results_report_id_result_id_pk" PRIMARY KEY("report_id","result_id")
 );
 --> statement-breakpoint

@@ -186,10 +186,8 @@ async function names(db: Executor, userIds: (string | null)[]) {
 }
 
 /** When the data shown was read: the oldest of the results. */
-function dataAt(report: Report, results: Pick<StoredResult, 'ranAt'>[]): Date | null {
-  const times = results.map((each) =>
-    (each.ranAt ?? report.refreshedAt ?? report.createdAt).getTime(),
-  );
+function dataAt(results: Pick<StoredResult, 'ranAt'>[]): Date | null {
+  const times = results.map((each) => each.ranAt.getTime());
   return times.length === 0 ? null : new Date(Math.min(...times));
 }
 
@@ -222,10 +220,7 @@ export async function listReports(db: Db, actor: Actor, workspaceId: string) {
     refreshedAt: report.refreshedAt,
     dataAt: hidden.has(report.id)
       ? null
-      : dataAt(
-          report,
-          results.filter((each) => each.reportId === report.id),
-        ),
+      : dataAt(results.filter((each) => each.reportId === report.id)),
     timeZone: workspace.timeZone,
     hidden: hidden.get(report.id) ?? null,
   }));
@@ -257,7 +252,7 @@ export async function getReport(db: Db, actor: Actor, workspaceId: string, repor
     createdAt: report.createdAt,
     refreshedAt: report.refreshedAt,
     refreshedByName: name(report.refreshedByUserId),
-    dataAt: hidden ? null : dataAt(report, results),
+    dataAt: hidden ? null : dataAt(results),
     timeZone: workspace.timeZone,
     /** As the answer was counted: a later change of the workspace's zone moves no row. */
     countedIn: report.timeZone,

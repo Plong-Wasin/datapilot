@@ -1,5 +1,5 @@
 {
-  "id": "d9f0545d-9afe-4bbb-95a5-5c6abeac2de0",
+  "id": "825cc8c5-4b31-43b9-9d5c-251e738f7c23",
   "prevId": "1420f805-0f07-403b-8b8e-a9df93ad0c56",
   "version": "7",
   "dialect": "postgresql",
@@ -1799,6 +1799,12 @@
         "truncated": {
           "name": "truncated",
           "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ran_at": {
+          "name": "ran_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
         }
