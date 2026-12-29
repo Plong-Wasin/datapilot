@@ -1,0 +1,19 @@
+{
+  "name": "@datapilot/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "bun build src/index.ts --target=bun --packages=external --outdir=dist",
+    "start": "bun dist/index.js",
+    "dev": "bun --watch --env-file=../../.env src/index.ts"
+  },
+  "dependencies": {
+    "@datapilot/contracts": "workspace:*",
+    "@datapilot/core": "workspace:*",
+    "@datapilot/db": "workspace:*",
+    "bullmq": "6.9.6",
+    "ioredis": "6.2.0"
+  }
+}

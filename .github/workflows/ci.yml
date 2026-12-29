@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TEST_DATABASE_URL: postgres://datapilot:datapilot-dev-only@127.0.0.1:5442/postgres
+      TEST_REDIS_URL: redis://127.0.0.1:6389
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: datapilot
+          POSTGRES_PASSWORD: datapilot-dev-only
+        ports: ["5442:5432"]
+        options: >-
+          --health-cmd "pg_isready -U datapilot" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:alpine
+        ports: ["6389:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-retries 20
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Datapilot_Dev_Only1
+        ports: ["14339:1433"]
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Datapilot_Dev_Only1 -Q 'select 1'"
+          --health-interval 10s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run typecheck
+      - name: Test the SQL parser service
+        run: docker build --target test apps/sql-parser
+      - name: Start the SQL parser for the guard tests
+        run: |
+          docker build -t datapilot-sql-parser apps/sql-parser
+          docker run -d -p 127.0.0.1:58080:8080 datapilot-sql-parser
+          curl --retry 30 --retry-delay 1 --retry-all-errors -fsS http://127.0.0.1:58080/health
+      - run: bun run test
+      - run: bun run build
+      - run: docker compose config -q
+      - run: docker compose --profile test config -q
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - run: ./docker/setup.sh
+      - name: Build and start the stack with the sample
+        run: docker compose --profile sample up --build --wait
+      - run: bun docker/smoke.ts
+      - run: ./docker/check-images.sh
+      - name: Restart and check that the data is still there
+        run: |
+          docker compose down
+          docker compose up --wait
+          bun docker/smoke.ts --verify
+      - name: Remove everything and check that nothing is left
+        run: |
+          docker compose down -v
+          test -z "$(docker ps -aq --filter label=com.docker.compose.project=datapilot)"
+          test -z "$(docker volume ls -q --filter label=com.docker.compose.project=datapilot)"
+          test -z "$(docker network ls -q --filter label=com.docker.compose.project=datapilot)"
+      - name: Logs
+        if: failure()
+        run: docker compose logs --no-color

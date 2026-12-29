@@ -1,0 +1,115 @@
+# DataPilot
+
+An analytics workspace where people ask questions about their own databases in natural language, and answers rest on business knowledge that people approve.
+
+## Tenancy
+
+**Organization**:
+The company or unit that owns everything in DataPilot. All data belongs to exactly one.
+_Avoid_: Tenant, account, company
+
+**Workspace**:
+A team's area inside an organization, holding its data sources, knowledge and conversations.
+_Avoid_: Project, team
+
+**Member**:
+A person who belongs to an organization. Access to a workspace is granted separately.
+_Avoid_: Seat
+
+**Invitation**:
+A single-use offer to join an organization with a given role, meant for one email address.
+_Avoid_: Invite (as a noun)
+
+**Audit entry**:
+A lasting record that an actor changed something: who, what and when, never the values.
+_Avoid_: Log, history
+
+**Actor**:
+The person on whose behalf an action happens, together with their current roles. An agent run acts for its actor and can never do more than them.
+_Avoid_: Caller, principal
+
+## Data
+
+**Data source**:
+A connection to one customer database, belonging to one workspace.
+_Avoid_: Connection, database (when the saved connection is meant)
+
+**Customer database**:
+The outside database a data source points to. DataPilot only reads it.
+_Avoid_: Target, warehouse
+
+**Connector**:
+The part that knows how to talk to one kind of database.
+_Avoid_: Driver, adapter
+
+**Schema snapshot**:
+The tables, columns and foreign keys found in a customer database at one moment.
+_Avoid_: Metadata, catalog
+
+**Schema sync**:
+Reading the customer database to make a new schema snapshot.
+_Avoid_: Refresh, import
+
+**Allowed table**:
+A table that a workspace admin opened for questions. A table that is not allowed is invisible to analysis.
+_Avoid_: Enabled table, visible table
+
+**Schema difference**:
+What changed between one schema snapshot and the one before it.
+_Avoid_: Diff, migration
+
+**Model sharing**:
+The choice, made for each data source, of what may reach a model provider: the schema only, or the schema and result rows.
+_Avoid_: AI access, data policy
+
+**Query execution**:
+One attempt to run one statement against a data source, refused attempts included.
+_Avoid_: Job, query run
+
+**Query result**:
+The rows a query execution returned, kept under an id that answers refer to.
+_Avoid_: Dataset, output
+
+## Knowledge
+
+**Knowledge item**:
+One piece of business understanding, such as a term, a rule, a metric or a relationship, with a type and a scope.
+_Avoid_: Document, fact, entry
+
+**Knowledge version**:
+The content of a knowledge item at one point. An approved version never changes.
+_Avoid_: Revision, draft (as a noun for the content)
+
+**Scope**:
+Where a knowledge item applies: the whole organization, one workspace or one data source.
+_Avoid_: Level
+
+**Proposal**:
+A suggested new knowledge item or new version, with evidence and confidence, waiting for a person's decision.
+_Avoid_: Suggestion, recommendation
+
+**Approve**:
+A person's decision that a knowledge version is true and may be used in analysis. Only people approve.
+_Avoid_: Verify, confirm, publish
+
+**Origin**:
+How a knowledge version came to exist: written by a person, inferred by AI, discovered in a database, or imported.
+_Avoid_: Source (it reads as data source)
+
+## Analysis
+
+**Conversation**:
+A thread of questions and answers between a member and the analyst agent in one workspace.
+_Avoid_: Chat, session
+
+**Agent run**:
+The work done to answer one message, from question to finished answer.
+_Avoid_: Job, execution
+
+**Run event**:
+One recorded step of an agent run, in order.
+_Avoid_: Log line
+
+**Answer**:
+What an agent run shows the member: text and components that refer to query results and to the knowledge used.
+_Avoid_: Response, output

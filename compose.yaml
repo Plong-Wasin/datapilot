@@ -1,0 +1,245 @@
+name: datapilot
+
+# What the API, the worker and the migration run with. Secrets come from .env (docker/setup.sh);
+# without them these services refuse to start.
+x-app-env: &app-env
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  APP_URL: ${APP_URL:-http://localhost:${WEB_PORT:-3001}}
+  DATABASE_URL: postgres://datapilot:${POSTGRES_PASSWORD:-datapilot-dev-only}@postgres:5432/datapilot
+  REDIS_URL: redis://redis:6379
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+  ENCRYPTION_KEY_ID: ${ENCRYPTION_KEY_ID:-1}
+  ENCRYPTION_OLD_KEYS: ${ENCRYPTION_OLD_KEYS:-}
+  SQL_PARSER_URL: http://sql-parser:8080
+  # The sample database's one address, and whatever the operator adds. Never a range that holds
+  # PostgreSQL, Redis or the parser.
+  DATASOURCE_ALLOWED_ADDRESSES: ${SAMPLE_DB_ADDRESS:-10.213.77.18}${DATASOURCE_ALLOWED_ADDRESSES:+,${DATASOURCE_ALLOWED_ADDRESSES}}
+  RESULT_TTL_SECONDS: ${RESULT_TTL_SECONDS:-86400}
+  QUERY_CONCURRENCY: ${QUERY_CONCURRENCY:-4}
+
+x-hardened: &hardened
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-after-migration: &after-migration
+  migrate:
+    condition: service_completed_successfully
+  postgres:
+    condition: service_healthy
+  redis:
+    condition: service_healthy
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: datapilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-datapilot-dev-only}
+      POSTGRES_DB: datapilot
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5442}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "datapilot", "-d", "datapilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6389}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mssql:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    profiles: ["test"]
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Datapilot_Dev_Only1}
+    ports:
+      - "127.0.0.1:${MSSQL_PORT:-14339}:1433"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "select 1"',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    <<: *hardened
+    build:
+      context: .
+      target: api
+    command: ["bun", "packages/db/src/migrate-cli.ts"]
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *hardened
+    build:
+      context: .
+      target: api
+    environment:
+      <<: *app-env
+      API_HOST: 0.0.0.0
+      API_PORT: "3000"
+      # Written by docker/setup.sh with the sample settings. Empty: no sample is offered.
+      SAMPLE_DATA_SOURCE_URL: ${SAMPLE_DATA_SOURCE_URL:-}
+      # Only the web server's x-forwarded-for is believed, and what it passes on from the
+      # operator's own reverse proxy.
+      TRUSTED_PROXIES: ${WEB_ADDRESS:-10.213.77.2}${REVERSE_PROXY_ADDRESSES:+,${REVERSE_PROXY_ADDRESSES}}
+    networks:
+      default:
+      frontend:
+      parser:
+      sample:
+    depends_on:
+      <<: *after-migration
+      sql-parser:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "process.exit((await fetch('http://127.0.0.1:3000/health')).ok ? 0 : 1)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    <<: *hardened
+    build:
+      context: .
+      target: worker
+    environment: *app-env
+    networks: [default, parser, sample]
+    depends_on:
+      <<: *after-migration
+      sql-parser:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bun", "apps/worker/health.ts"]
+      interval: 10s
+      timeout: 8s
+      retries: 10
+
+  web:
+    <<: *hardened
+    build:
+      context: .
+      target: web
+    environment:
+      NODE_ENV: production
+      API_URL: http://api:3000
+      WEB_HOST: 0.0.0.0
+      WEB_PORT: "3001"
+      WEB_TRUSTED_PROXIES: ${REVERSE_PROXY_ADDRESSES:-}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3001}:3001"
+    networks:
+      frontend:
+        ipv4_address: ${WEB_ADDRESS:-10.213.77.2}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "process.exit((await fetch('http://127.0.0.1:3001/sign-in')).ok ? 0 : 1)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # A shop to try DataPilot on. Connect it with host sample-db, database shop, user shop_reader.
+  sample-db:
+    image: pgvector/pgvector:pg17
+    profiles: ["sample"]
+    environment:
+      POSTGRES_USER: shop_admin
+      POSTGRES_PASSWORD: ${SAMPLE_DB_ADMIN_PASSWORD:-}
+      POSTGRES_DB: shop
+      SAMPLE_DB_PASSWORD: ${SAMPLE_DB_PASSWORD:-}
+    volumes:
+      - sample-data:/var/lib/postgresql/data
+      - ./docker/sample:/docker-entrypoint-initdb.d:ro
+    networks:
+      sample:
+        ipv4_address: ${SAMPLE_DB_ADDRESS:-10.213.77.18}
+    healthcheck:
+      # Over TCP: while the data is being loaded the server listens on its socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "shop_admin", "-d", "shop"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Parses T-SQL for the SQL guard. Internal only: it has no published port and no way out.
+  sql-parser:
+    build: apps/sql-parser
+    networks: [parser]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+networks:
+  default:
+  # Fixed addresses, so that one proxy and one sample database can be named exactly. Docker hands
+  # out other addresses from the upper half only.
+  frontend:
+    ipam:
+      config:
+        - subnet: ${FRONTEND_SUBNET:-10.213.77.0/28}
+          ip_range: ${FRONTEND_IP_RANGE:-10.213.77.8/29}
+          # Where the web server sees a reverse proxy that runs on this machine.
+          gateway: ${FRONTEND_GATEWAY:-10.213.77.1}
+  sample:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${SAMPLE_SUBNET:-10.213.77.16/28}
+          ip_range: ${SAMPLE_IP_RANGE:-10.213.77.24/29}
+  parser:
+    internal: true
+
+volumes:
+  postgres-data:
+  redis-data:
+  sample-data:

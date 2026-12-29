@@ -1,0 +1,14 @@
+diff --git a/lib/connection.js b/lib/connection.js
+index fa1a740a801628a5e489ff051e510b016f5ce0ac..ecaaf668de40221e8f7c191bf029736fa1fa1fb6 100644
+--- a/lib/connection.js
++++ b/lib/connection.js
+@@ -3146,6 +3146,9 @@ Connection.prototype.STATE = {
+           // completes the cancellation.
+           this.clearCancelTimer();
+           const sqlRequest = this.request;
++          // DataPilot: the connection was closed while this response was read. Its request has
++          // been answered with ECLOSE, and there is no state left to return to.
++          if (!sqlRequest) return;
+           this.request = undefined;
+           this.releaseRequestController();
+           this.transitionTo(this.STATE.LOGGED_IN);
