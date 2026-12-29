@@ -81,6 +81,7 @@ function Title({
         </Button>
       </div>
       <ErrorText error={action.error} />
+      {children}
     </form>
   );
 }

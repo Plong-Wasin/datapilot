@@ -194,31 +194,34 @@ try {
 
   // A price: what is missing, saving, then the estimate and what is left out of it.
   const named = (message: string, model: string) => fill(message, { model });
-  await button(owner, named(words.setPriceNamed, 'claude-sonnet-5-6')).click();
-  await owner.getByLabel(words.currency, { exact: false }).fill('zz');
+  // The last one is the price list's: the total and the model's row offer the same.
+  const setPrice = (model: string) => button(owner, named(words.setPriceNamed, model)).last();
+  const currency = () => owner.getByLabel(words.currency, { exact: true });
+  await setPrice('claude-sonnet-5-6').click();
+  await owner.getByLabel(words.inputPrice).fill('zz');
   await button(owner, words.savePrice).click();
-  await see(owner, words.badCurrency);
+  await see(owner, words.badAmount);
   await shoot(owner, '05-price-wrong');
   await owner.getByLabel(words.inputPrice).fill('3');
   await owner.getByLabel(words.outputPrice).fill('15');
-  await owner.getByLabel(words.currency, { exact: false }).fill('USD');
+  await currency().selectOption('USD');
   await whileHeld(
     owner,
     '**/usage/prices',
     'PUT',
     () => button(owner, words.savePrice).click(),
     async () => {
-      await owner.locator('form button[type="submit"]:disabled').waitFor();
+      await see(owner, words.saving);
       await shoot(owner, '06-saving-price');
     },
   );
   await see(owner, 'US$');
   await shoot(owner, '07-priced-in-part');
 
-  await button(owner, named(words.setPriceNamed, 'gpt-6-luna')).click();
+  await button(owner, named(words.setPriceNamed, 'gpt-6-luna')).first().click();
   await owner.getByLabel(words.inputPrice).fill('18');
   await owner.getByLabel(words.outputPrice).fill('72');
-  await owner.getByLabel(words.currency, { exact: false }).fill('THB');
+  await currency().selectOption('THB');
   await button(owner, words.savePrice).click();
   await see(owner, 'THB');
   await shoot(owner, '08-two-currencies');
@@ -237,6 +240,25 @@ try {
   await see(owner, words.removeConfirm);
   await shoot(owner, '11-remove-confirm');
   await button(owner, en.app.cancel).first().click();
+  await button(owner, words.removePrice).click();
+  await button(owner, words.removeConfirm).click();
+  await see(owner, fill(words.incomplete, { model: 'gpt-6-luna' }));
+  await shoot(owner, '16-price-removed');
+  // A price small enough that the cost is under a hundredth.
+  await setPrice('gpt-6-luna').click();
+  await owner.getByLabel(words.inputPrice).fill('0.0000001');
+  await owner.getByLabel(words.outputPrice).fill('0.0000001');
+  await currency().selectOption('THB');
+  await button(owner, words.savePrice).click();
+  await see(owner, 'Less than');
+  await shoot(owner, '17-under-a-hundredth');
+  await owner.evaluate(() => localStorage.setItem('datapilot.theme', 'dark'));
+  await owner.reload();
+  await see(owner, words.byModel);
+  await shoot(owner, '18-dark');
+  await owner.evaluate(() => localStorage.setItem('datapilot.theme', 'light'));
+  await owner.reload();
+  await see(owner, words.byModel);
 
   await owner.getByLabel(words.month).selectOption('2026-02');
   await see(owner, 'claude-haiku-5-5');

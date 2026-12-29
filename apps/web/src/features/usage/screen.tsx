@@ -166,7 +166,7 @@ function Estimates({ of, canPrice }: { of: Summed; canPrice: boolean }) {
   return (
     <>
       {of.costs.map(({ currency, amount }) => (
-        <p key={currency} className="font-semibold tabular-nums">
+        <p key={currency} className="font-semibold tabular-nums md:whitespace-nowrap">
           {cost(amount, currency)}
         </p>
       ))}
@@ -438,7 +438,9 @@ function Report(props: {
             cost:
               row.price && row.cost !== null ? (
                 <>
-                  <p className="font-semibold tabular-nums">{cost(row.cost, row.price.currency)}</p>
+                  <p className="font-semibold tabular-nums md:whitespace-nowrap">
+                    {cost(row.cost, row.price.currency)}
+                  </p>
                   <p className="text-sm text-muted-foreground">
                     {priceSentence(words.priceUsed, row.price, language)}
                   </p>
@@ -446,7 +448,16 @@ function Report(props: {
               ) : (
                 <div className="grid gap-1">
                   <p className="text-muted-foreground">{words.noPrice}</p>
-                  {props.canPrice && row.model ? setPrice(row) : null}
+                  {props.canPrice && row.model ? (
+                    <Button
+                      variant="outline"
+                      className="justify-self-start"
+                      aria-label={fill(words.setPriceNamed, { model: row.model })}
+                      onClick={() => setEditing(keyOf(row))}
+                    >
+                      {words.setPrice}
+                    </Button>
+                  ) : null}
                 </div>
               ),
           }))}

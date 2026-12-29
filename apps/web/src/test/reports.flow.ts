@@ -17,6 +17,7 @@ import {
   requestSync,
   runSync,
   setAllowedTables,
+  updateDataSource,
 } from '@datapilot/core';
 import { dataSources, organizationMembers, workspaceMembers } from '@datapilot/db';
 import { createAgentRun, createConversation, createTestDatabase } from '@datapilot/db/testing';
@@ -35,8 +36,10 @@ const WEB_PORT = 5000 + Math.floor(Math.random() * 500);
 const WEB = `http://localhost:${WEB_PORT}`;
 const PASSWORD = 'correct-horse-battery';
 const words = en.reports;
-/** The notice about words older than the rows, without the date it names. */
-const OUTDATED = words.outdated.split('{date}')[0] ?? '';
+/** The notice about words older than the rows. */
+const OUTDATED = words.outdated;
+const rowCount = (count: string) => fill(words.rows.other, { count });
+const downloadTable = (count: string) => fill(words.downloadTable, { rows: rowCount(count) });
 
 const { problems, shoot, person, taken } = flowKit(shots);
 rmSync(shots, { recursive: true, force: true });
@@ -96,6 +99,29 @@ const check = (condition: unknown, what: string) => {
   if (!condition) throw new Error(`Flow failed: ${what}`);
 };
 const notices = (page: Page) => page.getByText(OUTDATED, { exact: false }).count();
+
+/** Refuses the requests that match while `look` sees what the screen says of it. */
+async function refused(
+  page: Page,
+  url: string,
+  method: string,
+  act: () => Promise<unknown>,
+  look: () => Promise<unknown>,
+) {
+  await page.route(url, (route) =>
+    route.request().method() === method
+      ? route.fulfill({ status: 500, json: { error: { code: 'INTERNAL' } } })
+      : route.continue(),
+  );
+  await act();
+  await look();
+  await page.unroute(url);
+}
+
+async function theme(page: Page, value: 'dark' | 'light') {
+  await page.evaluate((chosen) => localStorage.setItem('datapilot.theme', chosen), value);
+  await page.reload();
+}
 
 async function signIn(page: Page, email: string) {
   await page.goto('/sign-in');
@@ -230,7 +256,7 @@ try {
   await button(analyst, words.save).waitFor();
   await see(analyst, 'นครศรีธรรมราช');
   await shoot(analyst, '04-answer-actions');
-  const first = fill(words.downloadNumbered, { number: '1' });
+  const first = downloadTable('3');
   const [file] = await Promise.all([
     analyst.waitForEvent('download'),
     button(analyst, first).click(),
@@ -241,10 +267,60 @@ try {
   await button(analyst, words.save).click();
   await see(analyst, words.shares);
   await shoot(analyst, '05-save-form');
-  await button(analyst, words.saveConfirm).click();
+  await refused(
+    analyst,
+    '**/reports',
+    'POST',
+    () => button(analyst, words.saveConfirm).click(),
+    async () => {
+      await see(analyst, en.errors.generic);
+      await shoot(analyst, '26-save-failed');
+    },
+  );
+  await whileHeld(
+    analyst,
+    '**/reports',
+    'POST',
+    () => button(analyst, words.saveConfirm).click(),
+    async () => {
+      await analyst
+        .locator('main form button[type="submit"]:disabled')
+        .filter({ hasText: words.saveConfirm })
+        .waitFor();
+      await shoot(analyst, '27-saving');
+    },
+  );
   await see(analyst, words.saved);
   await shoot(analyst, '06-saved');
-  await analyst.getByRole('link', { name: words.open }).click();
+  await whileHeld(
+    analyst,
+    '**/csv',
+    'GET',
+    async () => {
+      await analyst.goto(chat);
+      await button(analyst, first).click();
+    },
+    async () => {
+      await analyst.locator('main button:disabled').filter({ hasText: first }).waitFor();
+      await shoot(analyst, '28-downloading');
+    },
+  );
+  await analyst.goto(base);
+  await analyst.getByRole('link', { name: 'ลูกค้าของเรามีใครบ้าง และสั่งซื้ออะไรล่าสุด' }).click();
+  await button(analyst, words.refresh).waitFor();
+  const firstUrl = analyst.url();
+  await viewer.goto(firstUrl);
+  await see(viewer, words.askSaver);
+  await see(viewer, 'นครศรีธรรมราช');
+  await shoot(viewer, '29-never-refreshed-viewer');
+  await theme(viewer, 'dark');
+  await see(viewer, 'นครศรีธรรมราช');
+  await shoot(viewer, '30-dark-report');
+  await theme(viewer, 'light');
+  // A Thai title under an English interface.
+  await viewer.locator('main h1').waitFor();
+  const wrap = await viewer.locator('main h1').evaluate((h1) => getComputedStyle(h1).textWrapStyle);
+  check(wrap !== 'balance', `a Thai heading is balanced: ${wrap}`);
   await button(analyst, words.refresh).waitFor();
   await see(analyst, 'นครศรีธรรมราช');
   const reportUrl = analyst.url();
@@ -274,12 +350,26 @@ try {
   await customer.admin.query('alter table shop.orders rename column amount to total');
 
   await button(analyst, words.rename).click();
+  await analyst.getByLabel(words.name).fill('');
+  await shoot(analyst, '31-rename-empty');
+  await analyst.getByLabel(words.name).fill('ชื่อที่บันทึกไม่ได้');
+  await refused(
+    analyst,
+    '**/reports/*',
+    'PATCH',
+    () => button(analyst, en.app.save).click(),
+    async () => {
+      await see(analyst, en.errors.generic);
+      await shoot(analyst, '32-rename-failed');
+    },
+  );
   await analyst.getByLabel(words.name).fill('ลูกค้าและคำสั่งซื้อล่าสุด');
   await shoot(analyst, '12-rename');
   await button(analyst, en.app.save).click();
   await heading(analyst, 'ลูกค้าและคำสั่งซื้อล่าสุด');
   await button(analyst, words.delete).click();
-  await see(analyst, words.deleteConsequence);
+  const consequence = fill(words.deleteConsequence, { title: 'ลูกค้าและคำสั่งซื้อล่าสุด' });
+  await see(analyst, consequence);
   await shoot(analyst, '13-delete-confirm');
   await button(analyst, en.app.cancel).click();
 
@@ -349,24 +439,118 @@ try {
   await see(analyst, MESSAGES.en.truncated);
   await see(analyst, words.madeUp);
   await shoot(analyst, '20-truncated-sample');
+  const cutLabel = fill(words.downloadCut, { rows: rowCount('1,000') });
   const [cut] = await Promise.all([
     analyst.waitForEvent('download'),
-    button(analyst, words.download).click(),
+    button(analyst, cutLabel).click(),
   ]);
   check(cut.suggestedFilename() === 'Every order-first-1000-rows.csv', cut.suggestedFilename());
 
   // Refused while the screen still offers it.
   await allow(['customers']);
-  await button(analyst, words.download).click();
-  await see(analyst, en.errors.NOT_FOUND);
+  await button(analyst, cutLabel).click();
+  await see(analyst, words.downloadRefused.report);
   await shoot(analyst, '21-download-refused');
   await allow(['customers', 'orders']);
   await analyst.reload();
   await button(analyst, words.delete).click();
-  await button(analyst, words.deleteConfirm).click();
+  await refused(
+    analyst,
+    '**/reports/*',
+    'DELETE',
+    () => button(analyst, words.deleteConfirm).click(),
+    async () => {
+      await see(analyst, en.errors.generic);
+      await shoot(analyst, '33-delete-failed');
+    },
+  );
+  await button(analyst, words.delete).click();
+  await whileHeld(
+    analyst,
+    '**/reports/*',
+    'DELETE',
+    () => button(analyst, words.deleteConfirm).click(),
+    async () => {
+      await analyst.locator('main button:disabled').filter({ hasText: words.delete }).waitFor();
+      await shoot(analyst, '34-deleting');
+    },
+  );
   await heading(analyst, words.title);
   await see(analyst, 'ลูกค้าและคำสั่งซื้อล่าสุด');
   await shoot(analyst, '22-after-delete');
+
+  // A chart, a single number and a title far longer than a line.
+  const shown = await executeQuery(
+    data,
+    analystActor,
+    workspaceId,
+    source.id,
+    'select name, id from shop.customers order by id',
+  );
+  const figures = await createConversation(db, {
+    organizationId,
+    workspaceId,
+    authorUserId: analystId,
+    title: 'Chart and number',
+  });
+  await createAgentRun(db, figures, {
+    status: 'completed',
+    question:
+      'รายงานสรุปลูกค้าและคำสั่งซื้อของสำนักงานไปรษณีย์ทุกจังหวัดในเขตภาคใต้ตอนบนประจำไตรมาสที่สามของปีงบประมาณ',
+    answer: [
+      'root = Stack([m, c])',
+      `m = MetricCard("ลูกค้าคนแรก", "${shown.resultId}", "id", 0)`,
+      `c = Chart("bar", "${shown.resultId}", "name", ["id"], "ลูกค้า")`,
+    ].join('\n'),
+    queryExecutionIds: [shown.executionId],
+  });
+  await analyst.goto(`/o/${organizationId}/w/${workspaceId}/conversations/${figures.id}`);
+  await button(analyst, words.save).waitFor();
+  await see(analyst, 'นครศรีธรรมราช');
+  await shoot(analyst, '35-answer-chart-number');
+  await button(analyst, words.save).click();
+  await button(analyst, words.saveConfirm).click();
+  await analyst.getByRole('link', { name: words.open }).click();
+  await see(analyst, 'นครศรีธรรมราช');
+  await shoot(analyst, '36-report-chart-long-title');
+  await analyst.goto(base);
+  await see(analyst, 'ไตรมาสที่สาม');
+  await shoot(analyst, '37-list-long-title');
+
+  await refused(
+    viewer,
+    '**/api/**/reports',
+    'GET',
+    () => viewer.goto(base),
+    async () => {
+      await see(viewer, en.errors.generic);
+      await shoot(viewer, '38-list-load-failed');
+    },
+  );
+  await refused(
+    viewer,
+    '**/api/**/reports/*',
+    'GET',
+    () => viewer.goto(reportUrl),
+    async () => {
+      await see(viewer, en.errors.generic);
+      await shoot(viewer, '39-report-load-failed');
+    },
+  );
+
+  await updateDataSource(data, owner, workspaceId, source.id, {
+    host: reader.host === 'localhost' ? '127.0.0.1' : 'localhost',
+    port: reader.port,
+    database: reader.database,
+    user: reader.user,
+    password: reader.password,
+  });
+  await requestSync(data, queue, owner, workspaceId, source.id);
+  await runSync(data, syncId, { lastAttempt: true });
+  await allow(['customers', 'orders']);
+  await viewer.goto(reportUrl);
+  await see(viewer, words.hidden.data_source_changed);
+  await shoot(viewer, '40-hidden-source-changed');
 
   await deleteDataSource(db, owner, workspaceId, source.id);
   await viewer.goto(reportUrl);

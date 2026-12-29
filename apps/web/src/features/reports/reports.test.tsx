@@ -270,6 +270,8 @@ test('a viewer reads the rows and can download them, and can change nothing', as
   await see('Ann');
   await see('Saved by Ann Analyst');
   await see(words.askSaver);
+  // A Thai title is marked as Thai in an English interface too, so it is not wrapped as balanced.
+  expect(screen.getByRole('heading', { level: 1 }).getAttribute('lang')).toBe('th');
   await screen.findByRole('button', { name: TABLE }, { timeout: 8000 });
   for (const name of [words.refresh, words.rename, words.delete]) expect(button(name)).toBeNull();
   expect(screen.queryByText('select name from', { exact: false })).toBeNull();
@@ -290,6 +292,8 @@ test('the author refreshes, renames and deletes, and the screen says who refresh
   await see('Zed');
   await see('Refreshed by Ann Analyst');
   await press(words.rename);
+  // The age of the data stays in sight while the name is typed.
+  expect(screen.queryByText(/^Data as of/) === null).toBe(false);
   fireEvent.change(screen.getByLabelText(words.name), { target: { value: 'Buyers' } });
   await press(en.app.save);
   await screen.findByRole('heading', { name: 'Buyers' });
