@@ -11,6 +11,7 @@ import { type Browser, type BrowserContext, chromium, type Page } from 'playwrig
 import { createAuth } from '../../../api/src/auth/index.ts';
 import { en } from '../i18n/en';
 import { th } from '../i18n/th';
+import { dataDeps } from './data-deps';
 
 const root = new URL('../../', import.meta.url).pathname;
 const shots = process.env.SHOTS_DIR ?? `${root}../../.local/screenshots/06-web-shell`;
@@ -138,6 +139,7 @@ const api = createApi({
   logger: createLogger({ write: () => {} }),
   checkDatabase: database.ping,
   checkRedis: async () => {},
+  ...dataDeps(database),
   db: database.db,
   auth,
   appUrl: WEB,

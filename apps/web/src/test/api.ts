@@ -4,6 +4,7 @@ import { createApi } from '@datapilot/api';
 import { createLogger } from '@datapilot/core';
 import { createTestDatabase, unique } from '@datapilot/db/testing';
 import { createAuth } from '../../../api/src/auth/index.ts';
+import { dataDeps } from './data-deps';
 import { APP_ORIGIN } from './dom';
 
 export const PASSWORD = 'correct-horse-battery';
@@ -19,6 +20,7 @@ export async function startApi() {
     logger: createLogger({ write: () => {} }),
     checkDatabase: database.ping,
     checkRedis: async () => {},
+    ...dataDeps(database),
     db: database.db,
     auth,
     appUrl: APP_ORIGIN,
