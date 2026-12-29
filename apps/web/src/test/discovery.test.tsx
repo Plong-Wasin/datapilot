@@ -295,6 +295,18 @@ describe('discovery', () => {
 const SALES = 'select sum(total) from shop.orders';
 const NET = 'select sum(total) - 1 from shop.orders';
 
+describe('before a search', () => {
+  test('says which tables are looked at, not how often the model is called', async () => {
+    const at = await world();
+    await at.chooseModel();
+    discovery(at, 'analyst');
+    await see(fill(d.scope, { name: 'Shop', tables: '1' }));
+    expect(d.scope).not.toContain('{calls}');
+    expect(d.progress).not.toContain('{calls}');
+    expect((await see(d.sent))?.closest('[data-note]')).not.toBeNull();
+  });
+});
+
 describe('conflicts', () => {
   const list = (at: World, who: keyof World['access']) => {
     at.as(who);
@@ -306,14 +318,18 @@ describe('conflicts', () => {
     await at.metric('Net sales', SALES);
     await at.metric('net-SALES.', NET);
     list(at, 'admin');
-    await see(c.title);
     await see(c.reasons.metric_sql);
+    const summary = await see(c.one);
+    expect(summary?.closest('details')?.open).toBe(false);
     await see(SALES);
     await see(NET);
+    // Each entry of the conflict is a box of its own, with its own actions.
+    const boxes = [...document.querySelectorAll('[data-entry]')];
+    expect(boxes.map((each) => each.querySelectorAll('button').length)).toEqual([1, 1]);
     screen.getByRole('link', { name: fill(c.change, { name: 'Net sales' }) });
     await press(fill(c.deprecateNamed, { name: 'net-SALES.' }));
     await press(words.deprecateConfirm);
-    await waitFor(() => expect(screen.queryByText(c.title) === null).toBe(true), { timeout: 5000 });
+    await waitFor(() => expect(screen.queryByText(c.one) === null).toBe(true), { timeout: 5000 });
   });
 
   test('a viewer sees them without actions', async () => {
@@ -349,11 +365,10 @@ describe('conflicts', () => {
       knowledgeApi(at.place).post({ ...term, body: 'Here.', save: 'approve' } as never),
     );
     const said = fill(c.overrides, { item: 'Basket', other: 'Basket' });
+    // An override is normal: the row says it, and nothing stands above the list.
     list(at, 'viewer');
-    await see(said);
-    // Both are called the same, so each says where it applies.
-    await see(words.whole);
-    await see(words.thisWorkspace);
+    await see(words.overridden);
+    expect(screen.queryByText(c.title)).toBeNull();
     cleanup();
     show(<KnowledgeItem place={at.place} itemId={near.id} access={at.access.viewer} nav={nav} />);
     await see(said);

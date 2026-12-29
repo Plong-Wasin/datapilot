@@ -168,9 +168,9 @@ try {
       body,
       save: 'approve',
     });
-  const netSales = await define('Net sales', 'Sales before refunds.');
-  const basket = await define('Basket', 'Everything in one order.');
-  const wide = await define('Customer', 'Anyone who ordered once.', 'organization');
+  const netSales = await define('Net sales', 'ยอดขายก่อนหักเงินคืน');
+  const basket = await define('Basket', 'สินค้าทั้งหมดในคำสั่งซื้อเดียว');
+  const wide = await define('Customer', 'ผู้ที่เคยสั่งซื้ออย่างน้อยหนึ่งครั้ง', 'organization');
 
   /** A finished conversation of this person. */
   async function asked(actor: typeof owner, question: string, turns: FakeTurn[]) {
@@ -244,7 +244,7 @@ try {
   await field(admin, k.body).waitFor();
   await see(admin, words.evidenceHint);
   await shoot(admin, '04-correcting');
-  await field(admin, k.body).fill('Sales after refunds, before tax.');
+  await field(admin, k.body).fill('ยอดขายหลังหักเงินคืน ก่อนภาษี');
   await whileHeld(
     admin,
     '**/knowledge/*/versions',
@@ -278,7 +278,7 @@ try {
   await shoot(admin, '08-no-definition');
   await press(admin, words.teach);
   await field(admin, k.name).fill('Repeat customer');
-  await field(admin, k.body).fill('A customer with two or more orders.');
+  await field(admin, k.body).fill('ลูกค้าที่สั่งซื้อตั้งแต่สองครั้งขึ้นไป');
   await shoot(admin, '09-teaching');
   await press(admin, k.saveApprove);
   await see(admin, words.approved);
@@ -348,6 +348,13 @@ try {
   await see(admin, k.feedback.context);
   await see(admin, 'รายการที่ยกเลิกยังถูกนับอยู่');
   await shoot(admin, '19-new-from-feedback');
+
+  // Done with it: closed for every approver, and still readable.
+  await admin.goto(queue);
+  await admin.getByRole('button', { name: k.feedback.done }).first().click();
+  await admin.locator('summary', { hasText: k.feedback.closed.split(' (')[0] }).click();
+  await see(admin, 'รายการที่ยกเลิกยังถูกนับอยู่');
+  await shoot(admin, '23-feedback-closed');
 
   // Another person's change of the same definition already waits.
   const second = await asked(owner, 'ตะกร้าหนึ่งมีอะไรบ้าง', uses('ทุกอย่างในคำสั่งซื้อ', basket));

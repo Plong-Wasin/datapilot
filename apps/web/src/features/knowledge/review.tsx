@@ -32,7 +32,7 @@ import { FeedbackList } from './feedback';
 import { KnowledgeForm } from './form';
 import { waitingHere } from './list';
 import type { Nav } from './nav';
-import { useAuthor, useWhere } from './parts';
+import { backLink, useAuthor, useWhere } from './parts';
 
 function Said({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -54,9 +54,9 @@ function Grounds({ version }: { version: Version }) {
   const tables = evidence.tables ?? [];
   return (
     <>
-      {version.reason ? <Said title={t.why}>{version.reason}</Said> : null}
       {version.impact ? <Said title={t.impact}>{version.impact}</Said> : null}
       <Said title={t.evidence}>
+        {version.reason ? <p>{version.reason}</p> : null}
         {evidence.note ? <p>{evidence.note}</p> : null}
         {tables.length > 0 ? (
           <p className="font-mono text-sm">
@@ -64,7 +64,7 @@ function Grounds({ version }: { version: Version }) {
           </p>
         ) : null}
         {queries > 0 ? <p>{fill(t.queries, { count: String(queries) })}</p> : null}
-        {!evidence.note && tables.length === 0 && queries === 0 ? (
+        {!version.reason && !evidence.note && tables.length === 0 && queries === 0 ? (
           <p className="text-muted-foreground">{t.noEvidence}</p>
         ) : null}
       </Said>
@@ -144,9 +144,15 @@ function Proposal(props: {
           after={version}
           beforeLabel={k.difference.before}
           afterLabel={k.difference.after}
+          every={{
+            type: item.type,
+            changed: k.difference.changed,
+            unchanged: k.difference.unchanged,
+          }}
         />
       ) : (
-        <ContentView version={version} />
+        // A reason that is also the meaning is said once, with what it rests on.
+        <ContentView version={version} withoutBody={version.body === version.reason} />
       )}
       <Grounds version={version} />
       <ErrorText error={error} />
@@ -272,14 +278,14 @@ export function ReviewQueue({
   place: Place;
   access: Access;
   nav: Nav;
-  /** The item to open first. */
+  /** The item to open. Without it a phone shows the queue, and a wide screen the first too. */
   selected?: string;
   /** The place of the button that starts a discovery. */
   discovery?: ReactNode;
 }) {
   const k = useI18n().t.knowledge;
   const r = k.review;
-  const [chosen, setChosen] = useState(selected);
+  const author = useAuthor();
   const loaded = useLoad(`queue/${place.organizationId}/${place.workspaceId}`, () =>
     listItems(place),
   );
@@ -288,51 +294,75 @@ export function ReviewQueue({
     return <LoadFailure error={loaded.error} onRetry={() => void loaded.reload()} />;
   }
   const queue = loaded.data && waitingHere(loaded.data, place);
-  const open = queue?.find((entry) => entry.id === chosen) ?? queue?.[0];
+  const picked = queue?.find((entry) => entry.id === selected);
+  const open = picked ?? queue?.[0];
+  // On a phone one of the two is a page: the queue, or the change it led to.
+  const queueOnly = picked ? 'hidden md:block' : '';
+  const list = backLink(nav, { screen: 'list', place }, k.back);
 
   return (
-    <Page title={place.workspaceId ? r.title : r.organizationTitle} help={r.help}>
+    <Page
+      title={place.workspaceId ? r.title : r.organizationTitle}
+      help={r.help}
+      back={
+        picked ? (
+          <>
+            <span className="md:hidden">
+              {backLink(nav, { screen: 'review', place }, r.backToList)}
+            </span>
+            <span className="hidden md:inline">{list}</span>
+          </>
+        ) : (
+          list
+        )
+      }
+    >
       <div className="grid min-w-0 gap-6">
-        <div className="flex flex-wrap items-center gap-4">
-          {nav.link({ screen: 'list', place }, k.back)}
-          {discovery}
-        </div>
+        {discovery ? <div className={queueOnly}>{discovery}</div> : null}
         {!queue ? (
           <Loading />
         ) : !open ? (
           <Empty>{r.none}</Empty>
         ) : (
           <>
-            {queue.length > 1 ? (
-              <nav aria-label={r.list}>
-                <Rows>
-                  {queue.map((entry) => (
-                    <li key={entry.id}>
-                      <button
-                        type="button"
-                        aria-current={entry.id === open.id || undefined}
-                        className="flex min-h-11 w-full items-center px-3 py-2 text-left hover:bg-muted aria-[current]:bg-muted aria-[current]:font-semibold"
-                        onClick={() => setChosen(entry.id)}
-                      >
-                        <span className="min-w-0 [overflow-wrap:anywhere]">
+            <nav aria-label={r.list} className={queueOnly}>
+              <Rows>
+                {queue.map((entry) => (
+                  <li key={entry.id} className={entry.id === open.id ? 'md:bg-muted' : undefined}>
+                    {nav.link(
+                      { screen: 'review', place, itemId: entry.id },
+                      <>
+                        <span className="font-semibold [overflow-wrap:anywhere]">
                           {entry.openVersion?.title}
                         </span>
-                      </button>
-                    </li>
-                  ))}
-                </Rows>
-              </nav>
-            ) : null}
-            <Proposals
-              key={open.id}
-              place={place}
-              access={access}
-              itemId={open.id}
-              onDecided={loaded.reload}
-            />
+                        <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                          {entry.approvedVersionId ? r.change : r.newItem}
+                          {' · '}
+                          {entry.openVersion ? author(entry.openVersion) : null}
+                        </span>
+                      </>,
+                      'row',
+                    )}
+                  </li>
+                ))}
+              </Rows>
+            </nav>
+            <div data-change className={picked ? 'min-w-0' : 'hidden min-w-0 md:block'}>
+              <Proposals
+                key={open.id}
+                place={place}
+                access={access}
+                itemId={open.id}
+                onDecided={loaded.reload}
+              />
+            </div>
           </>
         )}
-        {access.approve && place.workspaceId ? <FeedbackList place={place} nav={nav} /> : null}
+        {access.approve && place.workspaceId ? (
+          <div className={queueOnly}>
+            <FeedbackList place={place} access={access} nav={nav} />
+          </div>
+        ) : null}
       </div>
     </Page>
   );

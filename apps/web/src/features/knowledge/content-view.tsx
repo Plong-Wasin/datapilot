@@ -24,12 +24,21 @@ export function fieldsOf(version: Version) {
   };
 }
 
-export function ContentView({ version }: { version: Version }) {
+export function ContentView({
+  version,
+  withoutBody,
+}: {
+  version: Version;
+  /** When what it means is told elsewhere on the page. */
+  withoutBody?: boolean;
+}) {
   const t = useI18n().t.knowledge;
   const { body, unit, sql, tables } = fieldsOf(version);
   return (
     <div className="grid min-w-0 gap-4">
-      <p className="max-w-prose whitespace-pre-wrap text-lg [overflow-wrap:anywhere]">{body}</p>
+      {withoutBody ? null : (
+        <p className="max-w-prose whitespace-pre-wrap text-lg [overflow-wrap:anywhere]">{body}</p>
+      )}
       {unit ? (
         <p>
           <span className="font-medium">{t.unit}:</span> {unit}

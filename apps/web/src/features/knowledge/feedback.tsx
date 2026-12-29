@@ -1,19 +1,19 @@
 // What members said about answers, beside the review queue, for whoever may approve.
 import { useTimeZone } from '@/components/shell/organization-context';
-import { LoadFailure, Loading, Rows, Section } from '@/components/ui/states';
+import { Button } from '@/components/ui/button';
+import { ErrorText, LoadFailure, Loading, Rows, Section } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import { call, client } from '@/lib/api';
+import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
-import type { Place } from './api';
+import type { Access, Place } from './api';
 import type { Nav } from './nav';
+import { Fold } from './parts';
 
-const listFeedback = ({ organizationId, workspaceId = '' }: Place) =>
-  call(
-    client.api
-      .organizations({ organizationId })
-      .workspaces({ workspaceId })
-      ['answer-feedback'].get(),
-  );
+const feedbackApi = ({ organizationId, workspaceId = '' }: Place) =>
+  client.api.organizations({ organizationId }).workspaces({ workspaceId })['answer-feedback'];
+
+const listFeedback = (place: Place) => call(feedbackApi(place).get());
 
 type Entry = Awaited<ReturnType<typeof listFeedback>>[number];
 
@@ -39,11 +39,45 @@ function Said({ entry }: { entry: Entry }) {
   );
 }
 
-export function FeedbackList({ place, nav }: { place: Place; nav: Nav }) {
-  const words = useI18n().t.knowledge.feedback;
+export function FeedbackList({ place, access, nav }: { place: Place; access: Access; nav: Nav }) {
+  const { t, language } = useI18n();
+  const words = t.knowledge.feedback;
+  const timeZone = useTimeZone();
+  const { busy, error, run } = useAction();
   const loaded = useLoad(`answer-feedback/${place.workspaceId}`, () => listFeedback(place));
   const wrong = loaded.data?.filter((entry) => entry.verdict === 'wrong');
+  const open = wrong?.filter((entry) => !entry.closedAt) ?? [];
+  const closed = wrong?.filter((entry) => entry.closedAt) ?? [];
   const right = (loaded.data?.length ?? 0) - (wrong?.length ?? 0);
+
+  const done = (feedbackId: string) =>
+    run(async () => {
+      await call(feedbackApi(place)({ feedbackId }).done.post());
+      await loaded.reload();
+    });
+  /** An item of the organization is corrected by whoever may write there. */
+  const correct = (feedbackId: string, each: Entry['definitions'][number]) => {
+    if (each.workspaceId ? !access.write : !access.organization) return null;
+    const at = each.workspaceId ? place : { organizationId: place.organizationId };
+    return (
+      <span key={each.itemId} className="min-w-0 [overflow-wrap:anywhere]">
+        {nav.link(
+          {
+            screen: 'edit',
+            place: at,
+            itemId: each.itemId,
+            feedbackId,
+            within: each.workspaceId ? undefined : place.workspaceId,
+          },
+          fill(words.correct, { name: each.title }),
+          'outline',
+        )}
+      </span>
+    );
+  };
+  const closedOn = (at: string) =>
+    new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone }).format(new Date(at));
+
   return (
     <Section title={words.title}>
       {loaded.error ? (
@@ -55,18 +89,48 @@ export function FeedbackList({ place, nav }: { place: Place; nav: Nav }) {
           <p className="text-muted-foreground">
             {fill(words.rightCount, { count: String(right) })}
           </p>
-          {wrong.length === 0 ? (
-            <p className="text-muted-foreground">{words.none}</p>
+          <ErrorText error={error} />
+          {open.length === 0 ? (
+            <p className="text-muted-foreground">
+              {wrong.length === 0 ? words.none : words.noneOpen}
+            </p>
           ) : (
             <Rows>
-              {wrong.map((entry) => (
+              {open.map((entry) => (
                 <li key={entry.id} className="grid min-w-0 justify-items-start gap-2 py-3">
                   <Said entry={entry} />
-                  {nav.link({ screen: 'new', place, feedbackId: entry.id }, words.write, 'outline')}
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    {entry.definitions.map((each) => correct(entry.id, each))}
+                    {nav.link(
+                      { screen: 'new', place, feedbackId: entry.id },
+                      words.write,
+                      'outline',
+                    )}
+                    <Button variant="ghost" disabled={busy} onClick={() => void done(entry.id)}>
+                      {words.done}
+                    </Button>
+                  </div>
                 </li>
               ))}
             </Rows>
           )}
+          {closed.length > 0 ? (
+            <Fold title={fill(words.closed, { count: String(closed.length) })}>
+              <Rows>
+                {closed.map((entry) => (
+                  <li key={entry.id} className="grid min-w-0 gap-2 py-3">
+                    <Said entry={entry} />
+                    <p className="text-sm text-muted-foreground">
+                      {fill(words.closedBy, {
+                        name: entry.closedByName ?? t.knowledge.someone,
+                        date: closedOn(entry.closedAt as string),
+                      })}
+                    </p>
+                  </li>
+                ))}
+              </Rows>
+            </Fold>
+          ) : null}
         </>
       )}
     </Section>

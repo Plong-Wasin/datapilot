@@ -1,8 +1,16 @@
 // The knowledge screens against the real API, one failure and permission state at a time.
 import './dom';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { createOrganization, createWorkspace, loadActor, proposeKnowledge } from '@datapilot/core';
 import {
+  createOrganization,
+  createWorkspace,
+  loadActor,
+  proposeKnowledge,
+  saveAnswerFeedback,
+  startConversation,
+} from '@datapilot/core';
+import {
+  agentRuns,
   allowedTables,
   organizationMembers,
   schemaSnapshots,
@@ -35,7 +43,10 @@ afterAll(async () => {
 }, 60_000);
 
 const show = (node: ReactNode) => render(<I18nProvider initial="en">{node}</I18nProvider>);
-const see = (text: string) => screen.findByText(text, { exact: false }, { timeout: 5000 });
+const see = (text: string) =>
+  screen
+    .findAllByText(text, { exact: false }, { timeout: 4000 })
+    .then((all) => all[0] as HTMLElement);
 const button = (name: string) => screen.getByRole('button', { name });
 const found = (name: string) => screen.findByRole('button', { name }, { timeout: 5000 });
 const press = async (name: string) => fireEvent.click(await found(name));
@@ -166,6 +177,7 @@ async function world() {
   return {
     place,
     organization: { organizationId } as Place,
+    analystId: people.analyst.userId as string,
     source,
     access,
     as,
@@ -315,7 +327,7 @@ describe('writing', () => {
     type(words.body, 'Every order.');
     type(words.sql, 'delete from shop.orders');
     await press(words.saveApprove);
-    await see(en.errors.SQL_REFUSED);
+    await see(words.sqlRefusals.not_select as string);
   });
 
   test('a name that is taken is resolved by changing the one that is there', async () => {
@@ -392,7 +404,7 @@ describe('writing', () => {
     await found(words.saveApprove);
     await press(words.saveApprove);
     await see(en.errors.KNOWLEDGE_PENDING);
-    expect(screen.getByRole('link', { name: words.pendingOpen })).toBeDefined();
+    expect(screen.getAllByRole('link', { name: words.pendingOpen })).toHaveLength(2);
   });
 });
 
@@ -420,7 +432,7 @@ describe('one item', () => {
     });
     await at.snapshot(['id']);
     item(at, 'admin', id);
-    await see(words.needsReview);
+    await see(fill(words.missingColumns, { names: 'shop.orders.total' }));
     cleanup();
     await at.closeTables();
     item(at, 'admin', id);
@@ -593,5 +605,377 @@ describe('knowledge of the whole organization', () => {
     const link = within(await see('Fiscal year').then((each) => each.closest('a') as HTMLElement));
     expect(link.getByText(words.whole, { exact: false })).toBeDefined();
     expect(screen.getByRole('link', { name: /Fiscal year/ }).dataset.scope).toBe('org');
+  });
+});
+
+const WS_SHOP = () => fill(words.oneSource, { name: 'Shop' });
+const fold = (name: string) => screen.getByText(name).closest('details') as HTMLDetailsElement;
+
+describe('what a decision says before it is made', () => {
+  test('marking as no longer true names the item and where it applies, on its own button', async () => {
+    const at = await world();
+    const { id } = await at.add('ยอดขายสุทธิ');
+    item(at, 'admin', id);
+    await press(words.deprecate);
+    await see(fill(words.deprecateConsequence, { name: 'ยอดขายสุทธิ', where: words.thisWorkspace }));
+    expect(words.deprecateConfirm).toBe(words.deprecate);
+    await press(words.deprecateConfirm);
+    await see(words.deprecatedNote);
+  });
+
+  test('a change shows every field, marked changed or unchanged', async () => {
+    const at = await world();
+    const { id } = await at.add('ยอดขาย', {
+      type: 'metric',
+      dataSourceId: at.source.id,
+      details: { unit: 'บาท', sql: 'select total from shop.orders' },
+    });
+    at.as('analyst');
+    await call(
+      knowledgeApi(at.place)({ itemId: id }).versions.post({
+        ...empty,
+        title: 'ยอดขาย',
+        body: 'ยอดหลังหักเงินคืน',
+        details: { unit: 'บาท', sql: 'select total from shop.orders' },
+        save: 'submit',
+      }),
+    );
+    review(at, 'admin');
+    await see(words.difference.before);
+    const marks = [...document.querySelectorAll('[data-field]')].map((each) => [
+      each.getAttribute('data-field'),
+      each.querySelector('[data-mark]')?.textContent,
+    ]);
+    const { changed, unchanged } = words.difference;
+    expect(marks).toEqual([
+      ['title', unchanged],
+      ['body', changed],
+      ['unit', unchanged],
+      ['sql', unchanged],
+      ['tables', unchanged],
+    ]);
+    await see('select total from shop.orders');
+  });
+
+  test('a clash of names says per field what is replaced and what is kept', async () => {
+    const at = await world();
+    await at.add('กำไร', { type: 'metric', dataSourceId: at.source.id, details: { unit: 'บาท' } });
+    create(at, 'admin');
+    await found(words.saveApprove);
+    await screen.findByRole('option', { name: WS_SHOP() });
+    choose(words.where, WS_SHOP());
+    choose(words.type, words.types.metric);
+    type(words.name, 'กำไร');
+    type(words.body, 'ราคาลบต้นทุน');
+    await press(words.saveApprove);
+    await see(words.conflict.title);
+    await see('What it means.');
+    const mark = (field: string) =>
+      document.querySelector(`[data-field="${field}"] [data-mark]`)?.textContent;
+    expect(mark('body')).toBe(words.difference.replaced);
+    expect(mark('unit')).toBe(words.difference.kept);
+    expect(mark('title')).toBe(words.difference.kept);
+  });
+});
+
+describe('send back and reject', () => {
+  test('are told apart in the versions, and only what was sent back can be started again', async () => {
+    const at = await world();
+    const sent = await at.propose('ตะกร้า');
+    const refused = await at.propose('ลูกค้าหาย');
+    at.as('admin');
+    for (const [made, note] of [
+      [sent, 'บอกว่านับคำสั่งซื้อไหน'],
+      [refused, undefined],
+    ] as const) {
+      const [version] = (await call(knowledgeApi(at.place)({ itemId: made.id }).get())).versions;
+      await call(
+        knowledgeApi(at.place)({ itemId: made.id })
+          .versions({ versionId: version?.id ?? '' })
+          .reject.post(note ? { note } : {}),
+      );
+    }
+    item(at, 'admin', sent.id);
+    await see(words.states.sentBack);
+    expect(screen.getByRole('link', { name: words.startAgain })).toBeDefined();
+    cleanup();
+    item(at, 'admin', refused.id);
+    await see(words.states.rejected);
+    expect(screen.queryByRole('link', { name: words.startAgain })).toBeNull();
+    cleanup();
+    list(at, 'admin');
+    await see('ตะกร้า');
+    const row = (name: string) => screen.getByText(name).closest('a')?.textContent;
+    expect(row('ตะกร้า')).toContain(words.states.sentBack);
+    expect(row('ลูกค้าหาย')).toContain(words.states.rejected);
+  });
+});
+
+describe('the queue', () => {
+  test('says for each row whether it is new or a change, and by whom', async () => {
+    const at = await world();
+    const { id } = await at.add('กำไร');
+    at.as('analyst');
+    await call(
+      knowledgeApi(at.place)({ itemId: id }).versions.post({
+        ...empty,
+        title: 'กำไร',
+        body: 'ใหม่',
+        save: 'submit',
+      }),
+    );
+    await at.propose('ตะกร้า');
+    review(at, 'admin');
+    const rows = within(await screen.findByRole('navigation', { name: words.review.list }));
+    const row = (name: string) => rows.getByText(name).closest('a')?.textContent;
+    expect(row('กำไร')).toContain(words.review.change);
+    expect(row('กำไร')).toContain(fill(words.history.byPerson, { name: 'Ann Analyst' }));
+    expect(row('ตะกร้า')).toContain(words.review.newItem);
+    expect(row('ตะกร้า')).toContain(fill(words.history.byDiscovery, { name: 'Ann Analyst' }));
+  });
+
+  test('on a phone is a page of its own that leads to the change', async () => {
+    const at = await world();
+    const { id } = await at.propose('ตะกร้า');
+    const to = nav();
+    at.as('admin');
+    const shown = show(<ReviewQueue place={at.place} access={at.access.admin} nav={to.value} />);
+    const queue = await screen.findByRole('navigation', { name: words.review.list });
+    const change = (await found(words.review.approve)).closest('[data-change]') as HTMLElement;
+    expect(queue.className).not.toContain('hidden');
+    expect(change.className.split(' ')).toContain('hidden');
+    expect(within(queue).getByRole('link').getAttribute('href')).toBe(`/review/${id}`);
+    shown.unmount();
+    show(<ReviewQueue place={at.place} access={at.access.admin} nav={to.value} selected={id} />);
+    const open = (await found(words.review.approve)).closest('[data-change]') as HTMLElement;
+    expect(open.className.split(' ')).not.toContain('hidden');
+    expect(screen.getByRole('navigation', { name: words.review.list }).className).toContain(
+      'hidden md:block',
+    );
+  });
+});
+
+describe('a refusal in the reader’s language', () => {
+  test('stands under the SQL field with the name as data, and goes when the SQL is edited', async () => {
+    const at = await world();
+    create(at, 'admin');
+    await found(words.saveApprove);
+    await screen.findByRole('option', { name: WS_SHOP() });
+    choose(words.where, WS_SHOP());
+    choose(words.type, words.types.query);
+    type(words.name, 'ความลับ');
+    type(words.body, 'ไม่ควรอ่านได้');
+    type(words.sql, 'select token from shop.secrets');
+    await press(words.saveApprove);
+    const said = fill(words.sqlRefusals.table_not_allowed as string, { name: 'shop.secrets' });
+    await see(said);
+    const field = screen.getByLabelText(words.sql);
+    expect(
+      document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent,
+    ).toContain(said);
+    type(words.sql, 'select total from shop.orders');
+    expect(screen.queryByText(said)).toBeNull();
+  });
+
+  test('has a sentence in both languages for every refusal of the guard and of a table', async () => {
+    const { refusalReasons } = await import(
+      '../../../../packages/connectors/src/guard/messages.ts'
+    );
+    const { th } = await import('../i18n/th');
+    for (const t of [en, th]) {
+      expect(Object.keys(t.knowledge.sqlRefusals).sort()).toEqual([...refusalReasons].sort());
+      expect(Object.keys(t.knowledge.referenceRefusals).sort()).toEqual([
+        'not_in_schema',
+        'other_source',
+        'source_missing',
+      ]);
+    }
+  });
+});
+
+describe('a proposal’s reason', () => {
+  test('is shown once, as what it is based on', async () => {
+    const at = await world();
+    const loaded = await loadActor(api.database.db, at.analystId, at.place.organizationId);
+    const said = 'ชื่อคอลัมน์ตรงกับคีย์หลัก';
+    await proposeKnowledge(
+      dataDeps(api.database).data,
+      loaded,
+      at.place.workspaceId ?? '',
+      { type: 'term', title: 'ลูกค้า', body: said, reason: said, confidence: 'low' },
+      { discoveryId: crypto.randomUUID() },
+    );
+    review(at, 'admin');
+    await see(said);
+    expect(screen.getAllByText(said)).toHaveLength(1);
+    expect(screen.queryByText(words.review.noEvidence)).toBeNull();
+  });
+});
+
+describe('the editor', () => {
+  test('says on opening that a change already waits, with a link to it', async () => {
+    const at = await world();
+    const { id } = await at.add('กำไร');
+    at.as('analyst');
+    await call(
+      knowledgeApi(at.place)({ itemId: id }).versions.post({
+        ...empty,
+        title: 'กำไร',
+        body: 'ของนักวิเคราะห์',
+        save: 'submit',
+      }),
+    );
+    at.as('admin');
+    show(<KnowledgeEdit place={at.place} itemId={id} access={at.access.admin} nav={nav().value} />);
+    await see(fill(words.pendingNotice, { name: 'Ann Analyst' }));
+    expect(screen.getByRole('link', { name: words.pendingOpen }).getAttribute('href')).toBe(
+      `/review/${id}`,
+    );
+  });
+
+  test('can be cancelled', async () => {
+    const at = await world();
+    const { id } = await at.add('กำไร');
+    const to = nav();
+    at.as('admin');
+    show(<KnowledgeEdit place={at.place} itemId={id} access={at.access.admin} nav={to.value} />);
+    await press(en.app.cancel);
+    expect(to.went[0]).toMatchObject({ screen: 'item', itemId: id });
+  });
+
+  test('folds SQL and tables unless they are filled or the type needs them', async () => {
+    const at = await world();
+    create(at, 'admin');
+    await found(words.saveApprove);
+    await screen.findByRole('option', { name: WS_SHOP() });
+    choose(words.where, WS_SHOP());
+    choose(words.type, words.types.metric);
+    await screen.findByText(words.tables);
+    expect(fold(words.more).open).toBe(false);
+    expect(fold(words.more).contains(screen.getByLabelText(words.sql))).toBe(true);
+    choose(words.type, words.types.query);
+    expect(screen.getByLabelText(words.sql).closest('details')).toBeNull();
+    choose(words.type, words.types.table);
+    expect((await screen.findByText(words.tables)).closest('details')).toBeNull();
+    choose(words.type, words.types.relationship);
+    expect(screen.queryByText(words.tables)).toBeNull();
+  });
+});
+
+describe('the small things', () => {
+  test('the item page puts the waiting change on top and folds the versions', async () => {
+    const at = await world();
+    const { id } = await at.add('กำไร', { body: 'ราคาลบต้นทุน' });
+    at.as('analyst');
+    await call(
+      knowledgeApi(at.place)({ itemId: id }).versions.post({
+        ...empty,
+        title: 'กำไร',
+        body: 'ใหม่',
+        save: 'submit',
+      }),
+    );
+    item(at, 'admin', id);
+    const banner = await see(words.changeWaiting);
+    const meaning = screen.getByText('ราคาลบต้นทุน', { selector: 'p.text-lg' });
+    expect(banner.compareDocumentPosition(meaning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(fold(words.history.title).open).toBe(false);
+  });
+
+  test('the back link stands above the title', async () => {
+    const at = await world();
+    const { id } = await at.add('กำไร');
+    item(at, 'viewer', id);
+    const back = await screen.findByRole('link', { name: words.back });
+    const title = await screen.findByRole('heading', { level: 1 });
+    expect(back.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('the list shows the first line of each meaning', async () => {
+    const at = await world();
+    await at.add('กำไร', { body: 'ราคาลบต้นทุน\nรายละเอียดบรรทัดที่สอง' });
+    list(at, 'viewer');
+    await see('ราคาลบต้นทุน');
+    expect(screen.queryByText('รายละเอียดบรรทัดที่สอง', { exact: false })).toBeNull();
+  });
+
+  test('an item that needs review names the missing column', async () => {
+    const at = await world();
+    const { id } = await at.add('ยอดรวม', {
+      dataSourceId: at.source.id,
+      references: [{ schema: 'shop', table: 'orders', column: 'total' }],
+    });
+    await at.snapshot(['id']);
+    item(at, 'admin', id);
+    await see(fill(words.missingColumns, { names: 'shop.orders.total' }));
+  });
+
+  test('restore is not red', async () => {
+    const at = await world();
+    const { id } = await at.add('กำไร');
+    at.as('admin');
+    await call(
+      knowledgeApi(at.place)({ itemId: id }).versions.post({
+        ...empty,
+        title: 'กำไร',
+        body: 'ใหม่',
+        save: 'approve',
+      }),
+    );
+    item(at, 'admin', id);
+    const restore = await found(fill(words.history.restoreNamed, { number: '1' }));
+    expect(restore.className).not.toContain('destructive');
+    fireEvent.click(restore);
+    expect(button(words.history.restoreConfirm).className).not.toContain('destructive');
+  });
+
+  test('Thai says definition with one word', async () => {
+    const { th } = await import('../i18n/th');
+    const { MESSAGES } = await import('../features/answer/messages');
+    const all = JSON.stringify([th, MESSAGES.th]);
+    expect(all.match(/(?<!คำ)นิยาม|คำจำกัดความ/g)).toBeNull();
+  });
+});
+
+describe('feedback beside the queue', () => {
+  async function asked(at: World) {
+    const made = await at.add('ยอดขายสุทธิ');
+    const actor = await loadActor(api.database.db, at.analystId, at.place.organizationId);
+    const { run } = await startConversation(
+      { db: api.database.db, enqueue: async () => {} },
+      actor,
+      at.place.workspaceId ?? '',
+      'เดือนนี้ขายได้เท่าไร',
+    );
+    await api.database.db
+      .update(agentRuns)
+      .set({ status: 'completed', answer: 'x', knowledgeVersionIds: [made.versionId] })
+      .where(eq(agentRuns.id, run.id));
+    await saveAnswerFeedback(api.database.db, actor, at.place.workspaceId ?? '', run.id, {
+      verdict: 'wrong',
+      reason: 'definition',
+    });
+    return made;
+  }
+
+  test('offers to correct each definition used, before writing a new one', async () => {
+    const at = await world();
+    await asked(at);
+    review(at, 'admin');
+    const correct = await screen.findByRole('link', {
+      name: fill(words.feedback.correct, { name: 'ยอดขายสุทธิ' }),
+    });
+    const write = screen.getByRole('link', { name: words.feedback.write });
+    expect(correct.compareDocumentPosition(write) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('“Done” moves it under “Closed”, with who and when', async () => {
+    const at = await world();
+    await asked(at);
+    review(at, 'admin');
+    await press(words.feedback.done);
+    const closed = await screen.findByText(fill(words.feedback.closed, { count: '1' }));
+    expect(closed.closest('details')?.textContent).toContain('Wan Admin');
+    expect(screen.queryByRole('button', { name: words.feedback.done })).toBeNull();
   });
 });

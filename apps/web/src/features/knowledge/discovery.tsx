@@ -1,4 +1,5 @@
 // Searching a data source's schema for knowledge: what it will do, how far it is, what it found.
+import { Info } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/field';
@@ -20,6 +21,7 @@ import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
 import type { Access, Place } from './api';
 import type { Nav } from './nav';
+import { backLink } from './parts';
 
 export function Discovery({ place, access, nav }: { place: Place; access: Access; nav: Nav }) {
   const k = useI18n().t.knowledge;
@@ -36,9 +38,8 @@ export function Discovery({ place, access, nav }: { place: Place; access: Access
   }
   const source = sources.data?.find((each) => each.id === chosen) ?? sources.data?.[0];
   return (
-    <Page title={d.title} help={d.help}>
+    <Page title={d.title} help={d.help} back={backLink(nav, { screen: 'list', place }, k.back)}>
       <div className="grid min-w-0 gap-6">
-        <div>{nav.link({ screen: 'list', place }, k.back)}</div>
         {!sources.data ? (
           <Loading />
         ) : !source ? (
@@ -137,7 +138,6 @@ function OfSource({
             <p role="status">
               {fill(d.progress, {
                 tables: count(progress?.tables),
-                calls: count(progress?.modelCalls),
                 proposed: count(progress?.proposed),
               })}
             </p>
@@ -205,18 +205,16 @@ function OfSource({
                 {fill(d.scope, {
                   name: source.name,
                   tables: String(estimate.tables),
-                  calls: String(estimate.modelCalls),
                 })}
               </p>
-              <Notice>
-                <p>{d.sent}</p>
-              </Notice>
+              <p data-note className="flex max-w-prose gap-2 text-sm text-muted-foreground">
+                <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+                <span>{d.sent}</span>
+              </p>
             </>
           ) : (
             <Notice>
-              <p>
-                {fill(d.scopeNamesOnly, { name: source.name, tables: String(estimate.tables) })}
-              </p>
+              <p>{fill(d.scope, { name: source.name, tables: String(estimate.tables) })}</p>
               <p>{d.noModel}</p>
               <div>{nav.link({ screen: 'models', place }, d.chooseModel, 'outline')}</div>
             </Notice>

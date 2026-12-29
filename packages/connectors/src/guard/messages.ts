@@ -32,6 +32,23 @@ const messages: Record<RefusalCode, (name: string) => string> = {
     `SQL Server queries cannot be checked right now: the SQL parser ${reason}. Try again shortly.`,
 };
 
+/** The keys beside the codes. Typed, so that a new one cannot be left out. */
+const own: Record<Exclude<RefusalReason, RefusalCode>, true> = {
+  no_statement: true,
+  unsendable_characters: true,
+  backslash_line: true,
+  statement: true,
+  several_functions: true,
+  column_definitions: true,
+  generate_series_place: true,
+  for_xml_json: true,
+  join_hint: true,
+  pseudo_column: true,
+};
+
+/** Every reason a refusal can carry, for a screen to translate. */
+export const refusalReasons: string[] = [...Object.keys(messages), ...Object.keys(own)];
+
 export class Refusal extends Error {
   readonly reason: RefusalReason;
   /** Only where it is data: a phrase of ours has a `reason` instead. */

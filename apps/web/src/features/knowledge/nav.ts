@@ -6,11 +6,11 @@ export type Target = {
   screen: 'list' | 'new' | 'item' | 'edit' | 'review' | 'discovery' | 'tables' | 'models';
   place: Place;
   itemId?: string;
-  /** For `item` of the organization, the workspace it is read from. */
+  /** For `item` and `edit` of the organization, the workspace it is read from. */
   within?: string;
   /** For `edit`, the version to start from. */
   versionId?: string;
-  /** For `new`, the feedback on an answer that asked for it. */
+  /** For `new` and `edit`, the feedback on an answer that asked for it. */
   feedbackId?: string;
 };
 

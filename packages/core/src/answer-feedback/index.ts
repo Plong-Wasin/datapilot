@@ -134,12 +134,7 @@ export async function listAnswerFeedback(db: Db, actor: Actor, workspaceId: stri
 }
 
 /** “Done”: closes a piece of feedback for everyone who may approve. The first close stands. */
-export function closeAnswerFeedback(
-  db: Db,
-  actor: Actor,
-  workspaceId: string,
-  feedbackId: string,
-) {
+export function closeAnswerFeedback(db: Db, actor: Actor, workspaceId: string, feedbackId: string) {
   const id = parseId(feedbackId);
   return changeOrganization(db, actor, async (tx, current) => {
     const workspace = await requireWorkspace(tx, current, workspaceId, 'knowledge.approve');

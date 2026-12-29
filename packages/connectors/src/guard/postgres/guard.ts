@@ -302,7 +302,8 @@ class Walker {
   private rowSource(node: unknown, context: Context): FromItem {
     const range = fields(node, 'RangeFunction', 'lateral ordinality functions alias coldeflist');
     const [entry, ...others] = list(range.functions);
-    if (others.length > 0) throw new Refusal('unsupported', 'several functions in one FROM entry', 'several_functions');
+    if (others.length > 0)
+      throw new Refusal('unsupported', 'several functions in one FROM entry', 'several_functions');
     const [listKind, listBody] = unwrap(entry);
     if (listKind !== 'List') throw new Refusal('unsupported', listKind);
     const [call, definitions] = list(fields(listBody, listKind, 'items').items);

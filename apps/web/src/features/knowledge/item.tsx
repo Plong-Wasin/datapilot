@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/confirm';
 import { ErrorText, LoadFailure, Loading, Notice, Page } from '@/components/ui/states';
-import { useI18n } from '@/i18n';
+import { fill, useI18n } from '@/i18n';
 import { call } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
@@ -12,7 +12,8 @@ import { ContentView } from './content-view';
 import { Disagreements } from './disagreements';
 import { History } from './history';
 import type { Nav } from './nav';
-import { Flag, useTrust, useWhere } from './parts';
+import { backLink, Flag, useTrust, useWhere } from './parts';
+import { refusalText } from './refusal';
 
 export function KnowledgeItem({
   place,
@@ -62,9 +63,16 @@ export function KnowledgeItem({
     );
 
   return (
-    <Page title={current.title}>
+    <Page title={current.title} back={backLink(nav, { screen: 'list', place }, k.back)}>
       <div className="grid min-w-0 gap-4">
-        <div>{nav.link({ screen: 'list', place }, k.back)}</div>
+        {waiting && active ? (
+          <Notice>
+            <p>{k.changeWaiting}</p>
+            {access.write ? (
+              <div>{nav.link({ screen: 'review', place, itemId }, k.review.title, 'outline')}</div>
+            ) : null}
+          </Notice>
+        ) : null}
         <p className="flex flex-wrap gap-x-4 text-muted-foreground">
           <span>{k.types[item.type]}</span>
           <span className="[overflow-wrap:anywhere]">{where(item, source)}</span>
@@ -77,7 +85,9 @@ export function KnowledgeItem({
               : k.notApproved}
         </p>
         {item.hidden ? <Flag>{k.hidden}</Flag> : null}
-        {item.needsReview ? <Flag>{k.needsReview}</Flag> : null}
+        {item.needsReview ? (
+          <Flag>{fill(k.missingColumns, { names: item.missingColumns.join(', ') })}</Flag>
+        ) : null}
         {workspaceId ? (
           <Disagreements
             place={{ organizationId: place.organizationId, workspaceId }}
@@ -88,15 +98,10 @@ export function KnowledgeItem({
           />
         ) : null}
         <ContentView version={current} />
-        {waiting && active ? (
-          <Notice>
-            <p>{k.changeWaiting}</p>
-            {access.write ? (
-              <div>{nav.link({ screen: 'review', place, itemId }, k.review.title, 'outline')}</div>
-            ) : null}
-          </Notice>
-        ) : null}
         <ErrorText error={error} />
+        {refusalText(t, error) ? (
+          <p className="text-sm [overflow-wrap:anywhere]">{refusalText(t, error)}</p>
+        ) : null}
         <div className="flex flex-wrap items-start gap-2">
           {access.write && active
             ? nav.link({ screen: 'edit', place, itemId }, k.edit, 'primary')
@@ -104,7 +109,10 @@ export function KnowledgeItem({
           {access.approve && active && approved ? (
             <Confirm
               label={k.deprecate}
-              consequence={k.deprecateConsequence}
+              consequence={fill(k.deprecateConsequence, {
+                name: current.title,
+                where: where(item, source),
+              })}
               confirmLabel={k.deprecateConfirm}
               disabled={busy}
               onConfirm={() => act(() => call(api.deprecate.post()))}

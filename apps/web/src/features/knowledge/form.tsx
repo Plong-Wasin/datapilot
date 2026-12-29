@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
 import type { Access, Place } from './api';
 import { type Draft, isSource, type Problems, problemsOf } from './draft';
+import { refusalText } from './refusal';
 import { JoinPicker, TablePicker, useSourceList } from './tables';
 
 export type Action = { label: string; save: KnowledgeSave };
@@ -63,6 +64,8 @@ export function KnowledgeForm(props: {
   actions: Action[];
   help?: string;
   send: (draft: Draft, save: KnowledgeSave) => Promise<void>;
+  /** Leaving without saving. */
+  onCancel?: () => void;
   /** What to show in place of a refusal that has an answer of its own. */
   refusal?: (error: ApiError, draft: Draft, save: KnowledgeSave, close: () => void) => ReactNode;
 }) {
@@ -73,6 +76,10 @@ export function KnowledgeForm(props: {
   const [problems, setProblems] = useState<Problems>({});
   const [last, setLast] = useState<KnowledgeSave>('draft');
   const [dismissed, setDismissed] = useState<unknown>();
+  const [sentSql, setSentSql] = useState('');
+  const [unfolded, setUnfolded] = useState(
+    () => !!props.initial.sql || props.initial.tables.length > 0,
+  );
   const { busy, error, run } = useAction();
   const title = useRef<HTMLDivElement>(null);
   const sources = useSourceList(props.place);
@@ -89,6 +96,7 @@ export function KnowledgeForm(props: {
     if (Object.keys(found).length > 0) return;
     setLast(save);
     setDismissed(undefined);
+    setSentSql(draft.sql);
     void run(() => props.send(draft, save));
   }
 
@@ -100,11 +108,40 @@ export function KnowledgeForm(props: {
     error instanceof ApiError && error !== dismissed
       ? props.refusal?.(error, draft, last, close)
       : undefined;
-  const why =
-    error instanceof ApiError &&
-    (error.code === 'SQL_REFUSED' || error.code === 'KNOWLEDGE_REFERENCE')
-      ? error.message
-      : undefined;
+  // A refusal of the SQL stands under it, and goes when it is written again.
+  const refused = error instanceof ApiError && error.code === 'SQL_REFUSED';
+  const sqlRefused =
+    refused && draft.sql === sentSql ? (refusalText(t, error) ?? t.errors.SQL_REFUSED) : undefined;
+  const why = refused ? undefined : refusalText(t, error);
+
+  const sqlField =
+    withSql && source ? (
+      <Text
+        mono
+        label={k.sql}
+        hint={draft.type === 'metric' ? k.sqlHint : undefined}
+        error={sqlRefused ?? problem('sql', k.sqlNeeded)}
+        value={draft.sql}
+        onChange={(sql) => change({ sql })}
+      />
+    ) : null;
+  // A relationship has its pairs instead; what such an item already names stays in reach.
+  const tables =
+    !organization && sources.data && (draft.type !== 'relationship' || draft.tables.length > 0) ? (
+      <TablePicker
+        key={draft.where}
+        place={props.place}
+        dataSourceId={source ? draft.where : undefined}
+        sources={sources.data}
+        chosen={draft.tables}
+        onChange={(tables) => change({ tables })}
+      />
+    ) : null;
+  // What the type needs stays out; the rest is folded away until it is wanted.
+  const sqlNeeded = draft.type === 'query';
+  const tablesNeeded = draft.type === 'table';
+  const foldedSql = sqlNeeded ? null : sqlField;
+  const foldedTables = tablesNeeded ? null : tables;
 
   return (
     <form noValidate className="grid min-w-0 gap-5" onSubmit={(event) => event.preventDefault()}>
@@ -171,16 +208,7 @@ export function KnowledgeForm(props: {
           onChange={(event) => change({ unit: event.target.value })}
         />
       ) : null}
-      {withSql && source ? (
-        <Text
-          mono
-          label={k.sql}
-          hint={draft.type === 'metric' ? k.sqlHint : undefined}
-          error={problem('sql', k.sqlNeeded)}
-          value={draft.sql}
-          onChange={(sql) => change({ sql })}
-        />
-      ) : null}
+      {sqlNeeded ? sqlField : null}
       {withSql && !source && !organization ? (
         <p
           role={problems.sql ? 'alert' : undefined}
@@ -213,19 +241,22 @@ export function KnowledgeForm(props: {
           {k.relationshipNeedsSource}
         </p>
       ) : null}
-      {!organization && sources.data ? (
-        <TablePicker
-          key={draft.where}
-          place={props.place}
-          dataSourceId={source ? draft.where : undefined}
-          sources={sources.data}
-          chosen={draft.tables}
-          onChange={(tables) => change({ tables })}
-        />
+      {tablesNeeded ? tables : null}
+      {foldedSql || foldedTables ? (
+        <details
+          open={unfolded || !!sqlRefused}
+          onToggle={(event) => setUnfolded(event.currentTarget.open)}
+        >
+          <summary className="min-h-11 cursor-pointer py-2 font-medium">{k.more}</summary>
+          <div className="grid min-w-0 gap-5 pt-2">
+            {foldedSql}
+            {foldedTables}
+          </div>
+        </details>
       ) : null}
       {answered ?? (
         <div className="grid gap-1">
-          <ErrorText error={error} />
+          {refused && withSql && source ? null : <ErrorText error={error} />}
           {why ? <p className="text-sm [overflow-wrap:anywhere]">{why}</p> : null}
         </div>
       )}
@@ -241,6 +272,11 @@ export function KnowledgeForm(props: {
               {action.label}
             </Button>
           ))}
+          {props.onCancel ? (
+            <Button variant="ghost" onClick={props.onCancel}>
+              {t.app.cancel}
+            </Button>
+          ) : null}
         </div>
         {props.help ? <p className="text-sm text-muted-foreground">{props.help}</p> : null}
       </div>

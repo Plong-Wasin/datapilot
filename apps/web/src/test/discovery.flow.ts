@@ -240,7 +240,7 @@ try {
   turns.push(reply(ANSWER, 600_000));
   await press(analyst, d.start);
   await see(analyst, d.running);
-  await see(analyst, fill(d.progress, { tables: '2', calls: '1', proposed: '0' }));
+  await see(analyst, fill(d.progress, { tables: '2', proposed: '0' }));
   await shoot(analyst, '08-running');
   await manager.goto(discovery);
   await see(manager, fill(d.startedBy, { name: 'Ann Analyst' }));
@@ -258,7 +258,7 @@ try {
   await link(analyst, d.review).click();
   await heading(analyst, words.review.title);
   await analyst.getByRole('heading', { level: 2 }).first().waitFor();
-  await see(analyst, words.review.why);
+  await see(analyst, words.review.evidence);
   await shoot(analyst, '12-first-proposal');
 
   await analyst.goto(discovery);
@@ -291,7 +291,7 @@ try {
     const writer = await loadActor(db, who, organizationId);
     return createKnowledge(data.data, writer, workspace, {
       type: 'term',
-      body: 'Sales after refunds, before tax.',
+      body: 'ยอดขายหลังหักเงินคืน ก่อนภาษี',
       details: {},
       references: [],
       evidence: {},
@@ -306,30 +306,41 @@ try {
       dataSourceId: source.id,
       details: { sql },
     });
-  const first = await metric('Net sales', 'select sum(total) from shop.orders');
-  await metric('net-SALES.', 'select sum(total) - 1 from shop.orders');
-  const wide = await write(ownerId, undefined, { title: 'Active customer' });
-  await write(ownerId, workspaceId, { title: 'Active customer' });
+  const first = await metric('ยอดขายสุทธิ', 'select sum(total) from shop.orders');
+  await metric('ยอดขายสุทธิ.', 'select sum(total) - 1 from shop.orders');
+  const wide = await write(ownerId, undefined, { title: 'ลูกค้าที่ยังซื้ออยู่' });
+  await write(ownerId, workspaceId, { title: 'ลูกค้าที่ยังซื้ออยู่' });
 
   await manager.goto(base);
+  await see(manager, c.one);
+  await shoot(manager, '17-conflicts-closed');
+  await manager.locator('summary', { hasText: c.one }).click();
   await see(manager, c.reasons.metric_sql);
   await shoot(manager, '17-conflicts');
   await viewer.goto(base);
+  await viewer.locator('summary', { hasText: c.one }).click();
   await see(viewer, c.reasons.metric_sql);
   await shoot(viewer, '18-conflicts-viewer');
   await viewer.goto(`${base}/${first.id}`);
   await see(viewer, c.reasons.metric_sql);
   await shoot(viewer, '19-item-in-conflict');
   await owner.goto(`/o/${organizationId}/knowledge/${wide.id}?within=${workspaceId}`);
-  await see(owner, fill(c.overrides, { item: 'Active customer', other: 'Active customer' }));
+  await see(owner, fill(c.overrides, { item: 'ลูกค้าที่ยังซื้ออยู่', other: 'ลูกค้าที่ยังซื้ออยู่' }));
   await shoot(owner, '20-item-overridden');
 
   await manager.goto(base);
-  await press(manager, fill(c.deprecateNamed, { name: 'net-SALES.' }));
+  await manager.locator('summary', { hasText: c.one }).click();
+  await press(manager, fill(c.deprecateNamed, { name: 'ยอดขายสุทธิ.' }));
   await shoot(manager, '21-settle-confirm');
   await press(manager, words.deprecateConfirm);
   await manager.getByText(c.reasons.metric_sql).waitFor({ state: 'detached' });
   await shoot(manager, '22-conflict-gone');
+
+  // More than one data source to search.
+  await createDataSource(db, { organizationId, workspaceId, name: 'คลังสินค้า' });
+  await analyst.goto(discovery);
+  await analyst.getByLabel(words.source, { exact: true }).waitFor();
+  await shoot(analyst, '23-several-data-sources');
 
   await Promise.all(running);
   if (problems.length) throw new Error(`Flow failed:\n${[...new Set(problems)].join('\n')}`);

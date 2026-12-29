@@ -179,9 +179,9 @@ describe('“Done” with a piece of feedback', () => {
     const other = await createKnowledgeWorld(database);
     const { id } = await wrong(world);
     const second = await createWorkspace(world.db, world.organization.id);
-    expect(
-      await refused(closeAnswerFeedback(world.db, world.people.owner, second.id, id)),
-    ).toBe('404 NOT_FOUND');
+    expect(await refused(closeAnswerFeedback(world.db, world.people.owner, second.id, id))).toBe(
+      '404 NOT_FOUND',
+    );
     for (const call of [
       () => done(world, id, other.people.admin),
       () => closeAnswerFeedback(other.db, other.people.admin, other.workspaceId, id),

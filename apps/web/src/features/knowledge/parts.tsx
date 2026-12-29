@@ -1,8 +1,9 @@
-import { TriangleAlert } from 'lucide-react';
+import { ArrowLeft, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTimeZone } from '@/components/shell/organization-context';
 import { fill, useI18n } from '@/i18n';
 import type { Version } from './api';
+import type { Nav, Target } from './nav';
 
 export function useDay() {
   const { language } = useI18n();
@@ -33,7 +34,7 @@ export function useTrust() {
 /** Who wrote a version: a person, or DataPilot and on whose behalf. */
 export function useAuthor() {
   const t = useI18n().t.knowledge;
-  return (version: Version) => {
+  return (version: Pick<Version, 'origin' | 'discoveryId' | 'authorName'>) => {
     const message =
       version.origin !== 'ai'
         ? t.history.byPerson
@@ -51,5 +52,30 @@ export function Flag({ children }: { children: ReactNode }) {
       <TriangleAlert aria-hidden className="mt-1 size-4 shrink-0" />
       <span className="min-w-0 flex-1">{children}</span>
     </span>
+  );
+}
+
+/** The status as it is said: what was turned down with a note was sent back. */
+export const versionState = ({ status, reviewNote }: Pick<Version, 'status' | 'reviewNote'>) =>
+  status === 'rejected' && reviewNote ? 'sentBack' : status;
+
+/** The way back, above a title. */
+export function backLink(nav: Nav, to: Target, label: string) {
+  return nav.link(
+    to,
+    <>
+      <ArrowLeft aria-hidden />
+      {label}
+    </>,
+  );
+}
+
+/** A part that waits, closed, until it is asked for. */
+export function Fold({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="grid min-w-0">
+      <summary className="min-h-11 cursor-pointer py-2 text-lg font-semibold">{title}</summary>
+      <div className="grid min-w-0 gap-3 pt-2">{children}</div>
+    </details>
   );
 }

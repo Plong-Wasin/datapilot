@@ -3,12 +3,12 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/confirm';
 import { Select } from '@/components/ui/field';
-import { Rows, Section } from '@/components/ui/states';
+import { Rows } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import type { Access, Item, Place, Version } from './api';
 import { Difference } from './difference';
 import type { Nav } from './nav';
-import { useAuthor, useDay } from './parts';
+import { Fold, useAuthor, useDay, versionState } from './parts';
 
 export function History(props: {
   place: Place;
@@ -32,7 +32,7 @@ export function History(props: {
   const label = (version: Version) => fill(t.history.row, { number: String(version.number) });
 
   return (
-    <Section title={t.history.title}>
+    <Fold title={t.history.title}>
       <Rows>
         {item.versions.map((version) => {
           const settled = version.status !== 'draft' && version.status !== 'pending';
@@ -40,7 +40,7 @@ export function History(props: {
             <li key={version.id} className="grid gap-2 py-3">
               <p className="flex flex-wrap gap-x-4">
                 <span className="font-medium">{label(version)}</span>
-                <span>{t.states[version.status]}</span>
+                <span>{t.states[versionState(version)]}</span>
                 <span className="text-muted-foreground">{day(version.createdAt)}</span>
               </p>
               <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
@@ -64,7 +64,7 @@ export function History(props: {
                     {t.history.submit}
                   </Button>
                 ) : null}
-                {access.write && active && version.status === 'rejected'
+                {access.write && active && versionState(version) === 'sentBack'
                   ? props.nav.link(
                       {
                         screen: 'edit',
@@ -82,6 +82,7 @@ export function History(props: {
                 version.id !== item.approvedVersionId ? (
                   <Confirm
                     trigger="outline"
+                    calm
                     label={t.history.restore}
                     name={fill(t.history.restoreNamed, { number: String(version.number) })}
                     consequence={fill(
@@ -125,6 +126,6 @@ export function History(props: {
           <Difference before={from} after={to} beforeLabel={label(from)} afterLabel={label(to)} />
         </div>
       ) : null}
-    </Section>
+    </Fold>
   );
 }

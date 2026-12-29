@@ -22,7 +22,7 @@ function Theirs(props: {
   const loaded = useLoad(`conflict/${props.itemId}`, () => getItem(props.place, props.itemId));
   if (loaded.error) return <ErrorText error={loaded.error} />;
   const theirs = loaded.data && currentVersion(loaded.data);
-  if (!theirs) return <Loading />;
+  if (!loaded.data || !theirs) return <Loading />;
 
   // Only what was written again changes: a field left empty keeps what the other one has.
   const written = contentOf(props.draft);
@@ -55,6 +55,11 @@ function Theirs(props: {
         after={mine}
         beforeLabel={t.conflict.theirs}
         afterLabel={t.conflict.mine}
+        every={{
+          type: loaded.data.type,
+          changed: t.difference.replaced,
+          unchanged: t.difference.kept,
+        }}
       />
       <ErrorText error={error} />
       <div className="flex flex-wrap items-center gap-2">

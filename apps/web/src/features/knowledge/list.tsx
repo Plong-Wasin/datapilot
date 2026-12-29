@@ -12,6 +12,7 @@ import { Flag, useTrust, useWhere } from './parts';
 export function stateOf(entry: Entry) {
   if (entry.state === 'deprecated') return 'deprecated';
   if (entry.approvedVersionId) return 'approved';
+  if (entry.sentBack) return 'sentBack';
   return entry.openVersion?.status === 'pending'
     ? 'pending'
     : entry.openVersion
@@ -146,7 +147,7 @@ export function KnowledgeList({
             </Select>
             <Select label={k.filterState} value={filter.state} onChange={set('state')}>
               <option value="">{k.all}</option>
-              {(['approved', 'pending', 'draft', 'rejected', 'deprecated'] as const)
+              {(['approved', 'pending', 'draft', 'sentBack', 'rejected', 'deprecated'] as const)
                 .filter((state) => access.write || state === 'approved' || state === 'deprecated')
                 .map((state) => (
                   <option key={state} value={state}>
@@ -180,6 +181,7 @@ export function KnowledgeList({
                     },
                     <>
                       <span className="font-semibold [overflow-wrap:anywhere]">{entry.title}</span>
+                      <span className="line-clamp-1 [overflow-wrap:anywhere]">{entry.summary}</span>
                       <span className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
                         <span>{k.types[entry.type]}</span>
                         <span>{k.states[stateOf(entry)]}</span>

@@ -375,7 +375,8 @@ class Walker {
       case 'JoinParenthesisTableReference':
         return this.from(fields(reference, 'Join').Join, outer, ctes);
       case 'QualifiedJoin': {
-        if (reference.JoinHint !== 'None') throw new Refusal('unsupported', 'a join hint', 'join_hint');
+        if (reference.JoinHint !== 'None')
+          throw new Refusal('unsupported', 'a join hint', 'join_hint');
         const join = fields(
           reference,
           'QualifiedJoinType JoinHint FirstTableReference SecondTableReference SearchCondition',
@@ -752,7 +753,8 @@ export async function guardTsql(
   service: ParserService,
 ): Promise<TableName[]> {
   // SQL Server removes a backslash that ends a line, so it would not read the text as parsed.
-  if (/\\[\r\n]/.test(sql)) throw new Refusal('syntax', 'a backslash ends a line', 'backslash_line');
+  if (/\\[\r\n]/.test(sql))
+    throw new Refusal('syntax', 'a backslash ends a line', 'backslash_line');
 
   const script = typed(await parseTsql(sql, service), 'TSqlScript', 'Batches TrailingGoCount');
   if (script.TrailingGoCount !== 0) throw new Refusal('unsupported', 'GO');

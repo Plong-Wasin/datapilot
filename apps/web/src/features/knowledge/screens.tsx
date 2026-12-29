@@ -37,7 +37,7 @@ function destination({ screen, place, itemId = '', versionId, feedbackId, within
     screen === 'review'
       ? { item: itemId || undefined }
       : screen === 'edit'
-        ? { from: versionId }
+        ? { from: versionId, feedback: feedbackId, within }
         : screen === 'new'
           ? { feedback: feedbackId }
           : screen === 'item' && within
@@ -59,7 +59,7 @@ export function useKnowledge() {
         return (
           <Link
             {...(link as { to: string })}
-            className="grid min-h-14 gap-1 px-1 py-3 hover:bg-muted"
+            className="grid min-h-14 gap-1 px-1 py-3 hover:bg-muted aria-[current]:font-semibold"
           >
             {children}
           </Link>
@@ -104,8 +104,13 @@ export function ItemScreen({ itemId, within }: { itemId: string; within?: string
   return <KnowledgeItem key={itemId} itemId={itemId} within={within} {...useKnowledge()} />;
 }
 
-export function EditScreen({ itemId, versionId }: { itemId: string; versionId?: string }) {
-  return <KnowledgeEdit key={itemId} itemId={itemId} versionId={versionId} {...useKnowledge()} />;
+export function EditScreen(props: {
+  itemId: string;
+  versionId?: string;
+  feedbackId?: string;
+  within?: string;
+}) {
+  return <KnowledgeEdit key={props.itemId} {...props} {...useKnowledge()} />;
 }
 
 export function ReviewScreen({ selected }: { selected?: string }) {

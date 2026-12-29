@@ -364,26 +364,27 @@ export async function retrievableKnowledge(
   dataSourceId?: string,
 ) {
   const found = await listKnowledge(db, actor, workspaceId, { dataSourceId });
-  return found
-    .flatMap(
-      (entry) =>
+  return (
+    found
+      .flatMap((entry) =>
         entry.approvedVersionId &&
         entry.state === 'active' &&
         !entry.hidden &&
         !entry.overriddenByItemId
           ? [{ ...entry, versionId: entry.approvedVersionId }]
           : [],
-    )
-    // Names of people, and what only the screens show, never go to a model.
-    .map(({ approvedByName, summary, sentBack, openVersion, ...entry }) => ({
-      ...entry,
-      openVersion: openVersion && {
-        id: openVersion.id,
-        status: openVersion.status,
-        origin: openVersion.origin,
-        title: openVersion.title,
-      },
-    }));
+      )
+      // Names of people, and what only the screens show, never go to a model.
+      .map(({ approvedByName, summary, sentBack, openVersion, ...entry }) => ({
+        ...entry,
+        openVersion: openVersion && {
+          id: openVersion.id,
+          status: openVersion.status,
+          origin: openVersion.origin,
+          title: openVersion.title,
+        },
+      }))
+  );
 }
 
 /**
