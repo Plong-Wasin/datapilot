@@ -12,7 +12,7 @@ import { ReviewQueue } from './review';
 const WORKSPACE = '/o/$organizationId/w/$workspaceId/knowledge';
 const ORGANIZATION = '/o/$organizationId/knowledge';
 
-function destination({ screen, place, itemId = '', versionId }: Target) {
+function destination({ screen, place, itemId = '', versionId, feedbackId }: Target) {
   const base = place.workspaceId ? WORKSPACE : ORGANIZATION;
   const path = {
     list: base,
@@ -26,12 +26,14 @@ function destination({ screen, place, itemId = '', versionId }: Target) {
       ? { item: itemId || undefined }
       : screen === 'edit'
         ? { from: versionId }
-        : {};
+        : screen === 'new'
+          ? { feedback: feedbackId }
+          : {};
   // The router's types want each path spelled out; these are built from its own.
   return { to: path, params: { ...place, itemId }, search } as never;
 }
 
-function useKnowledge() {
+export function useKnowledge() {
   const { organization, workspace } = useOrganization();
   const navigate = useNavigate();
   const place: Place = { organizationId: organization.id, workspaceId: workspace?.id };
@@ -67,8 +69,8 @@ export function ListScreen() {
   return <KnowledgeList {...useKnowledge()} />;
 }
 
-export function NewScreen() {
-  return <KnowledgeNew {...useKnowledge()} />;
+export function NewScreen({ feedbackId }: { feedbackId?: string }) {
+  return <KnowledgeNew feedbackId={feedbackId} {...useKnowledge()} />;
 }
 
 export function ItemScreen({ itemId }: { itemId: string }) {

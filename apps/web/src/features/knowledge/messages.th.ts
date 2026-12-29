@@ -179,6 +179,15 @@ export const knowledgeTh: KnowledgeMessages = {
     reload: 'อ่านใหม่',
   },
   back: 'ความรู้ทั้งหมด',
+  feedback: {
+    title: 'ความเห็นต่อคำตอบ',
+    rightCount: 'คำตอบที่ถูกระบุว่าถูกต้อง: {count}',
+    none: 'ยังไม่มีคำตอบที่ถูกระบุว่าไม่ถูกต้อง',
+    by: '{name} เมื่อ {date}',
+    question: 'คำถาม: {question}',
+    write: 'เขียนคำนิยามจากเรื่องนี้',
+    context: 'ความเห็นที่คุณกำลังเขียนคำนิยามจาก',
+  },
 };
 
 export const knowledgeErrorsTh: Record<keyof typeof knowledgeErrorsEn, string> = {

@@ -8,6 +8,7 @@ import {
 } from '@datapilot/core';
 import { Elysia } from 'elysia';
 import { authRoutes } from './auth/plugin.ts';
+import { answerFeedbackRoutes } from './routes/answer-feedback/index.ts';
 import { auditRoutes } from './routes/audit/index.ts';
 import { conversationRoutes } from './routes/conversations/index.ts';
 import { type DataRouteDeps, dataSourceRoutes } from './routes/data-sources/index.ts';
@@ -131,6 +132,7 @@ export function createApi(deps: ApiDeps) {
     .use(auditRoutes(deps))
     .use(dataSourceRoutes(deps))
     .use(queryRoutes(deps))
+    .use(answerFeedbackRoutes(deps))
     .use(knowledgeRoutes(deps))
     .use(
       knowledgeDiscoveryRoutes({

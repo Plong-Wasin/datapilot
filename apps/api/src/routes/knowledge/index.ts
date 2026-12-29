@@ -12,6 +12,7 @@ import {
   deleteKnowledge,
   deprecateKnowledge,
   findKnowledgeConflicts,
+  getAnswerKnowledge,
   getKnowledge,
   getKnowledgeVersion,
   listKnowledge,
@@ -132,6 +133,13 @@ export function knowledgeRoutes(deps: DataRouteDeps) {
         const { organizationId, workspaceId, versionId } = params;
         const actor = await actorFor(organizationId);
         return getKnowledgeVersion(db, actor, workspaceId, versionId);
+      },
+    )
+    .get(
+      '/api/organizations/:organizationId/workspaces/:workspaceId/runs/:runId/knowledge',
+      async ({ actorFor, params }) => {
+        const { organizationId, workspaceId, runId } = params;
+        return getAnswerKnowledge(db, await actorFor(organizationId), workspaceId, runId);
       },
     )
     .use(scoped(deps, '/api/organizations/:organizationId/knowledge'))

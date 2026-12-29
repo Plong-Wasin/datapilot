@@ -180,6 +180,15 @@ export const knowledgeEn = {
     reload: 'Read it again',
   },
   back: 'All knowledge',
+  feedback: {
+    title: 'Feedback on answers',
+    rightCount: 'Answers marked right: {count}',
+    none: 'Nobody has marked an answer wrong.',
+    by: '{name}, {date}',
+    question: 'Question: {question}',
+    write: 'Write a definition from this',
+    context: 'Feedback you are writing from',
+  },
 };
 
 export type KnowledgeMessages = typeof knowledgeEn;

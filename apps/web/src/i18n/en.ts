@@ -189,6 +189,7 @@ export const en = {
     ...dataSourceErrorsEn,
     ...modelErrorsEn,
     ...knowledgeErrorsEn,
+    RUN_NOT_ANSWERED: 'This question has no answer yet.',
     RUN_ACTIVE: 'This conversation is still answering. Wait for the answer or stop it.',
     generic: 'Something went wrong. Try again.',
     network: 'The server cannot be reached. Check your connection and try again.',

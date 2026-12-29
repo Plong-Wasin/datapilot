@@ -7,6 +7,8 @@ export type Target = {
   itemId?: string;
   /** For `edit`, the version to start from. */
   versionId?: string;
+  /** For `new`, the feedback on an answer that asked for it. */
+  feedbackId?: string;
 };
 
 /** A row of a list, a button, or by default a link among text. */

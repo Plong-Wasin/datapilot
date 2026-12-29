@@ -20,6 +20,7 @@ import {
   type RunQuery,
 } from './api';
 import { ExampleQuestions } from './example-questions';
+import { type Knowledge, UnderAnswer } from './under-answer';
 import type { Progress, Step } from './use-run-events';
 
 export type Who = { name: string; email: string };
@@ -238,9 +239,11 @@ function Completed({
   place,
   onAskAgain,
   onAsk,
+  knowledge,
 }: {
   run: Run;
   place: Place;
+  knowledge: Knowledge;
   onAskAgain?: () => void;
   /** Where another question can be asked from this answer. */
   onAsk?: (question: string) => Promise<void>;
@@ -267,6 +270,7 @@ function Completed({
       <ErrorText error={loaded.error} />
       {!run.askedBack && loaded.data ? <Details run={run} queries={queries} /> : null}
       {run.limited && onAsk ? <Instead place={place} onAsk={onAsk} /> : null}
+      <UnderAnswer place={place} run={run} knowledge={knowledge} onAskAgain={onAskAgain} />
     </div>
   );
 }
@@ -284,6 +288,7 @@ export function RunView(props: {
   /** Puts the question back in the box. */
   onEdit: (question: string) => void;
   newConversation: ReactNode;
+  knowledge: Knowledge;
 }) {
   const { t } = useI18n();
   const { run, place, onAsk } = props;
@@ -336,6 +341,7 @@ export function RunView(props: {
             place={place}
             onAskAgain={askAgain}
             onAsk={props.latest ? onAsk : undefined}
+            knowledge={props.knowledge}
           />
         ) : null}
         {run.status === 'failed' ? <Failure code={code} models={props.models} /> : null}

@@ -7,6 +7,7 @@ import { useLoad } from '@/lib/use-load';
 import { type Access, currentVersion, getItem, itemApi, knowledgeApi, type Place } from './api';
 import { Conflict } from './conflict';
 import { contentOf, type Draft, draftOf, emptyDraft, isSource } from './draft';
+import { FeedbackContext } from './feedback';
 import { type Action, KnowledgeForm } from './form';
 import type { Nav } from './nav';
 
@@ -29,7 +30,7 @@ const helpFor = (t: ReturnType<typeof useI18n>['t']['knowledge'], access: Access
       : t.saveHelpOrganization;
 
 /** A refusal that names what stood in the way. */
-function useRefusal(nav: Nav) {
+export function useRefusal(nav: Nav) {
   const { t } = useI18n();
   return (place: Place) =>
     (error: ApiError, draft: Draft, save: KnowledgeSave, close: () => void) => {
@@ -58,7 +59,18 @@ function useRefusal(nav: Nav) {
     };
 }
 
-export function KnowledgeNew({ place, access, nav }: { place: Place; access: Access; nav: Nav }) {
+export function KnowledgeNew({
+  place,
+  access,
+  nav,
+  feedbackId,
+}: {
+  place: Place;
+  access: Access;
+  nav: Nav;
+  /** The feedback on an answer that asked for this definition. */
+  feedbackId?: string;
+}) {
   const t = useI18n().t.knowledge;
   const actions = useActions(access);
   const refusal = useRefusal(nav);
@@ -69,6 +81,9 @@ export function KnowledgeNew({ place, access, nav }: { place: Place; access: Acc
 
   return (
     <Page title={t.newTitle}>
+      {feedbackId && access.approve && place.workspaceId ? (
+        <FeedbackContext place={place} feedbackId={feedbackId} />
+      ) : null}
       <KnowledgeForm
         choose
         place={place}

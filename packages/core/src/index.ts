@@ -1,6 +1,7 @@
 export * from './access/index.ts';
 export * from './agent-runs/index.ts';
 export * from './analyst/index.ts';
+export * from './answer-feedback/index.ts';
 export * from './audit/index.ts';
 export * from './conversations/index.ts';
 export * from './data-sources/index.ts';

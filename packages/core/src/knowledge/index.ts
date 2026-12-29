@@ -34,6 +34,7 @@ import {
 
 export { findKnowledgeConflicts } from './conflicts.ts';
 export type { Reference } from './content.ts';
+export { getAnswerKnowledge } from './correct.ts';
 export {
   type ProposalContent,
   type ProposalSource,

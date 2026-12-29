@@ -118,6 +118,43 @@ export const conversationsEn = {
   deleteConsequence:
     'This deletes the conversation with its questions and answers, and stops an answer still being made. Records of the queries that ran stay in the audit trail. No undo.',
   deleteConfirm: 'Delete conversation',
+  used: {
+    title: 'Definitions used',
+    none: 'No definition was used for this answer.',
+    unseen: 'A definition this answer used is not open to you now.',
+    changed: 'This definition changed since the answer.',
+    deprecated: 'This definition was marked as no longer true since the answer.',
+    organizationOnly: 'An organization owner or admin changes this one.',
+    correct: 'Correct this definition',
+    correctTitle: 'Correct “{title}”',
+    teach: 'Teach DataPilot a definition',
+    teachTitle: 'Teach DataPilot a definition',
+    evidence: 'Your question and what the answer said',
+    evidenceHint:
+      'Saved with the definition as what it is based on. Whoever can read the definition can read it, so take out anything private.',
+    evidenceText: 'Question: {question}\nAnswer: {statement}',
+    approved: 'Saved and approved.',
+    sent: 'Sent for review. Answers use it after it is approved.',
+    askNew: 'Ask again with the new definition',
+    proposals: 'Proposed by DataPilot from this question',
+  },
+  feedback: {
+    question: 'Was this right?',
+    right: 'Right',
+    wrong: 'Wrong',
+    why: 'What was wrong?',
+    reasons: {
+      definition: 'The wrong definition',
+      table_filter: 'The wrong table or filter',
+      missing: 'Something is missing',
+      other: 'Other',
+    },
+    note: 'Note (optional)',
+    shared:
+      'Your question and this note are shown to the people who approve knowledge in this workspace.',
+    said: 'You said: {reason}.',
+    saved: 'Saved. You can change it.',
+  },
 };
 
 export type ConversationMessages = typeof conversationsEn;

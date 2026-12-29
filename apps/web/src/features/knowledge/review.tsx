@@ -28,6 +28,7 @@ import {
 import { ContentView } from './content-view';
 import { Difference } from './difference';
 import { contentOf, draftOf } from './draft';
+import { FeedbackList } from './feedback';
 import { KnowledgeForm } from './form';
 import { waitingHere } from './list';
 import type { Nav } from './nav';
@@ -83,6 +84,8 @@ function Proposal(props: {
   version: Version;
   onDecided: () => Promise<void>;
   onReread: () => Promise<void>;
+  /** Where the reader goes once it is decided. */
+  afterDecision: () => void;
 }) {
   const { t } = useI18n();
   const k = t.knowledge;
@@ -101,7 +104,7 @@ function Proposal(props: {
     run(async () => {
       await action();
       await props.onDecided();
-      focusHeading();
+      props.afterDecision();
     });
   const approve = (edit?: ReturnType<typeof contentOf>) =>
     call(api.approve.post({ approvedVersionId: item.approvedVersionId, edit }));
@@ -132,7 +135,7 @@ function Proposal(props: {
           send={async (draft) => {
             await approve(contentOf(draft));
             await props.onDecided();
-            focusHeading();
+            props.afterDecision();
           }}
         />
       ) : approved ? (
@@ -217,11 +220,14 @@ function Proposal(props: {
   );
 }
 
-function Proposals(props: {
+/** The versions of one item that wait, each with its decision; or only the one named. */
+export function Proposals(props: {
   place: Place;
   access: Access;
   itemId: string;
+  versionId?: string;
   onDecided: () => Promise<void>;
+  afterDecision?: () => void;
 }) {
   const loaded = useLoad(`review/${props.itemId}`, () => getItem(props.place, props.itemId));
   if (loaded.error) {
@@ -236,7 +242,10 @@ function Proposals(props: {
   return (
     <div className="grid gap-10">
       {item.versions
-        .filter((version) => version.status === 'pending')
+        .filter(
+          (version) =>
+            version.status === 'pending' && (!props.versionId || version.id === props.versionId),
+        )
         .map((version) => (
           <Proposal
             key={version.id}
@@ -246,6 +255,7 @@ function Proposals(props: {
             version={version}
             onDecided={reread}
             onReread={reread}
+            afterDecision={props.afterDecision ?? focusHeading}
           />
         ))}
     </div>
@@ -322,6 +332,7 @@ export function ReviewQueue({
             />
           </>
         )}
+        {access.approve && place.workspaceId ? <FeedbackList place={place} nav={nav} /> : null}
       </div>
     </Page>
   );

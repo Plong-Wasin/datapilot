@@ -79,6 +79,11 @@ export function KnowledgeList({
     entries?.map((entry) => [whereOf(entry), where(entry, entry.dataSourceName ?? undefined)]),
   );
   const waiting = entries ? waitingHere(entries, place).length : 0;
+  // What members say about answers is read beside the review queue, also when nothing waits.
+  const feedback =
+    access.approve && place.workspaceId && waiting === 0
+      ? nav.link({ screen: 'review', place }, k.feedback.title, 'outline')
+      : null;
 
   return (
     <Page title={title} help={help}>
@@ -91,6 +96,7 @@ export function KnowledgeList({
               <div className="flex flex-wrap gap-2">
                 {nav.link({ screen: 'new', place }, k.writeFirst, 'primary')}
                 {discovery}
+                {feedback}
               </div>
             ) : undefined
           }
@@ -108,7 +114,7 @@ export function KnowledgeList({
                     fill(k.reviewLink, { count: String(waiting) }),
                     'outline',
                   )
-                : null}
+                : feedback}
             </div>
           ) : null}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">

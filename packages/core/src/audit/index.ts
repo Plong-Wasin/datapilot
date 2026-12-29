@@ -14,7 +14,8 @@ export type AuditChange = {
     | 'provider_connection'
     | 'model_choice'
     | 'knowledge_item'
-    | 'knowledge_discovery';
+    | 'knowledge_discovery'
+    | 'answer_feedback';
   targetId: string;
   workspaceId?: string;
   /** Field names only: values, secrets included, never reach the audit log. */

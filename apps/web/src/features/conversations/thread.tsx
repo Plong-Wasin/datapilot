@@ -8,6 +8,7 @@ import { ErrorText, Heading, LoadFailure, Loading } from '@/components/ui/states
 import { useI18n } from '@/i18n';
 import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
+import { knowledgeAccess } from '../knowledge/api';
 import {
   askQuestion,
   cancelRun,
@@ -19,8 +20,25 @@ import {
 } from './api';
 import { Composer } from './composer';
 import { type ModelHelp, RunView } from './run-view';
+import type { Knowledge } from './under-answer';
 import { useFollowBottom } from './use-follow-bottom';
 import { NO_PROGRESS, useRunEvents } from './use-run-events';
+
+/** A reader who may write in the workspace, and is led there by plain links. */
+const WRITER: Knowledge = {
+  access: knowledgeAccess('member', 'analyst', true),
+  nav: {
+    go: () => {},
+    link: (to, children) => (
+      <a
+        className="inline-flex min-h-11 items-center text-primary underline"
+        href={`/o/${to.place.organizationId}${to.place.workspaceId ? `/w/${to.place.workspaceId}` : ''}/knowledge/${to.itemId ?? ''}`}
+      >
+        {children}
+      </a>
+    ),
+  },
+};
 
 /** How many questions a long conversation opens with, and each "show earlier" adds. */
 export const SHOWN_RUNS = 10;
@@ -102,6 +120,7 @@ export function Thread({
   onChanged,
   onDeleted,
   newConversation,
+  knowledge = WRITER,
 }: {
   place: Place;
   conversationId: string;
@@ -111,6 +130,7 @@ export function Thread({
   onDeleted: () => void;
   /** The way to a new conversation, for when this one cannot go on. */
   newConversation: ReactNode;
+  knowledge?: Knowledge;
 }) {
   const [shown, setShown] = useState(SHOWN_RUNS);
   const [draft, setDraft] = useState<{ text: string }>();
@@ -197,6 +217,7 @@ export function Thread({
             onAsk={active ? undefined : ask}
             onEdit={(text) => setDraft({ text })}
             newConversation={newConversation}
+            knowledge={knowledge}
           />
         ))}
       </ol>

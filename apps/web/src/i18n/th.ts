@@ -225,6 +225,7 @@ const written: Messages = {
   models: modelsTh,
   knowledge: knowledgeTh,
   errors: {
+    RUN_NOT_ANSWERED: 'คำถามนี้ยังไม่มีคำตอบ',
     RUN_ACTIVE: 'บทสนทนานี้กำลังตอบอยู่ รอคำตอบหรือกดหยุดก่อน',
     ...dataSourceErrorsTh,
     ...modelErrorsTh,
