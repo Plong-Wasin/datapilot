@@ -180,3 +180,27 @@ test('a program holds at most 40 components, and the model is told', () => {
   expect(ANSWER_UI_PROMPT).toContain('at most 40 components');
   expect(ANSWER_UI_PROMPT).toContain('readable column labels');
 });
+
+test('a column whose name the result uses twice cannot be cited', () => {
+  const twice = {
+    results: new Map([
+      [
+        'r',
+        {
+          columns: ['name', 'name', 'total'].map((name) => ({ name, type: 'decimal' })),
+          rowCount: 2,
+        },
+      ],
+    ]),
+  };
+  const one = (call: string) => validateProgram(`root = Stack([a])\na = ${call}`, twice);
+  for (const call of [
+    'DataTable("r", ["name", "total"])',
+    'MetricCard("Name", "r", "name", 0)',
+    'Chart("bar", "r", "total", ["name"])',
+    'Comparison("Change", "r", "total", 0, "r", "name", 1)',
+  ]) {
+    expect(one(call)).toMatchObject({ ok: false, refusals: [{ reason: 'ambiguous_column' }] });
+  }
+  expect(one('DataTable("r")')).toMatchObject({ ok: true });
+});

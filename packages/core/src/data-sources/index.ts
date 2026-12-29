@@ -5,8 +5,15 @@ import type {
   DataSourceTestInput,
   DataSourceUpdateInput,
 } from '@datapilot/contracts';
-import { allowedTables, dataSources, queryResults, schemaSnapshots } from '@datapilot/db';
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import {
+  agentRuns,
+  allowedTables,
+  dataSources,
+  queryExecutions,
+  queryResults,
+  schemaSnapshots,
+} from '@datapilot/db';
+import { and, asc, desc, eq, isNull, or, sql } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { notFound, parseId } from '../access/errors.ts';
 import {
@@ -140,6 +147,29 @@ export function createDataSource(
 /** Where the saved password would be sent. */
 const TARGET = ['host', 'port', 'database', 'user'] as const;
 
+/**
+ * Marks every agent run that was about this data source with a table that can never be allowed, so
+ * that what it said about the old database is withheld from models even when tables of the same
+ * names are allowed in the new one.
+ */
+async function sealRuns(tx: Tx, source: { id: string; workspaceId: string }) {
+  const seal = JSON.stringify([{ dataSourceId: source.id, schema: '', name: '' }]);
+  const saw = JSON.stringify([{ dataSourceId: source.id }]);
+  const executions = sql`select ${queryExecutions.id}::text from ${queryExecutions} where ${queryExecutions.dataSourceId} = ${source.id}`;
+  await tx
+    .update(agentRuns)
+    .set({ seenTables: sql`${agentRuns.seenTables} || ${seal}::jsonb` })
+    .where(
+      and(
+        eq(agentRuns.workspaceId, source.workspaceId),
+        or(
+          sql`${agentRuns.seenTables} @> ${saw}::jsonb`,
+          sql`exists (select 1 from jsonb_array_elements_text(${agentRuns.queryExecutionIds} || ${agentRuns.rowExecutionIds}) as used (id) where used.id in (${executions}))`,
+        ),
+      ),
+    );
+}
+
 export function updateDataSource(
   deps: DataDeps,
   actor: Actor,
@@ -197,6 +227,7 @@ export function updateDataSource(
     if (changed.some((key) => key === 'host' || key === 'port' || key === 'database')) {
       await tx.delete(allowedTables).where(eq(allowedTables.dataSourceId, source.id));
       await tx.delete(schemaSnapshots).where(eq(schemaSnapshots.dataSourceId, source.id));
+      await sealRuns(tx, source);
     }
     await recordAudit(tx, current, {
       ...auditTarget(updated),

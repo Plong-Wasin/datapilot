@@ -73,7 +73,7 @@ describe('workspace time zone', () => {
   test('that is unknown is refused, on a new workspace and on a change', async () => {
     const { db, actor } = await setup();
     const made = await openWorkspace(db, await actor(), { name: 'Sales' });
-    for (const timeZone of ['Mars/Olympus', '+07:00', '']) {
+    for (const timeZone of ['Mars/Olympus', '+07:00', '', 'US/Eastern', 'ROC']) {
       await expect(
         openWorkspace(db, await actor(), { name: 'No', timeZone }),
       ).rejects.toMatchObject({ status: 422, code: 'UNKNOWN_TIME_ZONE' });

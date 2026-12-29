@@ -27,16 +27,20 @@ function timeNotes(timeZone: string, today: string): string {
   const [from, to] = monthAround(today);
   const bound = (day: string) => `timestamp '${day} 00:00' at time zone '${timeZone}'`;
   const postgresql = `PostgreSQL time:
-- Month: \`date_trunc('month', col at time zone '${timeZone}')\`
+- Month: \`date_trunc('month', col at time zone '${timeZone}')::date\`
+- Month of a column without a time zone: \`date_trunc('month', col)::date\`
 - This month: \`col >= ${bound(from)} and col < ${bound(to)}\`
 - Today: \`(now() at time zone '${timeZone}')::date\`
 - The session is in UTC, so current_date, col::date and date_trunc without the zone count in UTC.`;
 
   const windows = windowsZone(timeZone);
   const start = (day: string) => `cast('${day}T00:00:00' as datetime2) at time zone '${windows}'`;
+  // `datetrunc` came with SQL Server 2022.
+  const month = (col: string) => `cast(dateadd(month, datediff(month, 0, ${col}), 0) as date)`;
   const sqlServer = windows
     ? `SQL Server time:
-- Month: \`datetrunc(month, cast(col at time zone '${windows}' as datetime2))\`
+- Month: \`${month(`cast(col at time zone '${windows}' as datetime2)`)}\`
+- Month of a column without a time zone: \`${month('col')}\`
 - This month: \`col >= ${start(from)} and col < ${start(to)}\`
 - Today: \`cast(sysdatetimeoffset() at time zone '${windows}' as date)\`
 - SQL Server takes Windows zone names only: this one is '${windows}'. getdate() and cast(col as date) do not count in it.`
@@ -76,7 +80,7 @@ ${POSTGRESQL_NOTES}
 ${SQLSERVER_NOTES}
 
 Dates and times:
-- Return a day, week, month or year column as a date, its first day, never as text such as to_char or format makes: the screen writes it in the reader's language.
+- Return a day, week, month or year column as a date, its first day, cast to \`date\`. Without the cast it can show as another day. Never return it as text such as to_char or format makes: the screen writes dates in the reader's language.
 - A column has a time zone when its type is \`timestamp with time zone\` (PostgreSQL) or \`datetimeoffset\` (SQL Server). Convert it to ${timeZone} before taking its day, week, month or year, as below, with the column in place of col.
 - A \`timestamp without time zone\`, \`datetime\`, \`datetime2\`, \`smalldatetime\` or \`date\` column has no time zone, and nothing says which one it was written in. Never apply at time zone to it: compare and group it as stored. When a day boundary matters, say in the answer that the column stores no time zone.
 
