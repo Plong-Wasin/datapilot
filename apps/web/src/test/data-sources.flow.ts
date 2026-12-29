@@ -219,6 +219,11 @@ try {
   await see(admin, '"shop.orders" is not an allowed table.');
   await shoot(admin, '16-query-refused');
 
+  await sql.fill('SELECT 1 / 0 FROM shop.customers');
+  await button(admin, words.query.run).click();
+  await see(admin, words.reasons.query_failed);
+  await shoot(admin, '26-query-failed');
+
   await button(admin, words.tables.change).click();
   await see(admin, words.tables.legend);
   await shoot(admin, '17-change-tables');
@@ -270,6 +275,10 @@ try {
   await link(admin, words.detail.finish).click();
   await see(admin, words.reasons.auth_failed);
   await shoot(admin, '24-setup-test-failed');
+  await admin.goto(writerUrl);
+  await button(admin, words.detail.test).click();
+  await see(admin, words.result.failed);
+  await shoot(admin, '27-data-source-test-failed');
 
   // The analyst sees the source and no way to change it.
   await analyst.goto(workspaceUrl);
@@ -281,6 +290,12 @@ try {
   }
   check((await link(analyst, words.detail.edit).count()) === 0, 'an analyst sees Edit');
   await shoot(analyst, '25-data-source-analyst');
+
+  // A viewer may not query, so is told why no data source shows.
+  await database.db.update(workspaceMembers).set({ role: 'viewer' });
+  await analyst.goto(workspaceUrl);
+  await see(analyst, words.viewerNote);
+  await shoot(analyst, '28-overview-viewer');
 
   check(problems.length === 0, `\n${[...new Set(problems)].join('\n')}`);
   console.log(`flow passed, ${taken()} screenshots in ${shots}`);
