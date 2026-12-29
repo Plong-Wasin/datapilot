@@ -50,6 +50,7 @@
         "tailwind-merge": "3.7.3",
       },
       "devDependencies": {
+        "@datapilot/connectors": "workspace:*",
         "@datapilot/core": "workspace:*",
         "@datapilot/db": "workspace:*",
         "@happy-dom/global-registrator": "21.0.4",

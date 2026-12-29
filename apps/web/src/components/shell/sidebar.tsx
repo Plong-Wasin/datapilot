@@ -1,9 +1,10 @@
 import { Link, useNavigate } from '@tanstack/react-router';
-import { LayoutGrid, LogOut, Plus, Settings, Users } from 'lucide-react';
+import { Database, LayoutGrid, LogOut, Plus, Settings, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Preferences } from '@/components/preferences';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/field';
+import { sourceAccess } from '@/features/data-sources/access';
 import { useI18n } from '@/i18n';
 import { signOut } from '@/lib/api';
 import { isOrganizationAdmin, type OrganizationState } from './organization-context';
@@ -101,6 +102,16 @@ export function Sidebar({
               <LayoutGrid aria-hidden className="size-5" />
               {t.nav.overview}
             </Link>
+            {sourceAccess(organization.role, workspace.role).query ? (
+              <Link
+                to="/o/$organizationId/w/$workspaceId/data-sources"
+                params={{ organizationId, workspaceId: workspace.id }}
+                className={item}
+              >
+                <Database aria-hidden className="size-5" />
+                {t.dataSources.title}
+              </Link>
+            ) : null}
             {workspace.manage ? (
               <>
                 <Link

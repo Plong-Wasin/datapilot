@@ -1,0 +1,63 @@
+// The routes' side of these screens: who is here, and where the links go.
+import { Link } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+import { useWorkspace } from '@/components/shell/organization-context';
+import { Button } from '@/components/ui/button';
+import { useI18n } from '@/i18n';
+import { sourceAccess } from './access';
+import { SourceList } from './overview';
+
+export function useSources() {
+  const { organization, workspace, contacts } = useWorkspace();
+  return {
+    place: { organizationId: organization.id, workspaceId: workspace.id },
+    owners: contacts.filter((contact) => contact.role === 'owner'),
+    ...sourceAccess(organization.role, workspace.role),
+  };
+}
+
+export function SourceLink(props: {
+  to: 'view' | 'setup' | 'edit';
+  dataSourceId: string;
+  children: ReactNode;
+  variant?: 'default' | 'outline' | 'link';
+}) {
+  const { place } = useSources();
+  const paths = {
+    view: '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId',
+    setup: '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup',
+    edit: '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit',
+  } as const;
+  return (
+    <Button asChild variant={props.variant ?? 'outline'}>
+      <Link to={paths[props.to]} params={{ ...place, dataSourceId: props.dataSourceId }}>
+        {props.children}
+      </Link>
+    </Button>
+  );
+}
+
+export function WorkspaceSources() {
+  const { t } = useI18n();
+  const { place, manage, query, owners } = useSources();
+  return (
+    <SourceList
+      {...place}
+      manage={manage}
+      query={query}
+      owners={owners}
+      connectLink={
+        <Button asChild>
+          <Link to="/o/$organizationId/w/$workspaceId/data-sources/new" params={place}>
+            {t.dataSources.connect}
+          </Link>
+        </Button>
+      }
+      sourceLink={(dataSourceId, name) => (
+        <SourceLink to="view" dataSourceId={dataSourceId} variant="link">
+          {name}
+        </SourceLink>
+      )}
+    />
+  );
+}
