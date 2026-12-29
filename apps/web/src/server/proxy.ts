@@ -1,3 +1,6 @@
+/** As long as the API's `HTTP_IDLE_SECONDS`. The web image holds no workspace package to read it. */
+export const IDLE_SECONDS = 120;
+
 /**
  * Forwards `/api/*` to the API. The client's own `x-forwarded-for` is dropped and the address it
  * connected from put in its place, so the API's sign-in limit counts real clients.

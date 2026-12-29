@@ -1,6 +1,6 @@
 // Serves the production build: `/api/*` to the API, static files from dist/client, everything else
 // rendered by the app.
-import { proxyToApi } from './src/server/proxy.ts';
+import { IDLE_SECONDS, proxyToApi } from './src/server/proxy.ts';
 
 const root = new URL('./dist/', import.meta.url);
 const app = (await import(new URL('server/server.js', root).href)).default as {
@@ -19,6 +19,7 @@ const apiUrl = process.env.API_URL ?? `http://127.0.0.1:${process.env.API_PORT ?
 const server = Bun.serve({
   hostname: process.env.WEB_HOST ?? '127.0.0.1',
   port: Number(process.env.WEB_PORT ?? 3001),
+  idleTimeout: IDLE_SECONDS,
   async fetch(request, server) {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith('/api/')) {

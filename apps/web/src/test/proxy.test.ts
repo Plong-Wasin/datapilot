@@ -1,5 +1,7 @@
 import { afterAll, expect, test } from 'bun:test';
-import { proxyToApi } from '../server/proxy';
+import { HTTP_IDLE_SECONDS } from '@datapilot/contracts';
+import { DEFAULT_DATA_LIMITS } from '@datapilot/core';
+import { IDLE_SECONDS, proxyToApi } from '../server/proxy';
 
 const api = Bun.serve({
   port: 0,
@@ -26,4 +28,10 @@ test('forwards the request and replaces what the client claims about its address
     cookie: 'session=1',
     body: 'hello',
   });
+});
+
+test('neither server cuts off a query that takes as long as it may', () => {
+  const { slotWaitMs, queryTimeoutMs } = DEFAULT_DATA_LIMITS;
+  expect(HTTP_IDLE_SECONDS * 1000).toBeGreaterThan(2 * (slotWaitMs + queryTimeoutMs));
+  expect(IDLE_SECONDS).toBe(HTTP_IDLE_SECONDS);
 });
