@@ -1,5 +1,6 @@
 import { Pencil } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/confirm';
 import { Field } from '@/components/ui/field';
@@ -20,6 +21,9 @@ import { Composer } from './composer';
 import { type ModelHelp, RunView } from './run-view';
 import { useFollowBottom } from './use-follow-bottom';
 import { NO_PROGRESS, useRunEvents } from './use-run-events';
+
+/** How many questions a long conversation opens with, and each "show earlier" adds. */
+export const SHOWN_RUNS = 10;
 
 function Title({
   title,
@@ -97,6 +101,7 @@ export function Thread({
   models,
   onChanged,
   onDeleted,
+  newConversation,
 }: {
   place: Place;
   conversationId: string;
@@ -104,7 +109,13 @@ export function Thread({
   /** The list of conversations is out of date. */
   onChanged: () => void;
   onDeleted: () => void;
+  /** The way to a new conversation, for when this one cannot go on. */
+  newConversation: ReactNode;
 }) {
+  const [shown, setShown] = useState(SHOWN_RUNS);
+  const [draft, setDraft] = useState<{ text: string }>();
+  const list = useRef<HTMLOListElement>(null);
+  const { t } = useI18n();
   const loaded = useLoad(conversationId, () => getConversation(place, conversationId));
   const runs = loaded.data?.runs ?? [];
   const last = runs.at(-1);
@@ -156,8 +167,21 @@ export function Thread({
         }}
       />
       {/* Keeps what has the focus clear of the box that stays at the bottom. */}
-      <ol className="grid min-w-0 gap-10 [&_:focus-visible]:scroll-mb-48">
-        {runs.map((run) => (
+      {runs.length > shown ? (
+        <Button
+          variant="outline"
+          className="justify-self-center"
+          onClick={() => {
+            flushSync(() => setShown(shown + SHOWN_RUNS));
+            // The button may be gone: the focus goes to the first question it brought.
+            list.current?.querySelector('li')?.focus({ preventScroll: true });
+          }}
+        >
+          {t.conversations.showEarlier}
+        </Button>
+      ) : null}
+      <ol ref={list} className="grid min-w-0 gap-10 [&_:focus-visible]:scroll-mb-48">
+        {runs.slice(-shown).map((run) => (
           <RunView
             key={run.id}
             place={place}
@@ -165,13 +189,17 @@ export function Thread({
             models={models}
             progress={run.id === active?.id ? events.progress : NO_PROGRESS}
             connected={run.id === active?.id ? events.connected : true}
-            onAskAgain={run.id === last?.id && !active ? () => ask(run.question) : undefined}
+            latest={run.id === last?.id}
+            onAsk={active ? undefined : ask}
+            onEdit={(text) => setDraft({ text })}
+            newConversation={newConversation}
           />
         ))}
       </ol>
       <div className="sticky bottom-0 -mb-4 bg-background py-4 md:-mb-10">
         <Composer
           reply={last?.askedBack === true}
+          draft={draft}
           onSend={ask}
           onStop={
             active

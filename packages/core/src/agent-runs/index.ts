@@ -21,12 +21,24 @@ export * from './recover.ts';
 export { type AgentRun, endRun } from './store.ts';
 export * from './tools.ts';
 
-/** Whether the run ended with a question back to the member (the `ask_person` tool). */
-function askedBack({ status, transcript }: AgentRun): boolean {
-  if (status !== 'completed' || !transcript) return false;
-  const messages = JSON.parse(transcript) as { toolCalls?: { function: { name: string } }[] }[];
+/** The tool call that ended a completed run. */
+function lastCall({ status, transcript }: AgentRun) {
+  if (status !== 'completed' || !transcript) return undefined;
+  const messages = JSON.parse(transcript) as {
+    toolCalls?: { function: { name: string; arguments: string } }[];
+  }[];
   const last = messages.findLast((message) => message.toolCalls?.length);
-  return last?.toolCalls?.at(-1)?.function.name === 'ask_person';
+  return last?.toolCalls?.at(-1)?.function;
+}
+
+/** Whether the run ended with a question back to the member (the `ask_person` tool). */
+const askedBack = (run: AgentRun) => lastCall(run)?.name === 'ask_person';
+
+/** Whether the run ended by saying what it cannot answer (`answer` with a `limit`). */
+function limited(run: AgentRun) {
+  const call = lastCall(run);
+  if (call?.name !== 'answer') return false;
+  return Boolean((JSON.parse(call.arguments || '{}') as { limit?: string }).limit);
 }
 
 /** What the member sees of a run. */
@@ -37,6 +49,7 @@ export const runDetails = (run: AgentRun) => ({
   question: run.question,
   answer: run.answer,
   askedBack: askedBack(run),
+  limited: limited(run),
   error: run.errorCode ? { code: run.errorCode, message: run.errorMessage ?? '' } : null,
   provider: run.provider,
   model: run.model,

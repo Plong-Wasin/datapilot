@@ -12,6 +12,8 @@ export function Composer(props: {
   onSend: (question: string) => Promise<void>;
   /** While an answer is being made: sending waits and this stops it. */
   onStop?: () => Promise<void>;
+  /** A question put back to be changed. A new object each time it is asked for. */
+  draft?: { text: string };
 }) {
   const { t } = useI18n();
   const words = t.conversations;
@@ -26,6 +28,12 @@ export function Composer(props: {
   useEffect(() => {
     if (props.reply) field.current?.focus({ preventScroll: true });
   }, [props.reply]);
+
+  useEffect(() => {
+    if (!props.draft) return;
+    setText(props.draft.text);
+    field.current?.focus();
+  }, [props.draft]);
 
   async function send() {
     const question = text.trim();

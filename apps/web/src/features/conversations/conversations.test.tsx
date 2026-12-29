@@ -24,6 +24,7 @@ import {
   modelChoices,
   organizationMembers,
   providerConnections,
+  queryResults,
   workspaceMembers,
 } from '@datapilot/db';
 import {
@@ -39,9 +40,13 @@ import { type ReactNode, useRef } from 'react';
 import { OrganizationContext } from '../../components/shell/organization-context';
 import { I18nProvider } from '../../i18n';
 import { en } from '../../i18n/en';
+import { th } from '../../i18n/th';
 import { startApi } from '../../test/api';
 import { dataDeps } from '../../test/data-deps';
 import { cleanup, fireEvent, render, screen, waitFor } from '../../test/dom';
+import { MESSAGES } from '../answer/messages';
+import { askQuestion } from './api';
+import { ExampleQuestions } from './example-questions';
 import { Failure } from './run-view';
 import { ConversationsLayout, NewConversation } from './screens';
 import { Start } from './start';
@@ -130,7 +135,11 @@ async function workspace(options: { model?: boolean; tables?: string[] | null } 
 let lastResult = () => 'none';
 
 /** Runs a queued run as the worker would, on these scripted turns. */
-async function work(runId: string, turns: FakeTurn[]) {
+async function work(
+  runId: string,
+  turns: FakeTurn[],
+  other?: ReturnType<typeof createFakeAdapter>['adapter'],
+) {
   const model = createFakeAdapter(turns);
   lastResult = () =>
     (model.calls.at(-1)?.messages ?? [])
@@ -142,7 +151,7 @@ async function work(runId: string, turns: FakeTurn[]) {
       announcer: { publish: async () => {}, subscribe: async () => () => {}, close: () => {} },
       logger: createLogger({ write: () => {} }),
       models: async () => ({
-        adapter: model.adapter,
+        adapter: other ?? model.adapter,
         used: () => ({ provider: 'anthropic', model: 'fake-model' }),
       }),
       limits: DEFAULT_RUN_LIMITS,
@@ -200,6 +209,7 @@ const thread = (
       models={models}
       onChanged={() => {}}
       onDeleted={() => {}}
+      newConversation={<a href="/new">{words.newConversation}</a>}
     />,
   );
 
@@ -338,8 +348,201 @@ describe('while an answer is made', () => {
     expect(screen.getByText('shop.customers')).toBeTruthy();
     expect(screen.getByText('Shop')).toBeTruthy();
     expect(screen.getByText('anthropic / fake-model')).toBeTruthy();
+    expect(screen.getByText(words.details.sql)).toBeTruthy();
+    expect(screen.getByRole('button', { name: MESSAGES.en.copySql })).toBeTruthy();
+    expect(screen.getByText(words.details.asked)).toBeTruthy();
+    expect(screen.getByText('(UTC)', { exact: false })).toBeTruthy();
     expect(screen.queryByText(words.madeUp)).toBeNull();
   });
+});
+
+async function source(at: Awaited<ReturnType<typeof workspace>>) {
+  const [found] = await api.database.db
+    .select()
+    .from(dataSources)
+    .where(eq(dataSources.workspaceId, at.place.workspaceId));
+  return found?.id;
+}
+
+test('beside real data, each question on made-up data says so', () => {
+  const made = { kind: 'count' as const, table: 'orders' };
+  show(
+    <ExampleQuestions
+      setup={{
+        hasModel: true,
+        dataSources: [
+          { id: 'a', name: 'Sample', sample: true, allowedTables: 1 },
+          { id: 'b', name: 'Shop', sample: false, allowedTables: 1 },
+        ],
+        exampleQuestions: [
+          { ...made, dataSourceId: 'a' },
+          { ...made, dataSourceId: 'b' },
+        ],
+      }}
+      onAsk={async () => {}}
+    />,
+  );
+  expect(screen.getAllByText(words.madeUp)).toHaveLength(1);
+});
+
+test('the statement behind the answer comes first, and attempts fold behind their count', async () => {
+  const at = await workspace();
+  const { conversation, run } = await asks(at, 'Who buys?');
+  const dataSourceId = await source(at);
+  const sql = 'select name from shop.customers';
+  await work(run.id, [
+    tool('execute_query', { dataSourceId, sql: 'delete from shop.customers' }),
+    tool('execute_query', { dataSourceId, sql: 'select id from shop.orders' }),
+    tool('execute_query', { dataSourceId, sql }),
+    answerCiting((id) => `root = Stack([rows])\nrows = DataTable("${id}")`),
+  ]);
+  thread(at.place, conversation.id);
+  fireEvent.click(await see(words.details.title));
+  const statements = (await screen.findAllByText(/shop\./, { selector: 'code' })).map(
+    (each) => each.textContent,
+  );
+  expect(statements).toEqual([sql, 'select id from shop.orders', 'delete from shop.customers']);
+  const folded = screen.getByText('Attempts that did not run: 1');
+  const attempt = screen.getByText('delete from shop.customers');
+  expect(folded.closest('details')?.open).toBe(false);
+  expect(folded.closest('details')?.contains(attempt)).toBe(true);
+});
+
+describe('the next step under a failed question', () => {
+  async function failed(code: string) {
+    const at = await workspace();
+    const { conversation, run } = await asks(at, 'How many orders?');
+    await endRun(api.database.db, run.id, { status: 'failed', code, message: 'x' });
+    thread(at.place, conversation.id);
+    await see(words.failure.title);
+    return at;
+  }
+
+  test('a conversation that is too long offers a new one', async () => {
+    await failed('model_context_too_long');
+    expect(screen.getByRole('link', { name: words.newConversation })).toBeTruthy();
+    expect(button(words.askAgain)).toBeNull();
+    expect(button(words.editQuestion)).toBeNull();
+  });
+
+  test.each(['model_refused', 'step_limit', 'time_limit', 'token_limit', 'no_answer'])(
+    '%s offers to edit the question, which goes back into the box',
+    async (code) => {
+      await failed(code);
+      expect(button(words.askAgain)).toBeNull();
+      await press(words.editQuestion);
+      const box = screen.getByLabelText(words.question) as HTMLTextAreaElement;
+      await waitFor(() => expect(box.value).toBe('How many orders?'));
+      expect(document.activeElement).toBe(box);
+    },
+  );
+
+  test('any other failure offers to ask again', async () => {
+    await failed('worker_lost');
+    expect(button(words.askAgain)).toBeTruthy();
+    expect(button(words.editQuestion)).toBeNull();
+  });
+});
+
+test('an expired result of an earlier question can be asked again', async () => {
+  const at = await workspace();
+  const { conversation, run } = await asks(at, 'Who buys?');
+  await work(run.id, [
+    tool('execute_query', {
+      dataSourceId: await source(at),
+      sql: 'select name from shop.customers',
+    }),
+    answerCiting((id) => `root = Stack([rows])\nrows = DataTable("${id}")`),
+  ]);
+  const later = await askQuestion(at.place, conversation.id, 'And the orders?');
+  await endRun(api.database.db, later.id, { status: 'cancelled' });
+  await api.database.db.delete(queryResults);
+  thread(at.place, conversation.id);
+  await see(MESSAGES.en.expired);
+  // One under the expired answer, and one under the question that was stopped.
+  await waitFor(() =>
+    expect(screen.getAllByRole('button', { name: words.askAgain })).toHaveLength(2),
+  );
+});
+
+test('a stated limit offers up to two other questions', async () => {
+  const at = await workspace();
+  const { conversation, run } = await asks(at, 'How many returns?');
+  await work(run.id, [tool('answer', { limit: 'There is no table of returns.' })]);
+  thread(at.place, conversation.id);
+  await see(words.exampleQuestions.title);
+  const section = screen.getByText(words.exampleQuestions.title).parentElement;
+  const buttons = section?.querySelectorAll('button');
+  expect(buttons).toHaveLength(2);
+  fireEvent.click(buttons?.[0] as HTMLElement);
+  await see(words.steps.waiting);
+});
+
+test('a finished step is said as done', async () => {
+  const at = await workspace();
+  const { conversation, run } = await asks(at, 'How many orders?');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const model = createFakeAdapter([
+    tool('search_schema', { query: 'orders' }),
+    tool('answer', { limit: 'Done.' }),
+  ]);
+  let calls = 0;
+  const working = work(run.id, [], {
+    ...model.adapter,
+    async *chatStream(options) {
+      if (calls++ === 1) await held;
+      yield* model.adapter.chatStream(options);
+    },
+  });
+  thread(at.place, conversation.id);
+  await see(words.stepsDone.search_schema);
+  expect(screen.queryByText(words.steps.search_schema)).toBeNull();
+  release();
+  await working;
+});
+
+test('a long conversation shows its latest ten questions, and the earlier ones on request', async () => {
+  const at = await workspace();
+  const first = await asks(at, 'Question 1');
+  const stop = (id: string) => endRun(api.database.db, id, { status: 'cancelled' });
+  await stop(first.run.id);
+  for (let n = 2; n <= 12; n++) {
+    await stop((await askQuestion(at.place, first.conversation.id, `Question ${n}`)).id);
+  }
+  thread(at.place, first.conversation.id);
+  await see('Question 12');
+  const shown = () => [...document.querySelectorAll('ol > li p.whitespace-pre-wrap')];
+  expect(shown().map((each) => each.textContent)).toEqual(
+    Array.from({ length: 10 }, (_, at) => `Question ${at + 3}`),
+  );
+  await press(words.showEarlier);
+  expect(shown()).toHaveLength(12);
+  expect(document.activeElement?.textContent).toContain('Question 1');
+  expect(button(words.showEarlier)).toBeNull();
+});
+
+test('deleting says what is deleted on its button', () => {
+  // Thai compounds carry word joiners, which are not part of the words.
+  const said = [en.conversations.deleteConfirm, th.conversations.deleteConfirm];
+  expect(said.map((each) => each.replaceAll('\u2060', ''))).toEqual([
+    'Delete conversation',
+    'ลบบทสนทนา',
+  ]);
+});
+
+test('a reader of an answer is told of AI, not of a model, and of SQL statements', () => {
+  // The provider's own "model name" is a setting, not who wrote the answer.
+  const { model_setup: _, ...failure } = th.conversations.failure;
+  const words = JSON.stringify([{ ...th.conversations, failure }, MESSAGES.th]).replaceAll(
+    '\u2060',
+    '',
+  );
+  expect(words).not.toContain('โมเดล');
+  expect(words).not.toContain('คำสั่งค้น');
+  expect(words).toContain('คำสั่ง SQL');
 });
 
 test('made-up sample data is marked where its answers and example questions show', async () => {
@@ -350,7 +553,8 @@ test('made-up sample data is marked where its answers and example questions show
     .where(eq(dataSources.workspaceId, at.place.workspaceId));
   start(at.place);
   await see(en.dataSources.sample.madeUp);
-  expect(screen.getAllByText(words.madeUp).length).toBeGreaterThan(0);
+  // Only made-up data: the screen says it once, not on each question.
+  expect(screen.queryByText(words.madeUp)).toBeNull();
   cleanup();
   const { conversation, run } = await asks(at, 'Who buys?');
   const [source] = await api.database.db
@@ -386,10 +590,14 @@ test('a question that looks like a date stays as typed, and a date of a result r
 test('a failed run says why, what to do, and can be asked again', async () => {
   const at = await workspace();
   const { conversation, run } = await asks(at, 'How many orders?');
-  await endRun(api.database.db, run.id, { status: 'failed', code: 'time_limit', message: 'x' });
+  await endRun(api.database.db, run.id, {
+    status: 'failed',
+    code: 'model_rate_limited',
+    message: 'x',
+  });
   thread(at.place, conversation.id);
-  await see(words.failure.time_limit);
-  await see(words.failure.time_limitNext);
+  await see(words.failure.model_rate_limited);
+  await see(words.failure.model_rate_limitedNext);
   await press(words.askAgain);
   await see(words.steps.waiting);
 });
@@ -468,7 +676,7 @@ test('a viewer sees no composer and is told why', async () => {
       value={{
         user: { name: person.name, email: person.email },
         memberId: member?.id ?? '',
-        contacts: [],
+        contacts: [{ name: 'Olan Owner', email: 'olan@test.local', role: 'owner' }],
         organization: { id: at.place.organizationId, name: 'Acme', role: 'member' },
         organizations: [],
         workspaces: [],
@@ -480,6 +688,7 @@ test('a viewer sees no composer and is told why', async () => {
     </OrganizationContext>,
   );
   await see(words.setup.viewer);
+  await see('Olan Owner (olan@test.local)');
   expect(composer()).toBeNull();
   expect(button(words.send)).toBeNull();
 });

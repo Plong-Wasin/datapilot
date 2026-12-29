@@ -4,10 +4,10 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorText, LoadFailure, Loading, Notice, Page } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
-import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
 import { type ConversationSetup, getConversationSetup, type Place, startConversation } from './api';
 import { Composer } from './composer';
+import { ExampleQuestions } from './example-questions';
 import { type ModelHelp, names } from './run-view';
 
 function Missing({ text, fix, who }: { text: string; fix?: ReactNode; who?: string }) {
@@ -17,56 +17,6 @@ function Missing({ text, fix, who }: { text: string; fix?: ReactNode; who?: stri
       {who ? <p className="[overflow-wrap:anywhere]">{who}</p> : null}
       {fix}
     </Notice>
-  );
-}
-
-function ExampleQuestions({
-  setup,
-  onAsk,
-}: {
-  setup: ConversationSetup;
-  onAsk: (question: string) => Promise<void>;
-}) {
-  const { t } = useI18n();
-  const words = t.conversations.exampleQuestions;
-  const action = useAction();
-  if (setup.exampleQuestions.length === 0) return null;
-  const sample = new Set(
-    setup.dataSources.filter((source) => source.sample).map((source) => source.id),
-  );
-  return (
-    <section className="grid gap-3">
-      <h2 className="text-lg font-semibold">{words.title}</h2>
-      <ul className="grid gap-2">
-        {setup.exampleQuestions.map((each) => {
-          const question = fill(words[each.kind], {
-            table: each.table,
-            column: each.column ?? '',
-            by: each.by ?? '',
-          });
-          return (
-            <li key={`${each.dataSourceId} ${each.kind} ${each.table}`}>
-              <Button
-                variant="outline"
-                className="w-full justify-start text-left font-normal [overflow-wrap:anywhere]"
-                disabled={action.busy}
-                onClick={() => void action.run(() => onAsk(question))}
-              >
-                <span className="min-w-0">
-                  {question}
-                  {sample.has(each.dataSourceId) ? (
-                    <span className="block text-sm text-muted-foreground">
-                      {t.conversations.madeUp}
-                    </span>
-                  ) : null}
-                </span>
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
-      <ErrorText error={action.error} />
-    </section>
   );
 }
 

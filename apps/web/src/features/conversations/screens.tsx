@@ -6,10 +6,11 @@ import { useWorkspace } from '@/components/shell/organization-context';
 import { Button } from '@/components/ui/button';
 import { Page } from '@/components/ui/states';
 import { sourceAccess } from '@/features/data-sources/access';
-import { useI18n } from '@/i18n';
+import { fill, useI18n } from '@/i18n';
 import { useLoad } from '@/lib/use-load';
 import { listConversations } from './api';
 import { ConversationList } from './conversation-list';
+import { names } from './run-view';
 import { Start } from './start';
 import { Thread } from './thread';
 
@@ -38,9 +39,17 @@ export function useConversations() {
 
 export function Viewer() {
   const { t } = useI18n();
+  const { contacts } = useWorkspace();
   return (
     <Page title={t.conversations.title}>
-      <p className="max-w-prose text-muted-foreground">{t.conversations.setup.viewer}</p>
+      <div className="grid max-w-prose gap-2 text-muted-foreground">
+        <p>{t.conversations.setup.viewer}</p>
+        {contacts.length > 0 ? (
+          <p className="[overflow-wrap:anywhere]">
+            {fill(t.conversations.failure.contacts, { names: names(contacts) })}
+          </p>
+        ) : null}
+      </div>
     </Page>
   );
 }
@@ -133,6 +142,7 @@ export function OpenConversation({ conversationId }: { conversationId: string })
   const navigate = useNavigate();
   const refresh = useContext(Refresh);
   const { place, models } = useConversations();
+  const { t } = useI18n();
   return (
     <Thread
       // Another conversation starts anew: its draft and scroll position are its own.
@@ -140,6 +150,14 @@ export function OpenConversation({ conversationId }: { conversationId: string })
       place={place}
       conversationId={conversationId}
       models={models}
+      newConversation={
+        <Button asChild variant="outline" className="justify-self-start">
+          <Link to="/o/$organizationId/w/$workspaceId/conversations" params={place}>
+            <Plus aria-hidden />
+            {t.conversations.newConversation}
+          </Link>
+        </Button>
+      }
       onChanged={refresh}
       onDeleted={() => {
         refresh();
