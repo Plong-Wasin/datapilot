@@ -42,13 +42,13 @@ SQL Server is only for tests: `docker compose --profile test up -d --wait`.
 
 ## Layout
 
-| Path | Holds |
-|---|---|
-| `apps/api` | Elysia HTTP API |
-| `apps/worker` | BullMQ workers |
-| `apps/web` | TanStack Start web app |
-| `packages/contracts` | Zod schemas and enums shared by the apps, including env validation |
-| `packages/core` | Domain modules, logger and errors |
-| `packages/db` | Database client, Drizzle migrations, test harness |
-| `packages/connectors` | Connectors and SQL guard |
-| `packages/ai` | Model provider adapters |
+| Path                  | Holds                                                              |
+| --------------------- | ------------------------------------------------------------------ |
+| `apps/api`            | Elysia HTTP API                                                    |
+| `apps/worker`         | BullMQ workers                                                     |
+| `apps/web`            | TanStack Start web app                                             |
+| `packages/contracts`  | Zod schemas and enums shared by the apps, including env validation |
+| `packages/core`       | Domain modules, logger and errors                                  |
+| `packages/db`         | Database client, Drizzle migrations, test harness                  |
+| `packages/connectors` | Connectors and SQL guard                                           |
+| `packages/ai`         | Model provider adapters                                            |

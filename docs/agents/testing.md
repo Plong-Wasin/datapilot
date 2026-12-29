@@ -6,10 +6,10 @@
 
 Tests use servers that are already running and never start containers.
 
-| Variable | Default (matches `compose.yaml`) |
-|---|---|
+| Variable            | Default (matches `compose.yaml`)                                  |
+| ------------------- | ----------------------------------------------------------------- |
 | `TEST_DATABASE_URL` | `postgres://datapilot:datapilot-dev-only@127.0.0.1:5442/postgres` |
-| `TEST_REDIS_URL` | `redis://127.0.0.1:6389` |
+| `TEST_REDIS_URL`    | `redis://127.0.0.1:6389`                                          |
 
 The database user needs `CREATEDB`. Bun reads `.env` from the repo root.
 
