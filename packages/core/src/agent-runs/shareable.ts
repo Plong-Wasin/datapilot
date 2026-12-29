@@ -9,12 +9,13 @@ export type Subject = {
   queryExecutionIds: string[];
   rowExecutionIds: string[];
   seenTables: SeenTable[];
+  createdAt: Date;
 };
 
 /**
  * Tells of each of these runs whether what it said may go to a model now, and if so every table it
- * was about. It may while each of those tables is still allowed, their data sources still exist,
- * and those whose rows the model read still share rows.
+ * was about. It may while each of those tables is still allowed, their data sources still exist and
+ * point to the database they pointed to then, and those whose rows the model read still share rows.
  */
 export async function shareableRuns(
   db: Db,
@@ -33,6 +34,7 @@ export async function shareableRuns(
               tables: queryExecutions.tables,
               dataSourceId: dataSources.id,
               modelSharing: dataSources.modelSharing,
+              repointedAt: dataSources.repointedAt,
             })
             .from(queryExecutions)
             .innerJoin(dataSources, eq(dataSources.id, queryExecutions.dataSourceId))
@@ -51,30 +53,38 @@ export async function shareableRuns(
     }),
   ];
   const sources = [...new Set(runs.flatMap(tablesOf).map((table) => table.dataSourceId))];
-  const allowed = new Set(
+  const repointed = new Map(
+    [...executions.values()].map((each) => [each.dataSourceId, each.repointedAt]),
+  );
+  const open =
     sources.length === 0
       ? []
-      : (
-          await db
-            .select({
-              dataSourceId: allowedTables.dataSourceId,
-              schema: allowedTables.schema,
-              name: allowedTables.name,
-            })
-            .from(allowedTables)
-            .innerJoin(dataSources, eq(dataSources.id, allowedTables.dataSourceId))
-            .where(and(inArray(allowedTables.dataSourceId, sources), isNull(dataSources.deletedAt)))
-        ).map(key),
-  );
+      : await db
+          .select({
+            dataSourceId: allowedTables.dataSourceId,
+            schema: allowedTables.schema,
+            name: allowedTables.name,
+            repointedAt: dataSources.repointedAt,
+          })
+          .from(allowedTables)
+          .innerJoin(dataSources, eq(dataSources.id, allowedTables.dataSourceId))
+          .where(and(inArray(allowedTables.dataSourceId, sources), isNull(dataSources.deletedAt)));
+  const allowed = new Set(open.map(key));
+  for (const { dataSourceId, repointedAt } of open) repointed.set(dataSourceId, repointedAt);
   return (run) => {
     const tables = tablesOf(run);
-    const open =
+    const about = [
+      ...tables.map((table) => table.dataSourceId),
+      ...run.queryExecutionIds.flatMap((id) => executions.get(id)?.dataSourceId ?? []),
+    ];
+    const shareable =
+      about.every((id) => run.createdAt > (repointed.get(id) ?? 0)) &&
       run.queryExecutionIds.every((id) => executions.has(id)) &&
       run.rowExecutionIds.every(
         (id) => executions.get(id)?.modelSharing === 'schema_and_results',
       ) &&
       tables.every((table) => allowed.has(key(table)));
-    return open ? tables : undefined;
+    return shareable ? tables : undefined;
   };
 }
 

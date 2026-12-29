@@ -1,0 +1,1 @@
+ALTER TABLE "data_sources" ADD COLUMN "repointed_at" timestamp with time zone;
