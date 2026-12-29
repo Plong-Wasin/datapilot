@@ -258,8 +258,9 @@ function requireRead(item: KnowledgeItem, versions: KnowledgeVersion[], read: Kn
 }
 
 /**
- * A person's edit. A draft is changed in place. A version that waits for review never changes:
- * its author replaces it, and anyone else is told to wait for it.
+ * A person's edit. A draft is changed in place by its author only: anyone else's save is a new
+ * version that supersedes it, so its text stays in the history. A version that waits for review
+ * never changes: its author replaces it, and anyone else is told to wait for it.
  */
 export async function saveKnowledgeVersion(
   deps: DataDeps,
@@ -290,7 +291,7 @@ export async function saveKnowledgeVersion(
     };
     if (save === 'approve' && item.approvedVersionId) await supersede(tx, item.approvedVersionId);
     let versionId: string;
-    if (open?.status === 'draft') {
+    if (open?.status === 'draft' && open.authorUserId === current.userId) {
       versionId = open.id;
       await tx
         .update(knowledgeVersions)

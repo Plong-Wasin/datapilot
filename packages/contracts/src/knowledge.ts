@@ -83,8 +83,14 @@ export const knowledgeApproveInput = z.object({
 });
 export const knowledgeRejectInput = z.object({ note: note.optional() });
 export const knowledgeRestoreInput = z.object({ save: knowledgeSave.default('draft'), read });
-/** The approved version the approver read. */
-export const knowledgeConfirmInput = z.object({ versionId: z.string() });
+/** When a data source was last pointed to another database, `null` for never. */
+const repointed = z.string().nullable();
+/** What the approver read: the version, and every data source it speaks of as it was then. */
+export const knowledgeConfirmInput = z.object({
+  versionId: z.string(),
+  repointedAt: z.record(z.string(), repointed),
+});
+export const knowledgeConfirmAllInput = z.object({ repointedAt: repointed });
 export const knowledgeListInput = z.object({
   type: knowledgeType.optional(),
   /** Part of a title. */
@@ -119,6 +125,7 @@ export type KnowledgeType = z.infer<typeof knowledgeType>;
 export type KnowledgeSave = z.infer<typeof knowledgeSave>;
 export type KnowledgeRead = z.infer<typeof read>;
 export type KnowledgeConfirmInput = z.input<typeof knowledgeConfirmInput>;
+export type KnowledgeConfirmAllInput = z.input<typeof knowledgeConfirmAllInput>;
 /** Why the approved version of an item is not used in answers. */
 export type KnowledgeNotUsed =
   { reason: 'database_changed' } | { reason: 'column_removed'; column: string };

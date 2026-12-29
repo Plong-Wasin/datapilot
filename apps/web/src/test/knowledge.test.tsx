@@ -1121,3 +1121,151 @@ describe('knowledge that is not used until someone checks it', () => {
     expect(screen.getByRole('button', { name: fill(k.all, { count: '1' }) })).toBeDefined();
   });
 });
+
+describe('a proposal edited while it moved', () => {
+  test('keeps what was typed, shows what is there, and can be sent again', async () => {
+    const at = await world();
+    const { id } = await at.add('Margin', { body: 'First words.' });
+    const propose = async (body: string) => {
+      at.as('analyst');
+      await call(
+        knowledgeApi(at.place)({ itemId: id }).versions.post({
+          ...empty,
+          title: 'Margin',
+          body,
+          save: 'submit',
+          read: await readNow(at.place, id),
+        }),
+      );
+      at.as('admin');
+    };
+    await propose('Analyst wording.');
+    review(at, 'admin');
+    await press(words.review.editFirst);
+    type(words.body, 'Reviewer wording.');
+    await propose('Second thoughts.');
+    await press(words.approveWithEdit);
+    await see(words.moved.help);
+    expect(document.body.textContent).toContain('Second');
+    expect((screen.getByLabelText(words.body) as HTMLTextAreaElement).value).toBe(
+      'Reviewer wording.',
+    );
+    await press(words.approveWithEdit);
+    await waitFor(async () => {
+      const [first] = (await getItem(at.place, id)).versions;
+      expect([first?.status, first?.body]).toEqual(['approved', 'Reviewer wording.']);
+    });
+  });
+});
+
+describe('“change that one” and a draft of it', () => {
+  async function drafted(who: 'admin' | 'analyst') {
+    const at = await world();
+    const { id } = await at.add('Margin', { body: 'First words.', dataSourceId: at.source.id });
+    at.as(who);
+    await call(
+      knowledgeApi(at.place)({ itemId: id }).versions.post({
+        ...empty,
+        title: 'Margin',
+        body: 'Unfinished words.',
+        references: [{ schema: 'shop', table: 'orders' }],
+        save: 'draft',
+        read: await readNow(at.place, id),
+      }),
+    );
+    create(at, 'admin');
+    await found(words.saveApprove);
+    await see(WS_SHOP());
+    choose(words.where, WS_SHOP());
+    type(words.name, 'Margin');
+    type(words.body, 'Third words.');
+    await press(words.saveApprove);
+    return { at, id };
+  }
+
+  test('starts from the person’s own draft, and says so', async () => {
+    const { at, id } = await drafted('admin');
+    await see(words.draft.own);
+    await see(words.conflict.myDraft);
+    await see('Unfinished');
+    await press(words.conflict.useExisting);
+    await waitFor(async () => {
+      const [first] = (await getItem(at.place, id)).versions;
+      expect([first?.body, first?.references.length]).toEqual(['Third words.', 1]);
+    });
+  });
+
+  test('names whose draft is there before anything is replaced', async () => {
+    const { at, id } = await drafted('analyst');
+    await see(fill(words.draft.theirs, { name: 'Ann Analyst' }));
+    await press(words.conflict.useExisting);
+    await waitFor(async () => {
+      const { versions } = await getItem(at.place, id);
+      expect(versions.map((each) => [each.status, each.body])).toEqual([
+        ['approved', 'Third words.'],
+        ['superseded', 'Unfinished words.'],
+        ['superseded', 'First words.'],
+      ]);
+    });
+  });
+});
+
+describe('“Still right” and what it leaves', () => {
+  const k = words.check;
+  const moved = (at: World) =>
+    api.database.db
+      .update(dataSources)
+      .set({ repointedAt: sql`clock_timestamp()` })
+      .where(eq(dataSources.id, at.source.id));
+  const notice = (at: World) => {
+    at.as('admin');
+    show(
+      <SourceCheck
+        place={{ ...at.place, workspaceId: at.place.workspaceId as string }}
+        dataSourceId={at.source.id}
+        access={at.access.admin}
+        nav={nav().value}
+      />,
+    );
+  };
+
+  test('names what all at once leaves, and why', async () => {
+    const at = await world();
+    await at.add('One', { dataSourceId: at.source.id });
+    await at.add('Order total', {
+      references: [
+        { dataSourceId: at.source.id, schema: 'shop', table: 'orders', column: 'total' },
+      ],
+    });
+    await at.snapshot(['id']);
+    await moved(at);
+    notice(at);
+    const left = fill(k.left, { name: 'Order total', why: k.why.column });
+    await see(left);
+    await press(fill(k.all, { count: '1' }));
+    await press(k.allConfirm);
+    await see(fill(k.done, { count: '1' }));
+    await see(left);
+  });
+
+  test('is refused for a data source that moved since the page was read', async () => {
+    const at = await world();
+    const { id } = await at.add('One', { dataSourceId: at.source.id });
+    await moved(at);
+    item(at, 'admin', id);
+    await press(k.stillRight);
+    await moved(at);
+    await press(k.confirm);
+    await see(en.errors.KNOWLEDGE_MOVED);
+    cleanup();
+    notice(at);
+    await press(fill(k.all, { count: '1' }));
+    await moved(at);
+    await press(k.allConfirm);
+    await see(en.errors.KNOWLEDGE_MOVED);
+    // Read again, it can be said.
+    await press(fill(k.all, { count: '1' }));
+    await press(k.allConfirm);
+    await see(fill(k.done, { count: '1' }));
+  }, 20_000);
+});

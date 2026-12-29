@@ -55,10 +55,24 @@ async function setup() {
         entry.notUsed,
       ]),
     );
-  const confirm = (item: { id: string; versionId: string }, actor = w.people.admin) =>
-    confirmKnowledge(w.db, actor, w.workspaceId, item.id, { versionId: item.versionId });
+  /** As a person reads it: when each data source it speaks of was last pointed elsewhere. */
+  const seen = async (itemId: string) =>
+    (await getKnowledge(w.db, w.people.admin, w.workspaceId, itemId)).repointedAt;
+  const confirm = async (item: { id: string; versionId: string }, actor = w.people.admin) =>
+    confirmKnowledge(w.db, actor, w.workspaceId, item.id, {
+      versionId: item.versionId,
+      repointedAt: await seen(item.id),
+    });
+  const pointedAt = async (id: string) => {
+    const [row] = await w.db.select().from(dataSources).where(eq(dataSources.id, id));
+    return row?.repointedAt?.toISOString() ?? null;
+  };
+  const confirmAll = async (id: string, actor = w.people.admin) =>
+    confirmDataSourceKnowledge(w.db, actor, w.workspaceId, id, {
+      repointedAt: await pointedAt(id),
+    });
   const orders = [{ dataSourceId: source.id, schema: 'shop', table: 'orders' }];
-  return { w, source, used, why, confirm, orders };
+  return { w, source, used, why, confirm, confirmAll, seen, pointedAt, orders };
 }
 
 const changed = { reason: 'database_changed' as const };
@@ -131,8 +145,58 @@ describe('knowledge written for another database', () => {
     expect((await found()).overrides).toHaveLength(1);
   });
 
+  test('a data source that moved since it was read is not vouched for', async () => {
+    const { w, source, used, seen, pointedAt, orders } = await setup();
+    const other = await w.source();
+    const both = [...orders, { ...orders[0], dataSourceId: other.id } as (typeof orders)[number]];
+    const item = await write(w, term('both', { references: both }));
+    await move(w, source);
+    const read = await seen(item.id);
+    const all = await pointedAt(source.id);
+    // The one it was not waiting for moves while the person decides.
+    await move(w, other);
+    const one = () =>
+      confirmKnowledge(w.db, w.people.admin, w.workspaceId, item.id, {
+        versionId: item.versionId,
+        repointedAt: read,
+      });
+    expect(await refused(one())).toBe('409 KNOWLEDGE_MOVED');
+    await move(w, source);
+    expect(
+      await refused(
+        confirmDataSourceKnowledge(w.db, w.people.admin, w.workspaceId, source.id, {
+          repointedAt: all,
+        }),
+      ),
+    ).toBe('409 KNOWLEDGE_MOVED');
+    expect(await used()).toEqual([]);
+  });
+
+  test('all at once leaves what answers would not use again', async () => {
+    const { w, source, used, why, confirmAll, orders } = await setup();
+    await write(w, term('kept', { references: orders }));
+    await write(
+      w,
+      term('lost column', {
+        references: [{ ...(orders[0] as (typeof orders)[number]), column: 'total' }],
+      }),
+    );
+    await move(w, source);
+    await source.snapshot(
+      SHOP.map((object) =>
+        object.name === 'orders'
+          ? { ...object, columns: object.columns.filter((column) => column.name !== 'total') }
+          : object,
+      ),
+      new Date(Date.now() + 2000),
+    );
+    expect(await confirmAll(source.id)).toEqual({ count: 1 });
+    expect(await used()).toEqual(['kept']);
+    expect((await why())['lost column']).toEqual(changed);
+  });
+
   test('all of a data source at once, with the count', async () => {
-    const { w, source, used, orders } = await setup();
+    const { w, source, used, confirmAll, orders } = await setup();
     const other = await w.source();
     await write(w, term('one', { dataSourceId: source.id }));
     await write(w, term('two', { references: orders }));
@@ -142,8 +206,7 @@ describe('knowledge written for another database', () => {
     await write(w, term('elsewhere', { dataSourceId: other.id }));
     await move(w, source);
     await move(w, other);
-    const all = (actor = w.people.admin) =>
-      confirmDataSourceKnowledge(w.db, actor, w.workspaceId, source.id);
+    const all = (actor = w.people.admin) => confirmAll(source.id, actor);
     expect(await refused(all(w.people.analyst))).toBe('403 FORBIDDEN');
     expect(await all()).toEqual({ count: 2 });
     expect(await used()).toEqual(['one', 'two']);
@@ -163,6 +226,7 @@ describe('knowledge written for another database', () => {
       await refused(
         confirmKnowledge(w.db, w.people.owner, elsewhere.id, item.id, {
           versionId: item.versionId,
+          repointedAt: {},
         }),
       ),
     ).toBe('404 NOT_FOUND');
@@ -171,12 +235,15 @@ describe('knowledge written for another database', () => {
       await refused(
         confirmKnowledge(w.db, stranger.people.owner, w.workspaceId, item.id, {
           versionId: item.versionId,
+          repointedAt: {},
         }),
       ),
     ).toBe('404 NOT_FOUND');
     expect(
       await refused(
-        confirmDataSourceKnowledge(w.db, stranger.people.owner, w.workspaceId, source.id),
+        confirmDataSourceKnowledge(w.db, stranger.people.owner, w.workspaceId, source.id, {
+          repointedAt: null,
+        }),
       ),
     ).toBe('404 NOT_FOUND');
 
@@ -242,7 +309,9 @@ test('the list and a cited version say what to check', async () => {
   const item = await write(w, term('t', { dataSourceId: source.id }));
   await move(w, source);
   const [entry] = await listKnowledge(w.db, w.people.admin, w.workspaceId);
-  expect(entry?.movedSources).toEqual([{ id: source.id, name: expect.any(String) }]);
+  expect(entry?.movedSources).toEqual([
+    { id: source.id, name: expect.any(String), repointedAt: expect.any(String) },
+  ]);
   const cited = await getKnowledgeVersion(w.db, w.people.analyst, w.workspaceId, item.versionId);
   expect(cited.notUsed).toEqual(changed);
 });

@@ -162,7 +162,17 @@ export const knowledgeEn = {
       'Do this when “{source}” still holds the same data, such as after a server move. Answers then use these definitions again: {count}. Their text does not change.',
     allConfirm: 'Use them again',
     done: 'Used in answers again: {count}',
-    oneByOne: 'To check one by one: {count}',
+    left: '“{name}” is left to check by itself: {why}.',
+    why: {
+      column: 'a column it names was removed',
+      source: 'it also waits for another database',
+      hidden: 'a table it speaks of is not open',
+    },
+  },
+  draft: {
+    own: 'This starts from your own draft.',
+    theirs:
+      '{name} has a draft of this definition. Saving replaces it with a new version. Their text stays in the history.',
   },
   moved: {
     help: 'Someone changed this while you were writing. What you wrote is kept. Compare it with what is there now; saving again replaces that.',
@@ -173,6 +183,7 @@ export const knowledgeEn = {
     title: 'There is already a definition with this name here',
     hidden: 'You cannot see it. Choose another name, or ask a workspace admin.',
     mine: 'Yours',
+    myDraft: 'Your draft',
     theirs: 'Already there',
     useExisting: 'Change that one to my text',
     rename: 'Use another name',

@@ -1,5 +1,6 @@
 import {
   knowledgeApproveInput,
+  knowledgeConfirmAllInput,
   knowledgeConfirmInput,
   knowledgeItemInput,
   knowledgeListInput,
@@ -165,11 +166,12 @@ export function knowledgeRoutes(deps: DataRouteDeps) {
     )
     .post(
       '/api/organizations/:organizationId/workspaces/:workspaceId/data-sources/:dataSourceId/knowledge/confirm',
-      async ({ actorFor, params }) => {
+      async ({ actorFor, body, params }) => {
         const { organizationId, workspaceId, dataSourceId } = params;
         const actor = await actorFor(organizationId);
-        return confirmDataSourceKnowledge(db, actor, workspaceId, dataSourceId);
+        return confirmDataSourceKnowledge(db, actor, workspaceId, dataSourceId, body);
       },
+      { body: knowledgeConfirmAllInput },
     )
     .use(scoped(deps, '/api/organizations/:organizationId/knowledge'))
     .use(scoped(deps, '/api/organizations/:organizationId/workspaces/:workspaceId/knowledge'));

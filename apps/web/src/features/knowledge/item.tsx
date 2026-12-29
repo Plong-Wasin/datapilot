@@ -118,7 +118,14 @@ export function KnowledgeItem({
                 confirmLabel={k.check.confirm}
                 disabled={busy}
                 onConfirm={() =>
-                  act(() => call(api.confirm.post({ versionId: item.approvedVersionId as string })))
+                  act(() =>
+                    call(
+                      api.confirm.post({
+                        versionId: item.approvedVersionId as string,
+                        repointedAt: item.repointedAt,
+                      }),
+                    ),
+                  )
                 }
               />
             )}

@@ -276,8 +276,16 @@ export async function getKnowledge(
         return source ? [[id as string, source.name]] : [];
       }),
     ),
+    /** What a confirmation names, so that it is refused if a data source moved since. */
+    repointedAt: Object.fromEntries(
+      spoken.flatMap((id) => {
+        const source = id ? view.sources.get(id) : undefined;
+        return source ? [[id as string, source.repointedAt?.toISOString() ?? null]] : [];
+      }),
+    ),
     versions: view.versions.map(({ confirmedMissing, moved, ...version }) => ({
       ...version,
+      mine: version.authorUserId === actor.userId,
       authorName: names.get(version.authorUserId ?? '') ?? null,
       reviewerName: names.get(version.reviewerUserId ?? '') ?? null,
     })),
@@ -350,6 +358,15 @@ export function entriesOf(all: KnowledgeView[], dataSourceId?: string) {
   }
   for (const others of inUse.values()) others.sort((a, b) => width(b.item) - width(a.item));
 
+  // What would override, but waits for a person to check it after its data source moved.
+  const unchecked = views.filter(
+    ({ item, hidden, notUsed }) =>
+      item.approvedVersionId &&
+      item.state === 'active' &&
+      !hidden &&
+      notUsed?.reason === 'database_changed',
+  );
+
   return views.map((view) => {
     const { item, sources, current, versions, hidden, needsReview, notUsed } = view;
     const open = versions.filter(
@@ -363,6 +380,14 @@ export function entriesOf(all: KnowledgeView[], dataSourceId?: string) {
         )
       : [];
     const instead = narrower.find((other) => dataSourceId || !other.item.dataSourceId);
+    const narrowerWaits = approved
+      ? unchecked.flatMap((other) =>
+          width(other.item) > width(item) &&
+          sameName(other.item.type, other.current.title) === sameName(item.type, approved.title)
+            ? [{ dataSourceId: other.item.dataSourceId ?? (other.moved[0] as string) }]
+            : [],
+        )
+      : [];
     return {
       id: item.id,
       type: item.type,
@@ -381,8 +406,13 @@ export function entriesOf(all: KnowledgeView[], dataSourceId?: string) {
       needsReview,
       notUsed,
       /** The data sources that moved after a person last vouched for the version in use. */
-      movedSources: view.moved.map((id) => ({ id, name: sources.get(id)?.name ?? '' })),
+      movedSources: view.moved.map((id) => ({
+        id,
+        name: sources.get(id)?.name ?? '',
+        repointedAt: sources.get(id)?.repointedAt?.toISOString() ?? null,
+      })),
       overriddenByItemId: instead?.item.id ?? null,
+      narrowerWaits,
       overriddenFor: dataSourceId
         ? []
         : narrower.flatMap((other) =>

@@ -149,7 +149,7 @@ export const conversationsEn = {
     which: 'Which query',
     numbered: 'Query {number}: {tables}',
     literals:
-      'The SQL holds text in quotes. Whoever can read this example can read it, so take out names, phone numbers and the like.',
+      'The SQL holds text in quotes or long numbers. Whoever can read this example can read them, so take out names, phone numbers, ID numbers and the like.',
     kept: 'Kept as an example',
     sent: 'Sent for review',
     other: 'Kept from this answer',

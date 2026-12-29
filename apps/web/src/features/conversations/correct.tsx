@@ -41,10 +41,14 @@ export type Example = {
 };
 
 // Comments and quoted names may hold a quote that starts no text value. A time zone and the part
-// of a date that `date_trunc` takes are quoted too, and say nothing about anybody.
+// of a date that `date_trunc` takes are quoted too, and say nothing about anybody. A number of six
+// digits or more outside quotes may be a phone or an ID number, unless it is a date.
 const TOKENS =
-  /--[^\n]*|\/\*[\s\S]*?\*\/|"[^"]*"|\[[^\]]*\]|time\s+zone\s+'[^']*'|'(?:year|quarter|month|week|day|hour|minute)'|('(?:[^']|'')+')/gi;
-const holdsText = (sql: string) => [...sql.matchAll(TOKENS)].some((token) => token[1]);
+  /--[^\n]*|\/\*[\s\S]*?\*\/|"[^"]*"|\[[^\]]*\]|time\s+zone\s+'[^']*'|'(?:year|quarter|month|week|day|hour|minute)'|('(?:[^']|'')+')|(?<![\w$.])(\d{6,})(?![\w$])/gi;
+/** `yyyymm` or `yyyymmdd`, in the Christian or the Buddhist year. */
+const DATE = /^(?:19|20|24|25)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])?$/;
+const holdsPrivate = (sql: string) =>
+  [...sql.matchAll(TOKENS)].some(([, text, number]) => text || (number && !DATE.test(number)));
 
 export function Correct(props: {
   /** Where the item is, or for a new one the workspace of the conversation. */
@@ -84,6 +88,11 @@ export function Correct(props: {
 
   const item = loaded.data;
   const current = item ? currentVersion(item) : undefined;
+  const drafts = item?.versions.filter(
+    (version) => version.origin === 'person' && version.status === 'draft',
+  );
+  const own = drafts?.find((version) => version.mine);
+  const theirs = drafts?.find((version) => !version.mine);
   const actions: Action[] = access.approve
     ? [
         { label: k.saveApprove, save: 'approve' },
@@ -135,7 +144,7 @@ export function Correct(props: {
   const initial = () => {
     if (item && current) {
       const where = item.dataSourceId ?? (item.workspaceId ? 'workspace' : 'organization');
-      return draftOf(item.type, where, current);
+      return draftOf(item.type, where, own ?? current);
     }
     if (!example) return emptyDraft('workspace');
     const title = example.question.slice(0, TITLE);
@@ -167,7 +176,7 @@ export function Correct(props: {
           {words.evidenceHint}
         </p>
       </div>
-      {example && holdsText(sql) ? (
+      {example && holdsPrivate(sql) ? (
         <p role="alert" className="font-medium">
           {t.conversations.example.literals}
         </p>
@@ -210,6 +219,12 @@ export function Correct(props: {
               </p>
               {props.nav.link({ screen: 'item', place, itemId }, k.pendingOpen)}
             </div>
+          ) : null}
+          {own ? <p className="font-medium">{k.draft.own}</p> : null}
+          {theirs ? (
+            <p className="font-medium [overflow-wrap:anywhere]">
+              {fill(k.draft.theirs, { name: theirs.authorName ?? k.someone })}
+            </p>
           ) : null}
           <KnowledgeForm
             choose={!itemId && !example}

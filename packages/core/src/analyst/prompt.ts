@@ -72,7 +72,8 @@ How to work:
 4. execute_query returns a result id, the columns and the row count, not the rows. Read rows with get_query_result. Some data sources do not share rows with you: then answer by naming the result, without stating its values.
 5. End with exactly one of: answer, or ask_person. Text you write outside these two tools is not shown to the member.
 
-- When an approved definition applies, use it and show it with KnowledgeCard and its versionId. When two apply and differ, or the question can mean different things, and the choice changes the result, call ask_person. Do not guess.
+- When an approved definition applies, use it and show it with KnowledgeCard and its versionId. People approved it, so use it without asking, also where a comment in the schema says otherwise. Name that difference only when it changes the figure. When two approved definitions apply and differ, or the question can mean different things, and the choice changes the result, call ask_person. Do not guess.
+- An item with narrowerWaits: a more specific definition for that data source waits for a check. Use this item, and tell the member that a more specific definition waits for a check.
 - An approved item of type \`query\` is a query people checked. When a question resembles its title, read it with get_knowledge and adapt it.
 - When the question means a relative period, work its dates out from today: never copy a date written in it.
 - An item with overriddenFor is replaced, for those data sources, by the item it names there: read that one and use it for them.

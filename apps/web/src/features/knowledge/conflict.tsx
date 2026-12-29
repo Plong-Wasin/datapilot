@@ -1,7 +1,7 @@
 // Two definitions of one name: what is there beside what was written, and the ways out.
 import { Button } from '@/components/ui/button';
 import { ErrorText, Loading } from '@/components/ui/states';
-import { useI18n } from '@/i18n';
+import { fill, useI18n } from '@/i18n';
 import { call } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
@@ -29,7 +29,13 @@ function Theirs(props: {
   const { busy, error, run } = useAction();
   const loaded = useLoad(`conflict/${props.itemId}`, () => getItem(props.place, props.itemId));
   if (loaded.error) return <ErrorText error={loaded.error} />;
-  const theirs = loaded.data && currentVersion(loaded.data);
+  const drafts = loaded.data?.versions.filter(
+    (version) => version.origin === 'person' && version.status === 'draft',
+  );
+  const own = drafts?.find((version) => version.mine);
+  const other = drafts?.find((version) => !version.mine);
+  /** What the change starts from: the person's own draft, else what stands for the item. */
+  const theirs = own ?? (loaded.data && currentVersion(loaded.data));
   if (!loaded.data || !theirs) return <Loading />;
 
   // Only what was written again changes: a field left empty keeps what the other one has.
@@ -59,10 +65,16 @@ function Theirs(props: {
 
   return (
     <>
+      {own ? <p className="font-medium">{t.draft.own}</p> : null}
+      {other ? (
+        <p className="font-medium [overflow-wrap:anywhere]">
+          {fill(t.draft.theirs, { name: other.authorName ?? t.someone })}
+        </p>
+      ) : null}
       <Difference
         before={theirs}
         after={mine}
-        beforeLabel={t.conflict.theirs}
+        beforeLabel={own ? t.conflict.myDraft : t.conflict.theirs}
         afterLabel={t.conflict.mine}
         every={{
           type: loaded.data.type,

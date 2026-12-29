@@ -110,6 +110,18 @@ function Proposal(props: {
     call(api.approve.post({ approvedVersionId: item.approvedVersionId, edit }));
   const source = item.dataSourceId ? item.sourceNames[item.dataSourceId] : undefined;
   const moved = error instanceof ApiError && error.code === 'KNOWLEDGE_MOVED';
+  /** What is there now, beside what the reviewer wrote, after an edit was refused. */
+  const nowThere = (written: ReturnType<typeof contentOf>) => (
+    <section role="alert" className="grid min-w-0 gap-3 rounded-md border border-destructive p-4">
+      <p className="max-w-prose">{k.moved.help}</p>
+      <Difference
+        before={version}
+        after={{ ...version, ...written } as Version}
+        beforeLabel={k.moved.there}
+        afterLabel={k.moved.mine}
+      />
+    </section>
+  );
 
   return (
     <article className="grid min-w-0 gap-5">
@@ -133,10 +145,19 @@ function Proposal(props: {
           )}
           actions={[{ label: k.approveWithEdit, save: 'approve' }]}
           send={async (draft) => {
-            await approve(contentOf(draft));
+            try {
+              await approve(contentOf(draft));
+            } catch (refused) {
+              // What is there now takes the place of what was read, under the same form.
+              if (refused instanceof ApiError && refused.status === 409) await props.onReread();
+              throw refused;
+            }
             await props.onDecided();
             props.afterDecision();
           }}
+          refusal={(refused, draft) =>
+            refused.code === 'KNOWLEDGE_MOVED' ? nowThere(contentOf(draft)) : undefined
+          }
         />
       ) : approved ? (
         <Difference
@@ -254,7 +275,8 @@ export function Proposals(props: {
         )
         .map((version) => (
           <Proposal
-            key={version.id}
+            // One waits from people and one from AI: a replacement keeps what was typed over it.
+            key={version.origin}
             place={props.place}
             access={props.access}
             item={item}

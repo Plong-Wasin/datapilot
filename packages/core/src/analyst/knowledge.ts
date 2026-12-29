@@ -80,6 +80,7 @@ export function knowledgeTools(
     scope: entry.dataSourceId ? 'data source' : entry.workspaceId ? 'workspace' : 'organization',
     ...(entry.dataSourceId && { dataSourceId: entry.dataSourceId }),
     ...(entry.overriddenFor.length > 0 && { overriddenFor: entry.overriddenFor }),
+    ...(entry.narrowerWaits.length > 0 && { narrowerWaits: entry.narrowerWaits }),
   });
 
   /** What each item disagrees with, by item id. */

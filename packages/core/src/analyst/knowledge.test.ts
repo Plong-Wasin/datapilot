@@ -528,6 +528,8 @@ test('after a move the old definition is not seen, and after the confirmation it
 
   await confirmKnowledge(at.data.db, at.at.admin, at.at.workspaceId, item.id, {
     versionId: item.versionId,
+    repointedAt: (await getKnowledge(at.data.db, at.at.admin, at.at.workspaceId, item.id))
+      .repointedAt,
   });
   const after = await at.ask('Confirmed?', look);
   expect(sent(after.model)).toContain('old_database_refund');
@@ -596,4 +598,73 @@ test('one search reads the list of items once', async () => {
   });
   expect(run.status).toBe('completed');
   expect(reads).toBe(1);
+});
+
+test('a wider item says that a narrower one waits for a check after a move', async () => {
+  const at = await setup();
+  const wide = await at.write('Net sales');
+  const narrow = await at.write('Net sales', { dataSourceId: at.source.id });
+  await at.data.db
+    .update(dataSources)
+    .set({ repointedAt: sql`clock_timestamp()` })
+    .where(eq(dataSources.id, at.source.id));
+  const { model } = await at.ask('Net sales?', () =>
+    turns(search('Net sales'), get(wide.id, narrow.id), limit()),
+  );
+  const [searched, read] = results(model);
+  const mark = `"narrowerWaits":[{"dataSourceId":"${at.source.id}"}]`;
+  expect(searched).toContain(mark);
+  expect(read).toContain(mark);
+  expect(searched).not.toContain(narrow.id);
+  expect(JSON.stringify(model.calls[0]?.systemPrompts)).toContain(
+    'a more specific definition for that data source waits for a check',
+  );
+});
+
+test('the analyst is told that an approved definition outranks a comment in the schema', async () => {
+  const { ask } = await setup();
+  const { model } = await ask('Net sales?', turns(limit()));
+  const system = JSON.stringify(model.calls[0]?.systemPrompts);
+  expect(system).toContain(
+    'People approved it, so use it without asking, also where a comment in the schema says otherwise. Name that difference only when it changes the figure.',
+  );
+  expect(system).toContain('When two approved definitions apply and differ');
+});
+
+test('a number is compared by its value: zeros, percentages and dates', async () => {
+  const at = await setup();
+  const item = await at.write('Tax', {
+    body: 'VAT is 7% from 2024-07-01. Discount 0.15 ends ๓๐ ก.ย. 2567. Code 007.',
+  });
+  const says = (text: string) =>
+    `root = Stack([t, used])\nt = Text(${JSON.stringify(text)})\nused = KnowledgeCard(${JSON.stringify(item.versionId)})`;
+  for (const text of [
+    'The rate is 0.07, code 7.',
+    'A discount of 15%.',
+    'From 1 ก.ค. 2567 to 30 September 2024.',
+    'ตั้งแต่ 1 กรกฎาคม พ.ศ. 2567 (ร้อยละ 7)',
+    'Since July 1, 2024, that is Jul 2024, in 2024 or ๒๕๖๗.',
+    'From 1 July until 30 Sep.',
+  ]) {
+    const { run } = await at.ask(
+      'What is the tax?',
+      turns(get(item.id), call('answer', { program: says(text) })),
+    );
+    expect([text, run.answer]).toEqual([text, says(text)]);
+  }
+  for (const [text, own] of [
+    ['The rate is 70%.', '70%'],
+    ['From 2 July 2024.', '2 July 2024'],
+    ['From 1 July 2023.', '1 July 2023'],
+    ['In Aug 2024.', 'Aug 2024'],
+  ] as const) {
+    const { model } = await at.ask(
+      'And the tax?',
+      turns(get(item.id), call('answer', { program: says(text) }), limit()),
+    );
+    expect([text, results(model).join()]).toEqual([
+      text,
+      expect.stringContaining(`it states ${own}`),
+    ]);
+  }
 });

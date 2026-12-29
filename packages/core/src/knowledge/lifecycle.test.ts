@@ -59,20 +59,38 @@ describe('versions', () => {
     expect(await statuses(w, item.id)).toEqual(['2 approved', '1 superseded']);
   });
 
-  test('a draft is edited in place, by anyone who may write, and then submitted', async () => {
+  test('a draft is edited in place by its author, and then submitted', async () => {
     const w = await world();
     const item = await write(w, term('Churn', { save: 'draft' }), w.people.analyst);
-    const again = await saveKnowledgeVersion(w.deps, w.people.admin, w.workspaceId, item.id, {
+    const again = await saveKnowledgeVersion(w.deps, w.people.analyst, w.workspaceId, item.id, {
       title: 'Churn',
       body: 'Lost customers.',
       save: 'draft',
       read: await readOf(w.db, item.id),
     });
     expect(again.versionId).toBe(item.versionId);
-    await submitKnowledgeVersion(w.db, w.people.analyst, w.workspaceId, item.id, item.versionId);
+    await submitKnowledgeVersion(w.db, w.people.admin, w.workspaceId, item.id, item.versionId);
     expect((await read(w, item.id)).versions).toMatchObject([
-      { status: 'pending', body: 'Lost customers.', authorUserId: w.people.admin.userId },
+      { status: 'pending', body: 'Lost customers.', authorUserId: w.people.analyst.userId },
     ]);
+  });
+
+  test('a save over someone else’s draft is a new version, and their text stays', async () => {
+    const w = await world();
+    const item = await write(w, term('Churn', { save: 'draft' }), w.people.analyst);
+    const next = await saveKnowledgeVersion(w.deps, w.people.admin, w.workspaceId, item.id, {
+      title: 'Churn',
+      body: 'Lost customers.',
+      save: 'draft',
+      read: await readOf(w.db, item.id),
+    });
+    expect(next.versionId).not.toBe(item.versionId);
+    expect((await read(w, item.id)).versions).toMatchObject([
+      { status: 'draft', body: 'Lost customers.', authorUserId: w.people.admin.userId },
+      { status: 'superseded', body: 'What it means.', authorUserId: w.people.analyst.userId },
+    ]);
+    const mine = await read(w, item.id, w.people.analyst);
+    expect(mine.versions.map((each) => each.mine)).toEqual([false, true]);
   });
 
   test('a second person is refused while a version waits; its author may replace it', async () => {

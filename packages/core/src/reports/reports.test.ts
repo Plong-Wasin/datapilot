@@ -11,6 +11,7 @@ import type { Actor } from '../access/access.ts';
 import { loadActor } from '../access/load.ts';
 import { deleteDataSource, setAllowedTables, updateDataSource } from '../data-sources/index.ts';
 import { exportQueryResult, exportReportResult } from '../export/index.ts';
+import { createKnowledge } from '../knowledge/index.ts';
 import { executeQuery, readResult } from '../query-execution/index.ts';
 import {
   deleteReport,
@@ -487,4 +488,30 @@ test('a save that waits for its data source to be pointed elsewhere is refused (
       .where(eq(dataSources.id, at.source.id));
   });
   expect(await save).toMatchObject({ code: 'RESULTS_UNREADABLE' });
+});
+
+test('a report is hidden once a table that a used definition refers to is closed (D-2)', async () => {
+  const at = await world.place();
+  const made = await createKnowledge(at.deps, at.admin, at.workspaceId, {
+    type: 'term',
+    title: 'Order value',
+    body: 'What an order is worth.',
+    references: [{ dataSourceId: at.source.id, schema: 'shop', table: 'orders' }],
+    save: 'approve',
+  });
+  const { resultIds } = await at.answer([CUSTOMERS]);
+  const run = await at.completed(tables(resultIds), at.analyst, 'UTC', {
+    knowledgeVersionIds: [made.versionId],
+  });
+  const { id } = await saveReport(at.deps.db, at.analyst, at.workspaceId, {
+    runId: run.id,
+    title: 'x',
+  });
+  expect(await read(at, id)).toMatchObject({ hidden: null });
+  await setAllowedTables(at.deps.db, at.admin, at.workspaceId, at.source.id, [
+    { schema: 'shop', name: 'customers' },
+  ]);
+  for (const actor of [at.viewer, at.analyst, at.admin]) {
+    expect(await read(at, id, actor)).toMatchObject({ hidden: 'table_not_allowed', program: null });
+  }
 });

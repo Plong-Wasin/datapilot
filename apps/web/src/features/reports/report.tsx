@@ -7,6 +7,7 @@ import { Field } from '@/components/ui/field';
 import { ErrorText, Heading, LoadFailure, Loading, Notice } from '@/components/ui/states';
 import { Answer } from '@/features/answer/answer';
 import { SqlBlock } from '@/features/answer/sql';
+import { loadKnowledge } from '@/features/conversations/api';
 import { fill, useI18n } from '@/i18n';
 import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
@@ -132,6 +133,7 @@ function Rows({ place, report }: { place: Place; report: Report }) {
           />
         )}
         resultIds={report.results.map((result) => result.resultId)}
+        loadKnowledge={(versionId) => loadKnowledge(place, versionId)}
         loadResult={async (resultId) => {
           const found = results.get(resultId);
           if (!found) throw new Error('not in this report');

@@ -340,6 +340,42 @@ describe('a correction', () => {
     expect(body.compareDocumentPosition(basis) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  const draft = async (
+    at: Awaited<ReturnType<typeof world>>,
+    made: { id: string; versionId: string },
+    who: typeof at.actor,
+  ) =>
+    saveKnowledgeVersion(at.deps, who, at.place.workspaceId, made.id, {
+      title: 'Net sales',
+      body: 'Unfinished words.',
+      save: 'draft',
+      read: { approvedVersionId: made.versionId, openVersion: null },
+    });
+
+  test('starts from the member’s own draft, and says so', async () => {
+    const at = await world();
+    const made = await at.define('Net sales');
+    await draft(at, made, at.actor);
+    const run = await at.answered(at.actor, [made.versionId]);
+    thread(at.place, run.conversationId);
+    await press(words.correct);
+    await see(k.draft.own);
+    expect(value(k.body)).toBe('Unfinished words.');
+  });
+
+  test('names whose draft is there before anything is typed', async () => {
+    const at = await world();
+    const made = await at.define('Net sales');
+    const ann = await at.analyst();
+    await draft(at, made, ann.actor);
+    api.as(at.owner);
+    const run = await at.answered(at.actor, [made.versionId]);
+    thread(at.place, run.conversationId);
+    await press(words.correct);
+    await see(fill(k.draft.theirs, { name: 'Ann Analyst' }));
+    expect(value(k.body)).toBe('Sales after refunds.');
+  });
+
   test('says on opening that a change already waits', async () => {
     const at = await world();
     const made = await at.define('Net sales');
@@ -452,6 +488,24 @@ describe('a right answer kept as an example', () => {
     await press(k.saveApprove);
     await see(k.conflict.title);
     await screen.findByRole('link', { name: k.conflict.open }, { timeout: 5000 });
+  });
+
+  test('long numbers without quotes are warned about, years and dates are not', async () => {
+    const at = await world();
+    const run = await at.queried(at.actor, {
+      sql: 'select total from shop.orders where customer_id = 1103700123456',
+    });
+    thread(at.place, run.conversationId);
+    await right();
+    await open();
+    await see(example.literals);
+    type(
+      k.sql,
+      'select total from shop.orders_2024001 where y = 2024 and placed >= 20240701 and m = 202407',
+    );
+    expect(screen.queryByText(example.literals) === null).toBe(true);
+    type(k.sql, 'select total from shop.orders where phone = 0812345678');
+    await see(example.literals);
   });
 
   test('text values in the SQL are warned about, as long as they are there', async () => {

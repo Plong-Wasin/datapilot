@@ -76,7 +76,7 @@ export function KnowledgeList({
   });
   const [focus, setFocus] = useState(check);
   // Kept after all are checked, so that what was done stays said.
-  const [checked, setChecked] = useState<{ id: string; name: string }[]>([]);
+  const [checked, setChecked] = useState<Entry['movedSources']>([]);
   const set = (name: keyof typeof filter) => (event: { target: { value: string } }) => {
     // Another choice of state is no longer about that one data source.
     if (name === 'state') setFocus(undefined);

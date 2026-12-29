@@ -9,6 +9,7 @@ import {
   validateProgram,
 } from '@datapilot/answer-ui';
 import { AppError } from '../errors.ts';
+import { claimsOf, known } from './numbers.ts';
 
 const refuse = (refusals: Pick<Refusal, 'message'>[]) =>
   new AppError(
@@ -21,15 +22,6 @@ const citesKnowledge = (element: Element): boolean =>
   element.typeName === 'KnowledgeCard' ||
   (Array.isArray(element.props.children) &&
     element.props.children.filter(isElement).some(citesKnowledge));
-
-/** Each number of a text as it is compared: Thai digits as Arabic ones, no thousands commas. */
-const numbers = (text: string) =>
-  (
-    text
-      .normalize('NFKC')
-      .replace(/[๐-๙]/g, (digit) => String(digit.charCodeAt(0) - 0x0e50))
-      .match(/\p{Nd}+(?:[.,]\p{Nd}+)*/gu) ?? []
-  ).map((found) => found.replaceAll(',', ''));
 
 const wordsOf = ({ typeName, props }: Element): string[] => {
   if (typeName === 'Text') return [String(props.text)];
@@ -50,12 +42,14 @@ export type Stated = {
 
 /** Without a result, a number is a claim nobody can check unless someone said it (R6). */
 async function refuseOwnNumbers(root: Element, stated: Stated) {
-  const known = new Set(
-    [stated.question, ...(await stated.definitions(cardsOf(root)))].flatMap(numbers),
-  );
+  const sources = [stated.question, ...(await stated.definitions(cardsOf(root)))];
+  const isKnown = known(sources.flatMap(claimsOf));
   // The numbers of a numbered list count its lines only.
   const said = wordsOf(root).map((text) => text.replace(/^[ \t]*\d{1,2}[.)][ \t]/gm, ''));
-  const own = said.flatMap(numbers).filter((number) => !known.has(number));
+  const own = said
+    .flatMap(claimsOf)
+    .filter((claim) => !isKnown(claim))
+    .map((claim) => claim.text);
   if (own.length > 0) {
     throw refuse([
       {

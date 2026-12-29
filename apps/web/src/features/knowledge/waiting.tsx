@@ -13,9 +13,17 @@ import type { Nav } from './nav';
 const movedBy = (entry: Entry, sourceId: string) =>
   entry.state === 'active' && entry.movedSources.some((source) => source.id === sourceId);
 
-/** One call confirms these, as the server picks them; the rest are checked one by one. */
-const atOnce = (entry: Entry) =>
-  !!entry.workspaceId && !entry.hidden && entry.movedSources.length === 1;
+/** Why one call leaves this one, as the server picks them: a person has to look at it. */
+const leftBecause = (entry: Entry) =>
+  entry.hidden
+    ? ('hidden' as const)
+    : entry.needsReview
+      ? ('column' as const)
+      : entry.movedSources.length > 1
+        ? ('source' as const)
+        : undefined;
+
+type Source = Entry['movedSources'][number];
 
 /** The data sources that something waits for, by name. */
 export const movedSourcesOf = (entries: Entry[]) => [
@@ -28,7 +36,7 @@ export const movedSourcesOf = (entries: Entry[]) => [
 
 export function Waiting(props: {
   place: Place & { workspaceId: string };
-  source: { id: string; name: string };
+  source: Source;
   entries: Entry[];
   access: Access;
   /** Where the items are listed; left out on that list itself. */
@@ -41,7 +49,11 @@ export function Waiting(props: {
   const [done, setDone] = useState<number>();
   const { place, source, access } = props;
   const waiting = props.entries.filter((entry) => movedBy(entry, source.id));
-  const together = waiting.filter(atOnce).length;
+  const left = waiting.flatMap((entry) => {
+    const why = leftBecause(entry);
+    return why ? [{ entry, why }] : [];
+  });
+  const together = waiting.length - left.length;
   const count = String(together);
   const said =
     done === undefined ? null : (
@@ -57,7 +69,14 @@ export function Waiting(props: {
         .organizations({ organizationId: place.organizationId })
         .workspaces({ workspaceId: place.workspaceId })
         ['data-sources']({ dataSourceId: source.id });
-      const answer = await call(api.knowledge.confirm.post());
+      let answer: { count: number };
+      try {
+        answer = await call(api.knowledge.confirm.post({ repointedAt: source.repointedAt }));
+      } catch (refused) {
+        // Read again, so that the next try speaks of what is there now.
+        await props.onConfirmed();
+        throw refused;
+      }
       await props.onConfirmed();
       setDone(answer.count);
     });
@@ -72,9 +91,11 @@ export function Waiting(props: {
             source: source.name,
           })}
         </p>
-        {together < waiting.length ? (
-          <p>{fill(c.oneByOne, { count: String(waiting.length - together) })}</p>
-        ) : null}
+        {left.map(({ entry, why }) => (
+          <p key={entry.id} className="[overflow-wrap:anywhere]">
+            {fill(c.left, { name: entry.title, why: c.why[why] })}
+          </p>
+        ))}
         {access.approve ? null : <p>{k.review.waits}</p>}
         <ErrorText error={error} />
         <div className="flex flex-wrap items-start gap-2 empty:hidden">
@@ -117,7 +138,7 @@ export function SourceCheck({
   return (
     <Waiting
       place={place}
-      source={source ?? { id: dataSourceId, name: '' }}
+      source={source ?? { id: dataSourceId, name: '', repointedAt: null }}
       entries={entries}
       access={access}
       nav={nav}

@@ -184,7 +184,7 @@ const knowledge = (
     ['POST', `${version}/approve`, () => ({ approvedVersionId: null })],
     ['POST', `${version}/reject`, () => ({ note: 'No' })],
     ['POST', `${version}/restore`, () => ({ save: 'draft', read })],
-    ['POST', `${item}/confirm`, () => ({ versionId: crypto.randomUUID() })],
+    ['POST', `${item}/confirm`, () => ({ versionId: crypto.randomUUID(), repointedAt: {} })],
     ['POST', `${item}/deprecate`],
     ['POST', `${item}/reactivate`],
   ];
@@ -194,7 +194,7 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ...knowledge(WS),
   ['GET', `${WS}/knowledge/versions/:versionId`],
   ['GET', `${WS}/knowledge/conflicts`],
-  ['POST', `${SOURCE}/knowledge/confirm`],
+  ['POST', `${SOURCE}/knowledge/confirm`, () => ({ repointedAt: null })],
   ['GET', `${WS}/runs/:runId/knowledge`],
   [
     'POST',
