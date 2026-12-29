@@ -1,11 +1,15 @@
 import { MODEL_PROVIDERS, MODEL_TASKS, type ModelProvider } from '@datapilot/contracts';
+import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 import { LoadFailure, Loading, NoPermission, Page, Section } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
+import { ApiError } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import {
   type Access,
   accessValue,
   type Choice,
+  type Current,
   currentModel,
   listConnections,
   organizationChoice,
@@ -40,12 +44,55 @@ function accessList(
   return [...own, ...offered];
 }
 
+/** A failure worth retrying keeps the page's name, and says what did not load. */
+function Failed({ title, error, onRetry }: { title: string; error: unknown; onRetry: () => void }) {
+  const { t } = useI18n();
+  const status = error instanceof ApiError ? error.status : 0;
+  if (status === 403 || status === 404) return <LoadFailure error={error} onRetry={onRetry} />;
+  return (
+    <Page title={title}>
+      <div className="grid justify-items-start gap-3">
+        <p role="alert">{t.models.loadFailed}</p>
+        <Button variant="outline" onClick={onRetry}>
+          {t.app.retry}
+        </Button>
+      </div>
+    </Page>
+  );
+}
+
+/** The organization's saved choice, said as a workspace's current one is. */
+function organizationCurrent(
+  choice: Choice,
+  connections: { id: string; name: string; provider: ModelProvider }[],
+): Current {
+  const said = (entries: Choice['default']): Current['default'] =>
+    (entries ?? []).flatMap<Current['default'][number]>(({ connection, model }) => {
+      if ('platform' in connection) {
+        return [{ provider: connection.platform, model, connectionName: null }];
+      }
+      const found = connections.find((each) => each.id === connection.connectionId);
+      return found ? [{ provider: found.provider, model, connectionName: found.name }] : [];
+    });
+  const fallback = said(choice.default);
+  const tasks = Object.fromEntries(
+    MODEL_TASKS.map((task) => {
+      const own = said(choice.tasks[task] ?? []);
+      return [task, own.length > 0 ? own : fallback];
+    }),
+  ) as Current['tasks'];
+  const chosen = Object.values(tasks).some((list) => list.length > 0);
+  return { chosen, default: fallback, tasks };
+}
+
 /** The organization's connections and its choice, for its owners and admins. */
 export function OrganizationModels(props: {
   organizationId: string;
   admin: boolean;
   workspaces: { id: string; name: string }[];
   sourceLink: SourceLink;
+  /** The way to ask a question in a workspace. */
+  askLink?: (workspaceId: string, label: string) => ReactNode;
 }) {
   const { t } = useI18n();
   const words = t.models;
@@ -66,7 +113,9 @@ export function OrganizationModels(props: {
   });
 
   if (!props.admin) return <NoPermission />;
-  if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
+  if (loaded.error) {
+    return <Failed title={words.organizationTitle} error={loaded.error} onRetry={loaded.reload} />;
+  }
   if (!loaded.data) return <Loading />;
   const { list, choice, workspaces } = loaded.data;
 
@@ -90,8 +139,15 @@ export function OrganizationModels(props: {
     ];
   };
 
+  const [first] = props.workspaces;
   return (
-    <Page title={words.title} help={words.organizationHelp}>
+    <Page title={words.organizationTitle} help={words.organizationHelp}>
+      <Section title={words.current.title}>
+        <CurrentChoice
+          current={organizationCurrent(choice, list.connections)}
+          none={words.choice.currentNone}
+        />
+      </Section>
       <Section title={words.connections.title}>
         <p className="max-w-prose text-muted-foreground">{words.connections.help}</p>
         {list.platform.length > 0 ? (
@@ -107,6 +163,7 @@ export function OrganizationModels(props: {
           suggested={list.suggestedModels}
           usesOf={usesOf}
           onChanged={loaded.reload}
+          askLink={first && props.askLink?.(first.id, words.add.ask)}
         />
       </Section>
       <Section title={words.choice.organizationTitle}>
@@ -149,12 +206,14 @@ export function WorkspaceModels(props: {
     return { current, own };
   });
 
-  if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
+  if (loaded.error) {
+    return <Failed title={words.workspaceTitle} error={loaded.error} onRetry={loaded.reload} />;
+  }
   if (!loaded.data) return <Loading />;
   const { current, own } = loaded.data;
 
   return (
-    <Page title={words.title} help={words.workspaceHelp}>
+    <Page title={words.workspaceTitle} help={words.workspaceHelp}>
       <Section title={words.current.title}>
         <CurrentChoice current={current} />
         {manage ? null : <p className="text-muted-foreground">{words.current.askAdmin}</p>}

@@ -144,7 +144,7 @@ export function Sidebar({
                 className={item}
               >
                 <Cpu aria-hidden className="size-5" />
-                {t.models.title}
+                {t.models.workspaceTitle}
               </Link>
             ) : null}
             {workspace.manage ? (
@@ -188,7 +188,7 @@ export function Sidebar({
           {admin ? (
             <Link to="/o/$organizationId/models" params={{ organizationId }} className={item}>
               <Cpu aria-hidden className="size-5" />
-              {t.models.title}
+              {t.models.organizationTitle}
             </Link>
           ) : null}
           <Link to="/o/$organizationId/settings" params={{ organizationId }} className={item}>

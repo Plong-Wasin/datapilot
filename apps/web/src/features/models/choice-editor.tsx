@@ -1,5 +1,6 @@
 import { MODEL_TASKS, type ModelChoiceEntry, type ModelTask } from '@datapilot/contracts';
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/field';
 import { ErrorText } from '@/components/ui/states';
@@ -41,6 +42,7 @@ function TaskChoice(props: Editing & { task?: ModelTask; entries: ModelChoiceEnt
   }
   const [saved, setSaved] = useState(false);
   const action = useAction();
+  const status = useRef<HTMLSpanElement>(null);
   const title = t.models.tasks[props.task ?? 'default'];
   const incomplete = lines.some((line) => !line.model.trim());
   const first = props.access[0];
@@ -60,6 +62,18 @@ function TaskChoice(props: Editing & { task?: ModelTask; entries: ModelChoiceEnt
     const found = props.access.find((each) => each.value === line.access);
     return found && { connection: found.ref, model: line.model.trim() };
   };
+
+  const remove = (line: Line) => (
+    <Button
+      variant="outline"
+      aria-label={
+        line.model.trim() ? fill(words.removeEntryNamed, { model: line.model.trim() }) : undefined
+      }
+      onClick={() => change((all) => all.filter((each) => each.id !== line.id))}
+    >
+      {words.removeEntry}
+    </Button>
+  );
 
   return (
     <fieldset className="grid min-w-0 gap-3">
@@ -90,31 +104,22 @@ function TaskChoice(props: Editing & { task?: ModelTask; entries: ModelChoiceEnt
                   provider={chosen.provider}
                   suggested={props.suggested}
                   value={line.model}
+                  error={line.model.trim() ? undefined : words.incomplete}
                   onChange={(model) => edit(line.id, { model })}
                 />
               ) : null}
             </div>
-            <div className="flex flex-wrap items-start gap-3">
-              {tested ? <ModelTest scope={props.scope} entry={tested} /> : null}
-              <Button
-                variant="ghost"
-                aria-label={
-                  line.model.trim()
-                    ? fill(words.removeEntryNamed, { model: line.model.trim() })
-                    : undefined
-                }
-                onClick={() => change((all) => all.filter((each) => each.id !== line.id))}
-              >
-                {words.removeEntry}
-              </Button>
-            </div>
+            {tested ? (
+              <ModelTest scope={props.scope} entry={tested} beside={remove(line)} />
+            ) : (
+              <div className="justify-self-start">{remove(line)}</div>
+            )}
           </div>
         );
       })}
       {lines.length > 0 ? (
         <p className="text-sm text-muted-foreground">{words.fallbackHelp}</p>
       ) : null}
-      {incomplete ? <p className="text-sm">{words.incomplete}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
         {first && lines.length < 5 ? (
           <Button
@@ -129,21 +134,29 @@ function TaskChoice(props: Editing & { task?: ModelTask; entries: ModelChoiceEnt
             {lines.length === 0 ? words.addModel : words.addFallback}
           </Button>
         ) : null}
-        <Button
-          disabled={action.busy || incomplete || !changed}
-          aria-label={fill(words.saveNamed, { task: title })}
-          onClick={() =>
-            void action.run(async () => {
-              const entries = lines.map(entry).filter((each) => each !== undefined);
-              await saveChoice(props.scope, props.task, entries);
-              setSaved(true);
-              await props.onSaved();
-            })
-          }
-        >
-          {words.save}
-        </Button>
-        {saved ? <span role="status">{t.app.saved}</span> : null}
+        {changed ? (
+          <Button
+            disabled={action.busy || incomplete}
+            aria-label={fill(words.saveNamed, { task: title })}
+            onClick={() =>
+              void action.run(async () => {
+                const entries = lines.map(entry).filter((each) => each !== undefined);
+                await saveChoice(props.scope, props.task, entries);
+                await props.onSaved();
+                // The button goes with the change: the focus goes to what it did.
+                flushSync(() => setSaved(true));
+                status.current?.focus();
+              })
+            }
+          >
+            {words.save}
+          </Button>
+        ) : null}
+        {saved ? (
+          <span ref={status} tabIndex={-1} role="status">
+            {t.app.saved}
+          </span>
+        ) : null}
       </div>
       <ErrorText error={action.error} />
     </fieldset>

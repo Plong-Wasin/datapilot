@@ -1,6 +1,8 @@
 /** The source of the message shape: `messages.th.ts` must hold exactly these keys. */
 export const modelsEn = {
-  title: 'Models',
+  organizationTitle: 'Organization models',
+  workspaceTitle: 'Workspace models',
+  loadFailed: 'The model settings could not be loaded.',
   organizationHelp:
     'A model is the outside AI that writes the answers. Connect a model provider, then choose which of its models does the work.',
   workspaceHelp: 'A model is the outside AI that writes the answers in this workspace.',
@@ -20,6 +22,7 @@ export const modelsEn = {
     discovery: 'Proposing knowledge',
     refinement: 'Refining drafts',
   },
+  getKey: 'Get a key from {provider} (opens in a new tab)',
   connections: {
     title: 'Provider connections',
     help: 'A provider connection is your organization’s own account with a model provider.',
@@ -66,10 +69,14 @@ export const modelsEn = {
     useDefault: 'Use as the organization default',
     useDefaultHelp: 'Replaces the default, and any fallback listed under it.',
     used: '{model} is now the organization default.',
+    ask: 'Ask a question',
+    useFailed: 'The test of {model} failed: {reason}\nUse it as the organization default anyway?',
+    useAnyway: 'Use it anyway',
     close: 'Done',
   },
   choice: {
     organizationTitle: 'Organization model choice',
+    currentNone: 'The organization has no default yet.',
     organizationHelp: 'Used by every workspace that has not chosen its own.',
     workspaceTitle: 'This workspace’s own choice',
     workspaceHelp: 'Leave empty to use the organization’s choice.',
@@ -91,8 +98,8 @@ export const modelsEn = {
     noAccess: 'No provider is connected yet. An organization owner or admin can connect one.',
     addAbove: 'No provider is connected yet. Add a connection above first.',
     addOnOrganization:
-      'No provider is connected yet. Add a connection on the organization’s Models page first.',
-    incomplete: 'Name a model in every line.',
+      'No provider is connected yet. Add a connection on the Organization models page first.',
+    incomplete: 'Name a model.',
   },
   test: {
     run: 'Test',
@@ -128,7 +135,7 @@ export const modelsEn = {
   sharing: {
     title: 'What is sent to the provider',
     sent: 'Your question and the conversation, the definitions used to answer it, and the names, columns and comments of allowed tables.',
-    rows: 'Rows of query results are sent only for data sources whose model sharing is “Schema and result rows”.',
+    rows: 'Rows of query results are sent only for data sources whose model sharing is “Schema and result rows”. With “Schema only”, the number of rows a query returned, and whether it failed, are still sent.',
     testSends: 'A test sends one short fixed sentence and none of your data.',
     links: 'Check the model sharing choice of each data source:',
     none: 'No data source yet.',

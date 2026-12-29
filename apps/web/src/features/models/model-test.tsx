@@ -1,6 +1,6 @@
 import type { ModelChoiceEntry } from '@datapilot/contracts';
 import { CircleAlert, CircleCheck } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
@@ -12,10 +12,13 @@ export function ModelTest({
   scope,
   entry,
   onTested,
+  beside,
 }: {
   scope: Scope;
   entry: ModelChoiceEntry;
   onTested?: (entry: ModelChoiceEntry, outcome: TestOutcome) => void;
+  /** Another control of the same line, drawn in the row of the button. */
+  beside?: ReactNode;
 }) {
   const { t } = useI18n();
   const words = t.models.test;
@@ -28,21 +31,24 @@ export function ModelTest({
 
   return (
     <div className="grid justify-items-start gap-2">
-      <Button
-        variant="outline"
-        disabled={action.busy || !model}
-        aria-label={model ? fill(words.runNamed, { model }) : undefined}
-        onClick={() =>
-          void action.run(async () => {
-            setTested(undefined);
-            const answer = await testModel(scope, entry);
-            setTested({ of, outcome: answer });
-            onTested?.(entry, answer);
-          })
-        }
-      >
-        {action.busy ? words.running : words.run}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          disabled={action.busy || !model}
+          aria-label={model ? fill(words.runNamed, { model }) : undefined}
+          onClick={() =>
+            void action.run(async () => {
+              setTested(undefined);
+              const answer = await testModel(scope, entry);
+              setTested({ of, outcome: answer });
+              onTested?.(entry, answer);
+            })
+          }
+        >
+          {action.busy ? words.running : words.run}
+        </Button>
+        {beside}
+      </div>
       <p className="text-sm text-muted-foreground">{words.cost}</p>
       <ErrorText error={action.error} />
       {outcome?.ok ? (

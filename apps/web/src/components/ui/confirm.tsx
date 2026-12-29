@@ -103,7 +103,7 @@ export function ConfirmBox(props: {
         if (event.key === 'Escape') props.onCancel();
       }}
     >
-      <p id={consequenceId} className="[overflow-wrap:anywhere]">
+      <p id={consequenceId} className="whitespace-pre-line [overflow-wrap:anywhere]">
         {props.consequence}
       </p>
       {props.children}

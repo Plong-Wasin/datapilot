@@ -76,6 +76,7 @@ const organizationScreen = (at: Place) => (
     admin
     workspaces={[at.workspace]}
     sourceLink={sourceLink}
+    askLink={(_workspace, label) => <a href="/ask">{label}</a>}
   />
 );
 
@@ -103,6 +104,10 @@ describe('connecting a provider', () => {
     await see(fill(words.test.ok, { model: 'llama' }));
     fireEvent.click(setup.getByRole('button', { name: words.add.useDefault }));
     await see(fill(words.add.used, { model: 'llama' }));
+    // The panel is now the success alone: the test and its button are gone.
+    expect(screen.queryByText(fill(words.test.ok, { model: 'llama' }))).toBeNull();
+    expect(screen.queryByRole('button', { name: words.add.useDefault })).toBeNull();
+    expect(screen.getByRole('link', { name: words.add.ask })).toBeTruthy();
     await see(fill(words.connections.keyTail, { tail: '····wxyz' }));
     await see(
       fill(words.connections.usedBy, {
@@ -213,13 +218,54 @@ describe('connecting a provider', () => {
     expect(defaultButton().className).toContain('bg-primary');
   });
 
+  test('a model whose test failed is made the default only after a confirmation', async () => {
+    const at = await organization();
+    provider.play({ kind: 'status', status: 503 });
+    const setup = await addAndTest(at);
+    await see(words.test.reasons.overloaded);
+    fireEvent.click(setup.getByRole('button', { name: words.add.useDefault }));
+    const consequence = fill(words.add.useFailed, {
+      model: 'llama',
+      reason: words.test.reasons.overloaded,
+    });
+    const box = screen.getByRole('group', { name: words.add.useDefault });
+    expect(box.textContent).toContain(consequence);
+    expect((await call(organizationApi(at.organizationId)['model-choice'].get())).default).toEqual(
+      [],
+    );
+    fireEvent.click(within(box).getByRole('button', { name: words.add.useAnyway }));
+    await see(fill(words.add.used, { model: 'llama' }));
+  });
+
+  test('a provider’s own key page is linked, in a new tab', async () => {
+    const at = await organization();
+    show(organizationScreen(at));
+    await see(words.connections.none);
+    const link = () => screen.queryByRole('link', { name: /new tab/ });
+    for (const [chosen, href] of [
+      ['anthropic', 'https://platform.claude.com/keys/api-keys'],
+      ['openai', 'https://platform.openai.com/api-keys'],
+      ['gemini', 'https://aistudio.google.com/apikey'],
+      ['openrouter', 'https://openrouter.ai/keys'],
+    ] as const) {
+      type(words.add.provider, chosen);
+      expect(link()?.getAttribute('href')).toBe(href);
+      expect(link()?.getAttribute('rel')).toBe('noreferrer');
+      expect(link()?.getAttribute('target')).toBe('_blank');
+    }
+    type(words.add.provider, 'ollama');
+    expect(link()).toBeNull();
+  });
+
   test('after a refused key, the box opens the form that replaces it', async () => {
     const at = await organization();
     provider.play({ kind: 'status', status: 401 });
     const setup = await addAndTest(at);
     await see(words.test.reasons.auth_failed);
     expect(screen.queryByLabelText(words.connections.newKey)).toBeNull();
-    fireEvent.click(setup.getByRole('button', { name: words.add.replaceKey }));
+    const replace = setup.getByRole('button', { name: words.add.replaceKey });
+    expect(replace.className).toContain('bg-primary');
+    fireEvent.click(replace);
     type(words.connections.newKey, `${KEY}-new`);
     press(words.connections.saveKey);
     // The refusal was of the old key.
@@ -265,11 +311,21 @@ describe('choosing models', () => {
       name: fill(words.connections.removeNamed, { name: 'Office' }),
     });
     const model = screen.getAllByLabelText(words.choice.model)[0] as HTMLElement;
-    expect(save().disabled).toBe(true);
+    const offered = () =>
+      screen.queryByRole('button', {
+        name: fill(words.choice.saveNamed, { task: words.tasks.default }),
+      });
+    // There is no Save until something differs.
+    expect(offered()).toBeNull();
     fireEvent.change(model, { target: { value: 'other' } });
     expect(save().disabled).toBe(false);
-    fireEvent.change(model, { target: { value: 'llama' } });
+    fireEvent.change(model, { target: { value: '' } });
     expect(save().disabled).toBe(true);
+    expect(model.getAttribute('aria-invalid')).toBe('true');
+    const problem = model.getAttribute('aria-describedby')?.split(' ')[0] ?? '';
+    expect(document.getElementById(problem)?.textContent).toBe(words.choice.incomplete);
+    fireEvent.change(model, { target: { value: 'llama' } });
+    expect(offered()).toBeNull();
   });
 
   test('an owner with nothing to choose is told to add a connection above', async () => {
@@ -334,7 +390,35 @@ describe('choosing models', () => {
         uses: fill(words.connections.organizationUse, { task: words.tasks.default }),
       }),
     );
-    expect(screen.getByText(en.app.saved)).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByText(en.app.saved));
+  });
+
+  test('the organization page shows its current default at the top', async () => {
+    const at = await organization();
+    show(organizationScreen(at));
+    await see(words.choice.currentNone);
+    cleanup();
+    const { id } = await connection(at);
+    await saveChoice({ organizationId: at.organizationId }, undefined, [
+      { connection: { connectionId: id }, model: 'llama' },
+    ]);
+    show(organizationScreen(at));
+    await see(`${words.providers.ollama} · llama · Office`);
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((each) => each.textContent);
+    expect(headings[0]).toBe(words.current.title);
+  });
+
+  test('a load that failed says what failed, under the page’s name', async () => {
+    const through = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('', { status: 500 })) as unknown as typeof fetch;
+    try {
+      show(<OrganizationModels organizationId="x" admin workspaces={[]} sourceLink={sourceLink} />);
+      await see(words.loadFailed);
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(words.organizationTitle);
+      expect(screen.getAllByText(en.app.retry, { exact: false })).toHaveLength(1);
+    } finally {
+      globalThis.fetch = through;
+    }
   });
 });
 

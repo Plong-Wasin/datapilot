@@ -3,10 +3,10 @@ import { fill, useI18n } from '@/i18n';
 import type { Current } from './api';
 
 /** What answers here, in names only. No controls. */
-export function CurrentChoice({ current }: { current: Current }) {
+export function CurrentChoice({ current, none }: { current: Current; none?: string }) {
   const { t } = useI18n();
   const words = t.models;
-  if (!current.chosen) return <p>{words.current.none}</p>;
+  if (!current.chosen) return <p>{none ?? words.current.none}</p>;
   const say = (entry: Current['default'][number]) =>
     `${words.providers[entry.provider]} · ${entry.model} · ${entry.connectionName ?? words.platformNote}`;
   const list = (entries: Current['default']) => {

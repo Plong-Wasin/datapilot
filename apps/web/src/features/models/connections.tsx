@@ -1,7 +1,8 @@
 import { MODEL_PROVIDERS, type ModelProvider } from '@datapilot/contracts';
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { CircleCheck } from 'lucide-react';
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Confirm } from '@/components/ui/confirm';
+import { Confirm, ConfirmBox } from '@/components/ui/confirm';
 import { Field, Select } from '@/components/ui/field';
 import { Empty, ErrorText, Rows } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
@@ -14,6 +15,7 @@ import {
   saveChoice,
   type TestOutcome,
 } from './api';
+import { KeyLink } from './key-link';
 import { ModelField, type Suggestions } from './model-field';
 import { ModelTest } from './model-test';
 
@@ -132,6 +134,7 @@ function ConnectionRow(props: {
             value={key}
             onChange={(event) => setKey(event.target.value)}
           />
+          <KeyLink provider={connection.provider} />
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => setReplacing(false)}>
               {t.app.cancel}
@@ -186,6 +189,7 @@ export function Connections(props: {
   suggested: Suggestions;
   usesOf: (connectionId: string) => string[];
   onChanged: () => Promise<unknown>;
+  askLink?: ReactNode;
 }) {
   const { t } = useI18n();
   const [replacing, setReplacing] = useState<string>();
@@ -218,6 +222,7 @@ export function Connections(props: {
         keys={keys}
         onReplaceKey={setReplacing}
         onChanged={props.onChanged}
+        askLink={props.askLink}
       />
     </>
   );
@@ -233,6 +238,8 @@ function FirstModel(props: {
   keys: number;
   onReplaceKey: () => void;
   onClose: () => void;
+  /** The way to ask a question, when there is a workspace to ask in. */
+  askLink?: ReactNode;
 }) {
   const { t } = useI18n();
   const words = t.models.add;
@@ -243,11 +250,46 @@ function FirstModel(props: {
   const [model, setModel] = useState(props.suggested[provider][0]?.model ?? '');
   const [used, setUsed] = useState<string>();
   const action = useAction();
+  const [asking, setAsking] = useState(false);
+  const use = useRef<HTMLButtonElement>(null);
+  const success = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (used) success.current?.focus();
+  }, [used]);
   const scope = { organizationId: props.organizationId };
   const entry = { connection: { connectionId: id }, model: model.trim() };
   // Only what was tested as it now stands.
   const outcome =
     tested?.model === entry.model && tested.keys === props.keys ? tested.outcome : undefined;
+
+  const makeDefault = () =>
+    void action.run(async () => {
+      await saveChoice(scope, undefined, [entry]);
+      await props.onChanged();
+      setUsed(entry.model);
+    });
+  const failed = outcome && !outcome.ok ? outcome : undefined;
+
+  if (used) {
+    return (
+      <div
+        ref={success}
+        tabIndex={-1}
+        className="grid justify-items-start gap-3 rounded-md border border-primary p-3"
+      >
+        <p role="status" className="flex gap-2 font-semibold break-words">
+          <CircleCheck aria-hidden className="mt-1 size-5 shrink-0 text-primary" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {fill(words.used, { model: used })}
+          </span>
+        </p>
+        {props.askLink}
+        <Button variant="outline" onClick={props.onClose}>
+          {words.close}
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div ref={box} tabIndex={-1} className="grid gap-3 rounded-md border border-primary p-3">
@@ -257,7 +299,7 @@ function FirstModel(props: {
         suggested={props.suggested}
         value={model}
         onChange={(next) => {
-          setUsed(undefined);
+          setAsking(false);
           setModel(next);
         }}
       />
@@ -268,26 +310,41 @@ function FirstModel(props: {
         onTested={(of, answer) => setTested({ model: of.model, keys: props.keys, outcome: answer })}
       />
       {outcome && !outcome.ok && outcome.code === 'auth_failed' ? (
-        <Button variant="outline" className="justify-self-start" onClick={props.onReplaceKey}>
+        <Button className="justify-self-start" onClick={props.onReplaceKey}>
           {words.replaceKey}
         </Button>
       ) : null}
       <div className="grid justify-items-start gap-2">
-        <Button
-          variant={outcome?.ok ? 'default' : 'outline'}
-          disabled={action.busy || !entry.model}
-          onClick={() =>
-            void action.run(async () => {
-              await saveChoice(scope, undefined, [entry]);
-              setUsed(entry.model);
-              await props.onChanged();
-            })
-          }
-        >
-          {words.useDefault}
-        </Button>
+        {asking && failed ? (
+          <ConfirmBox
+            label={words.useDefault}
+            consequence={fill(words.useFailed, {
+              model: entry.model,
+              reason: t.models.test.reasons[failed.code],
+            })}
+            cancelLabel={t.app.cancel}
+            confirmLabel={words.useAnyway}
+            disabled={action.busy}
+            onCancel={() => {
+              setAsking(false);
+              requestAnimationFrame(() => use.current?.focus());
+            }}
+            onConfirm={() => {
+              setAsking(false);
+              makeDefault();
+            }}
+          />
+        ) : (
+          <Button
+            ref={use}
+            variant={outcome?.ok ? 'default' : 'outline'}
+            disabled={action.busy || !entry.model}
+            onClick={() => (failed ? setAsking(true) : makeDefault())}
+          >
+            {words.useDefault}
+          </Button>
+        )}
         <p className="text-sm text-muted-foreground">{words.useDefaultHelp}</p>
-        {used ? <p role="status">{fill(words.used, { model: used })}</p> : null}
         <ErrorText error={action.error} />
       </div>
       <Button variant="ghost" className="justify-self-start" onClick={props.onClose}>
@@ -305,6 +362,7 @@ function AddConnection(props: {
   keys: number;
   onReplaceKey: (connectionId: string) => void;
   onChanged: () => Promise<unknown>;
+  askLink?: ReactNode;
 }) {
   const { t } = useI18n();
   const words = t.models.add;
@@ -366,6 +424,7 @@ function AddConnection(props: {
         onReplaceKey={() => props.onReplaceKey(added.id)}
         onChanged={props.onChanged}
         onClose={close}
+        askLink={props.askLink}
       />
     );
   }
@@ -425,6 +484,7 @@ function AddConnection(props: {
         value={form.apiKey}
         onChange={(event) => set({ apiKey: event.target.value })}
       />
+      <KeyLink provider={form.provider} />
       <ErrorText error={action.error} />
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={action.busy}>

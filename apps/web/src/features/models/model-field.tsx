@@ -11,6 +11,7 @@ export function ModelField(props: {
   suggested: Suggestions;
   value: string;
   onChange: (model: string) => void;
+  error?: string;
 }) {
   const { t } = useI18n();
   const list = useId();
@@ -20,6 +21,7 @@ export function ModelField(props: {
         label={t.models.choice.model}
         hint={t.models.choice.modelHint}
         list={list}
+        error={props.error}
         autoComplete="off"
         spellCheck={false}
         maxLength={200}
