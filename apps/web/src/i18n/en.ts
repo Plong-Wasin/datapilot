@@ -1,3 +1,4 @@
+import { dataSourceErrorsEn, dataSourcesEn } from '../features/data-sources/messages.en';
 /** The source of the message shape: `th.ts` must hold exactly these keys. */
 export const en = {
   app: {
@@ -166,7 +167,9 @@ export const en = {
     accept: 'Accept invitation',
     noToken: 'This page needs an invitation link. Open the full link you were sent.',
   },
+  dataSources: dataSourcesEn,
   errors: {
+    ...dataSourceErrorsEn,
     generic: 'Something went wrong. Try again.',
     network: 'The server cannot be reached. Check your connection and try again.',
     noPermissionTitle: 'You do not have access to this page',

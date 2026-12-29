@@ -38,6 +38,8 @@ set -C
   printf 'SAMPLE_DB_ADMIN_PASSWORD=%s\n' "$sample_admin"
   printf '# Password of the read-only user shop_reader\n'
   printf 'SAMPLE_DB_PASSWORD=%s\n' "$sample"
+  printf '# Offers "Try with a sample shop". Delete it together with COMPOSE_PROFILES.\n'
+  printf 'SAMPLE_DATA_SOURCE_URL=postgres://shop_reader:%s@sample-db:5432/shop?sslmode=disable\n' "$sample"
 } >"$target"
 
 echo "Wrote $target"

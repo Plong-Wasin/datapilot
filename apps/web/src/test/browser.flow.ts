@@ -7,87 +7,25 @@ import { createApi } from '@datapilot/api';
 import { createLogger } from '@datapilot/core';
 import { rateLimit } from '@datapilot/db';
 import { createTestDatabase } from '@datapilot/db/testing';
-import { type Browser, type BrowserContext, chromium, type Page } from 'playwright-core';
+import { type Browser, chromium, type Page } from 'playwright-core';
 import { createAuth } from '../../../api/src/auth/index.ts';
 import { en } from '../i18n/en';
 import { th } from '../i18n/th';
 import { dataDeps } from './data-deps';
+import { flowKit, SIZES, signOutInView } from './flow-kit';
 
 const root = new URL('../../', import.meta.url).pathname;
 const shots = process.env.SHOTS_DIR ?? `${root}../../.local/screenshots/06-web-shell`;
 const WEB_PORT = 3000 + Math.floor(Math.random() * 1000) + 500;
 const WEB = `http://localhost:${WEB_PORT}`;
 const PASSWORD = 'correct-horse-battery';
-const SIZES = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 
 const check = (condition: unknown, what: string) => {
   if (!condition) throw new Error(`Flow failed: ${what}`);
 };
 
-const problems: string[] = [];
-let count = 0;
-
-async function inspect(page: Page, name: string) {
-  const found = await page.evaluate(() => {
-    const out: string[] = [];
-    const doc = document.documentElement;
-    if (doc.scrollWidth > doc.clientWidth) {
-      out.push(`horizontal scroll ${doc.scrollWidth} > ${doc.clientWidth}`);
-    }
-    for (const el of document.querySelectorAll('a[href], button, input, select, textarea')) {
-      const box = el.getBoundingClientRect();
-      // Hidden, or the skip link until it has focus.
-      if (box.width <= 1 || box.height <= 1 || el.closest('[aria-hidden="true"]')) continue;
-      if (box.height < 43.5 || box.width < 43.5) {
-        out.push(
-          `target ${Math.round(box.width)}x${Math.round(box.height)}: ${el.outerHTML.slice(0, 90)}`,
-        );
-      }
-    }
-    return out;
-  });
-  problems.push(...found.map((problem) => `${name}: ${problem}`));
-}
-
-async function switchLanguage(page: Page, language: 'th' | 'en') {
-  const current = await page.evaluate(() => document.documentElement.lang);
-  if (current === language) return;
-  const messages = current === 'th' ? th : en;
-  const select = page.getByLabel(messages.preferences.language, { exact: true });
-  if (await select.isVisible()) await select.selectOption(language);
-  else {
-    await page.evaluate((value) => localStorage.setItem('datapilot.language', value), language);
-    await page.reload();
-    await page.waitForLoadState('networkidle');
-  }
-}
-
-/** Ends in English at desktop size, where the flow carries on. */
-async function shoot(page: Page, name: string) {
-  for (const language of ['th', 'en'] as const) {
-    await page.setViewportSize(SIZES.desktop);
-    await switchLanguage(page, language);
-    for (const [size, viewport] of Object.entries(SIZES)) {
-      await page.setViewportSize(viewport);
-      // A sticky header is drawn where the page is scrolled to.
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({
-        path: `${shots}/${name}.${language}.${size}.png`,
-        fullPage: true,
-        animations: 'disabled',
-      });
-      count += 1;
-      await inspect(page, `${name}.${language}.${size}`);
-    }
-  }
-  await page.setViewportSize(SIZES.desktop);
-}
-
-async function person(context: BrowserContext) {
-  const page = await context.newPage();
-  page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
-  return page;
-}
+const kit = flowKit(shots);
+const { problems, inspect, switchLanguage, shoot, person } = kit;
 
 const see = (page: Page, text: string) =>
   page.getByText(text, { exact: false }).filter({ visible: true }).first().waitFor();
@@ -221,14 +159,23 @@ try {
   const organizationUrl = new URL(owner.url()).pathname;
   await owner.getByLabel(en.workspaces.name).fill('ฝ่ายขายและการตลาดภาคตะวันออกเฉียงเหนือ');
   await button(owner, en.workspaces.create).click();
-  await see(owner, en.workspaces.notJoinedTitle);
-  const role = owner.getByLabel(en.workspaces.joinAs, { exact: true });
-  check((await role.inputValue()) === 'admin', 'Admin is not preselected');
-  await shoot(owner, '08-workspace-not-joined');
+  await see(owner, en.workspaces.overviewManage);
+  // An owner reads data everywhere, so is not told otherwise.
+  check(
+    (await owner.getByText(en.workspaces.notJoinedTitle).count()) === 0,
+    'an owner is warned that they cannot read data',
+  );
+  await signOutInView(owner);
+  await shoot(owner, '08-workspace-owner');
   const workspaceUrl = new URL(owner.url()).pathname;
-  await button(owner, en.workspaces.join).click();
-  await owner.getByText(en.workspaces.notJoinedTitle).waitFor({ state: 'detached' });
-  await focusedHeading(owner);
+  // Joining stays possible, on the members page.
+  await owner.goto(`${workspaceUrl}/members`);
+  await owner.getByLabel(en.members.person).selectOption({ label: 'Ada Owner (ada@test.local)' });
+  await owner.getByLabel(en.members.role, { exact: true }).selectOption('admin');
+  await button(owner, en.members.add).click();
+  await button(owner, 'Remove Ada Owner').waitFor();
+  await owner.goto(workspaceUrl);
+  await see(owner, en.roleHelp.workspace.admin);
   await shoot(owner, '09-workspace-overview-admin');
   await owner.goto(organizationUrl);
   await heading(owner, en.workspaces.title);
@@ -407,6 +354,7 @@ try {
   // The drawer, loading, failure and unknown address.
   await owner.goto(organizationUrl);
   await heading(owner, en.workspaces.title);
+  let drawers = 0;
   for (const language of ['th', 'en'] as const) {
     await owner.setViewportSize(SIZES.desktop);
     await switchLanguage(owner, language);
@@ -417,7 +365,7 @@ try {
       path: `${shots}/39-drawer.${language}.phone.png`,
       animations: 'disabled',
     });
-    count += 1;
+    drawers += 1;
     await inspect(owner, `39-drawer.${language}.phone`);
     await owner.keyboard.press('Escape');
   }
@@ -452,7 +400,7 @@ try {
   await shoot(owner, '42-page-not-found');
 
   check(problems.length === 0, `\n${[...new Set(problems)].join('\n')}`);
-  console.log(`flow passed, ${count} screenshots in ${shots}`);
+  console.log(`flow passed, ${kit.taken() + drawers} screenshots in ${shots}`);
 } catch (error) {
   // What each open page showed when the flow broke.
   const pages = browser?.contexts().flatMap((context) => context.pages()) ?? [];
