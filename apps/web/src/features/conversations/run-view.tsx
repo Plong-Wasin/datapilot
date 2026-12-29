@@ -1,12 +1,12 @@
 // One question and what came of it: the steps while it runs, then the answer, the question back,
 // the reason it failed, or that it was stopped.
 import { Check, CircleAlert, LoaderCircle, Pencil, RotateCcw, TriangleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTimeZone } from '@/components/shell/organization-context';
 import { Button } from '@/components/ui/button';
 import { ErrorText, Notice } from '@/components/ui/states';
-import { Answer } from '@/features/answer/answer';
 import { SqlBlock } from '@/features/answer/sql';
+import { SavableAnswer } from '@/features/reports/actions';
 import { fill, useI18n } from '@/i18n';
 import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
@@ -251,19 +251,25 @@ function Completed({
   const { t } = useI18n();
   const loaded = useLoad(run.id, () => listRunQueries(place, run.id));
   const queries = loaded.data ?? [];
+  const [gone, setGone] = useState(false);
   return (
     <div className="grid min-w-0 gap-4">
       {run.askedBack ? <p className="text-muted-foreground">{t.conversations.asks}</p> : null}
       {queries.some((query) => query.outcome === 'succeeded' && query.dataSource.sample) ? (
         <MadeUp />
       ) : null}
-      <Answer
+      <SavableAnswer
+        offer={!run.askedBack && !gone}
+        place={place}
+        runId={run.id}
+        question={run.question}
         program={run.answer}
         text=""
         resultIds={queries.flatMap((query) => (query.resultId ? [query.resultId] : []))}
         loadResult={(resultId) => loadResult(place, resultId)}
         loadKnowledge={(versionId) => loadKnowledge(place, versionId)}
         onRunAgain={onAskAgain}
+        onExpired={() => setGone(true)}
         // As it was counted: a later change of the workspace's zone moves no answer.
         timeZone={run.timeZone}
       />

@@ -93,6 +93,12 @@
     text-wrap: balance;
     line-height: 1.4;
   }
+  /* Thai has no spaces between words: balancing breaks a phrase early and leaves the line empty. */
+  h1:lang(th),
+  h2:lang(th),
+  h3:lang(th) {
+    text-wrap: wrap;
+  }
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;

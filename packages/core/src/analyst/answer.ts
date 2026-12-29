@@ -2,6 +2,7 @@
 // can still read in this conversation (R6).
 import {
   type CitedResult,
+  citedResultIds,
   type Element,
   isElement,
   type Refusal,
@@ -20,17 +21,6 @@ const citesKnowledge = (element: Element): boolean =>
   element.typeName === 'KnowledgeCard' ||
   (Array.isArray(element.props.children) &&
     element.props.children.filter(isElement).some(citesKnowledge));
-
-function citedIds(element: Element, found: Set<string>): Set<string> {
-  const { resultId, baseResultId, resultIds, children } = element.props;
-  for (const id of [resultId, baseResultId, ...(Array.isArray(resultIds) ? resultIds : [])]) {
-    if (typeof id === 'string') found.add(id);
-  }
-  if (Array.isArray(children)) {
-    for (const child of children) if (isElement(child)) citedIds(child, found);
-  }
-  return found;
-}
 
 /** Each number of a text as it is compared: Thai digits as Arabic ones, no thousands commas. */
 const numbers = (text: string) =>
@@ -87,7 +77,7 @@ export async function checkAnswer(
 ): Promise<void> {
   const shape = validateProgram(program);
   if (!shape.ok) throw refuse(shape.refusals);
-  const ids = citedIds(shape.root, new Set());
+  const ids = new Set(citedResultIds(shape.root));
   if (ids.size === 0 && !citesKnowledge(shape.root)) {
     throw refuse([
       {

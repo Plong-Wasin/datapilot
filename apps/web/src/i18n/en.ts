@@ -2,6 +2,8 @@ import { conversationsEn } from '../features/conversations/messages.en';
 import { dataSourceErrorsEn, dataSourcesEn } from '../features/data-sources/messages.en';
 import { knowledgeEn, knowledgeErrorsEn } from '../features/knowledge/messages.en';
 import { modelErrorsEn, modelsEn } from '../features/models/messages.en';
+import { reportErrorsEn, reportsEn } from '../features/reports/messages.en';
+import { usageEn } from '../features/usage/messages.en';
 /** The source of the message shape: `th.ts` must hold exactly these keys. */
 export const en = {
   app: {
@@ -185,10 +187,13 @@ export const en = {
   conversations: conversationsEn,
   models: modelsEn,
   knowledge: knowledgeEn,
+  reports: reportsEn,
+  usage: usageEn,
   errors: {
     ...dataSourceErrorsEn,
     ...modelErrorsEn,
     ...knowledgeErrorsEn,
+    ...reportErrorsEn,
     RUN_NOT_ANSWERED: 'This question has no answer yet.',
     RUN_ACTIVE: 'This conversation is still answering. Wait for the answer or stop it.',
     generic: 'Something went wrong. Try again.',

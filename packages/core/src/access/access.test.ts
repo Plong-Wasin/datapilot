@@ -36,6 +36,10 @@ const TABLE: Record<Permission, string> = {
   'knowledge.write': 'y-yy-',
   'knowledge.approve': 'y-y--',
   'audit.view': 'yyy--',
+  'report.view': 'y-yyy',
+  'report.write': 'y-yy-',
+  'usage.view': 'yyy--',
+  'usage.price': 'yy---',
 };
 
 const cases = PERMISSIONS.flatMap((permission) =>

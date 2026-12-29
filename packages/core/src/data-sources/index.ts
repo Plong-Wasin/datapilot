@@ -198,8 +198,9 @@ export function updateDataSource(
       .returning();
     if (!updated) throw notFound();
     if (repoints) {
-      await tx.delete(allowedTables).where(eq(allowedTables.dataSourceId, source.id));
-      await tx.delete(schemaSnapshots).where(eq(schemaSnapshots.dataSourceId, source.id));
+      for (const table of [allowedTables, schemaSnapshots, queryResults]) {
+        await tx.delete(table).where(eq(table.dataSourceId, source.id));
+      }
     }
     await recordAudit(tx, current, {
       ...auditTarget(updated),

@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { organizationMembers, organizations, workspaceMembers, workspaces } from '@datapilot/db';
+import {
+  organizationMembers,
+  organizations,
+  reports,
+  workspaceMembers,
+  workspaces,
+} from '@datapilot/db';
 import { createTestDatabase, type TestDatabase, unique } from '@datapilot/db/testing';
 import { asc, eq } from 'drizzle-orm';
 import { testApi } from './api.ts';
@@ -31,6 +37,7 @@ type Ids = {
   versionId: string;
   organizationItemId: string;
   organizationVersionId: string;
+  reportId: string;
 } & DataIds;
 
 async function json<T>(response: Response): Promise<T> {
@@ -122,11 +129,23 @@ async function tenant() {
   const organizationItem = await json<{ id: string; versionId: string }>(
     await api.send('POST', `${base}/knowledge`, { cookie, body: term }),
   );
+  // A report of the owner's, put there directly: saving one needs an answered question.
+  const [report] = await database.db
+    .insert(reports)
+    .values({
+      organizationId: organization.id,
+      workspaceId: workspace.id,
+      authorUserId: owner.userId,
+      title: 'Monthly',
+      program: 'root = Stack([])',
+    })
+    .returning();
   const ids: Ids = {
     itemId: item.id,
     versionId: item.versionId,
     organizationItemId: organizationItem.id,
     organizationVersionId: organizationItem.versionId,
+    reportId: report?.id as string,
     conversationId: asked.conversation.id,
     runId: asked.run.id,
     connectionId: connection.id,
@@ -228,6 +247,14 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['POST', `${SOURCE}/queries`, () => ({ sql: 'select 1' })],
   ['GET', `${SOURCE}/queries`],
   ['GET', `${WS}/query-results/:resultId`],
+  ['GET', `${WS}/query-results/:resultId/csv`],
+  ['GET', `${WS}/reports`],
+  ['POST', `${WS}/reports`, (ids) => ({ runId: ids.runId, title: 'Planted' })],
+  ['GET', `${WS}/reports/:reportId`],
+  ['PATCH', `${WS}/reports/:reportId`, () => ({ title: 'Taken' })],
+  ['DELETE', `${WS}/reports/:reportId`],
+  ['POST', `${WS}/reports/:reportId/refresh`],
+  ['GET', `${WS}/reports/:reportId/results/:resultId/csv`],
   ['GET', `${WS}/example-questions`],
   ['GET', `${WS}/conversations`],
   ['POST', `${WS}/conversations`, () => ({ question: 'Planted' })],
@@ -254,6 +281,20 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['POST', `${ORG}/model-test`, () => ({ connection: { platform: 'openai' }, model: 'm' })],
   ['POST', `${WS}/model-test`, () => ({ connection: { platform: 'openai' }, model: 'm' })],
   ['GET', `${WS}/current-model`],
+  ['GET', `${ORG}/usage`],
+  ['GET', `${WS}/usage`],
+  [
+    'PUT',
+    `${ORG}/usage/prices`,
+    () => ({
+      provider: 'openai',
+      model: 'm',
+      inputPerMillion: 1,
+      outputPerMillion: 1,
+      currency: 'USD',
+    }),
+  ],
+  ['DELETE', `${ORG}/usage/prices`, () => ({ provider: 'openai', model: 'm' })],
 ];
 
 const fill = (path: string, ids: Ids) => {
@@ -289,6 +330,7 @@ async function snapshot(organizationId: string) {
       .from(workspaceMembers)
       .where(eq(workspaceMembers.organizationId, organizationId))
       .orderBy(asc(workspaceMembers.id)),
+    await db.select().from(reports).where(eq(reports.organizationId, organizationId)),
   ];
 }
 

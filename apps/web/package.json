@@ -14,6 +14,8 @@
     "flow:knowledge": "vite build && bun src/test/knowledge.flow.ts",
     "flow:correction": "vite build && bun src/test/correction.flow.ts",
     "flow:discovery": "vite build && bun src/test/discovery.flow.ts",
+    "flow:reports": "vite build && bun src/test/reports.flow.ts",
+    "flow:usage": "vite build && bun src/features/usage/usage.flow.ts",
     "start": "bun serve.ts"
   },
   "dependencies": {

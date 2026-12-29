@@ -13,13 +13,16 @@ import { auditRoutes } from './routes/audit/index.ts';
 import { conversationRoutes } from './routes/conversations/index.ts';
 import { type DataRouteDeps, dataSourceRoutes } from './routes/data-sources/index.ts';
 import { exampleQuestionRoutes } from './routes/example-questions/index.ts';
+import { exportRoutes } from './routes/exports/index.ts';
 import { invitationRoutes } from './routes/invitations/index.ts';
 import { knowledgeRoutes } from './routes/knowledge/index.ts';
 import { knowledgeDiscoveryRoutes } from './routes/knowledge-discovery/index.ts';
 import { modelRoutes } from './routes/models/index.ts';
 import { organizationRoutes } from './routes/organizations/index.ts';
 import { queryRoutes } from './routes/queries/index.ts';
+import { reportRoutes } from './routes/reports/index.ts';
 import { runRoutes } from './routes/runs/index.ts';
+import { usageRoutes } from './routes/usage/index.ts';
 import { workspaceRoutes } from './routes/workspaces/index.ts';
 
 export type AppDeps = {
@@ -130,6 +133,7 @@ export function createApi(deps: ApiDeps) {
     .use(workspaceRoutes(deps))
     .use(invitationRoutes(deps))
     .use(auditRoutes(deps))
+    .use(usageRoutes(deps))
     .use(dataSourceRoutes(deps))
     .use(queryRoutes(deps))
     .use(answerFeedbackRoutes(deps))
@@ -141,6 +145,8 @@ export function createApi(deps: ApiDeps) {
         discoveryQueue: deps.discoveryQueue ?? { enqueue: async () => {} },
       }),
     )
+    .use(reportRoutes(deps))
+    .use(exportRoutes(deps))
     .use(modelRoutes({ ...deps, models }))
     .use(conversationRoutes({ ...deps, enqueue: runs.enqueue, announcer: runs.announcer }))
     .use(exampleQuestionRoutes({ ...deps, models }))

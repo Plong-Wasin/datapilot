@@ -1,9 +1,27 @@
+CREATE TYPE "public"."feedback_reason" AS ENUM('definition', 'table_filter', 'missing', 'other');--> statement-breakpoint
+CREATE TYPE "public"."feedback_verdict" AS ENUM('right', 'wrong');--> statement-breakpoint
 CREATE TYPE "public"."knowledge_confidence" AS ENUM('low', 'medium', 'high');--> statement-breakpoint
 CREATE TYPE "public"."knowledge_discovery_status" AS ENUM('queued', 'running', 'succeeded', 'failed', 'cancelled');--> statement-breakpoint
 CREATE TYPE "public"."knowledge_origin" AS ENUM('person', 'ai');--> statement-breakpoint
 CREATE TYPE "public"."knowledge_state" AS ENUM('active', 'deprecated');--> statement-breakpoint
 CREATE TYPE "public"."knowledge_status" AS ENUM('draft', 'pending', 'approved', 'rejected', 'superseded');--> statement-breakpoint
 CREATE TYPE "public"."knowledge_type" AS ENUM('table', 'relationship', 'term', 'rule', 'metric', 'query', 'quality', 'analysis');--> statement-breakpoint
+CREATE TABLE "answer_feedback" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"organization_id" uuid NOT NULL,
+	"workspace_id" uuid NOT NULL,
+	"run_id" uuid NOT NULL,
+	"author_user_id" text NOT NULL,
+	"verdict" "feedback_verdict" NOT NULL,
+	"reason" "feedback_reason",
+	"note" text,
+	"question" text,
+	"closed_by_user_id" text,
+	"closed_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "knowledge_discoveries" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"organization_id" uuid NOT NULL,
@@ -70,11 +88,14 @@ CREATE TABLE "knowledge_versions" (
 );
 --> statement-breakpoint
 ALTER TABLE "agent_runs" ADD COLUMN "context_knowledge_version_ids" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "answer_feedback" ADD CONSTRAINT "answer_feedback_run_fk" FOREIGN KEY ("organization_id","workspace_id","run_id") REFERENCES "public"."agent_runs"("organization_id","workspace_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "knowledge_discoveries" ADD CONSTRAINT "knowledge_discoveries_data_source_fk" FOREIGN KEY ("organization_id","workspace_id","data_source_id") REFERENCES "public"."data_sources"("organization_id","workspace_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "knowledge_items" ADD CONSTRAINT "knowledge_items_organization_id_organizations_id_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organizations"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "knowledge_items" ADD CONSTRAINT "knowledge_items_workspace_fk" FOREIGN KEY ("organization_id","workspace_id") REFERENCES "public"."workspaces"("organization_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "knowledge_items" ADD CONSTRAINT "knowledge_items_data_source_fk" FOREIGN KEY ("organization_id","workspace_id","data_source_id") REFERENCES "public"."data_sources"("organization_id","workspace_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "knowledge_versions" ADD CONSTRAINT "knowledge_versions_item_fk" FOREIGN KEY ("organization_id","item_id") REFERENCES "public"."knowledge_items"("organization_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "answer_feedback_member_unique" ON "answer_feedback" USING btree ("run_id","author_user_id");--> statement-breakpoint
+CREATE INDEX "answer_feedback_workspace_index" ON "answer_feedback" USING btree ("workspace_id","updated_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "knowledge_discoveries_open_unique" ON "knowledge_discoveries" USING btree ("data_source_id") WHERE "knowledge_discoveries"."status" in ('queued', 'running');--> statement-breakpoint
 CREATE INDEX "knowledge_discoveries_latest_index" ON "knowledge_discoveries" USING btree ("data_source_id","created_at");--> statement-breakpoint
 CREATE INDEX "knowledge_items_scope_index" ON "knowledge_items" USING btree ("organization_id","workspace_id","type");--> statement-breakpoint

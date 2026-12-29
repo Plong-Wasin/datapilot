@@ -6,6 +6,7 @@ import { createTestDatabase, type TestDatabase } from '@datapilot/db/testing';
 import { eq, sql } from 'drizzle-orm';
 import { getKnowledge, listKnowledge, rejectKnowledgeVersion } from '../knowledge/index.ts';
 import { createKnowledgeWorld, type KnowledgeWorld, refused } from '../knowledge/testing.ts';
+import { getUsage } from '../usage/index.ts';
 import {
   cancelDiscovery,
   type DiscoveryDeps,
@@ -218,6 +219,17 @@ test('the limit on tokens stops it, and keeps what it had found', async () => {
     progress: { modelCalls: 1, stoppedBy: 'tokens' },
   });
   expect(fake.calls).toHaveLength(1);
+});
+
+test('its tokens are counted for the workspace and the member who started it', async () => {
+  const turn = reply(GOOD, { usage: { promptTokens: 900, completionTokens: 200 } });
+  const { run, world } = await setup([turn, turn], { tablesPerCall: 1 });
+  await run();
+  const { totals, byMember, byMonth } = await getUsage(world.db, world.people.owner);
+  const counted = { inputTokens: 1800, outputTokens: 400, runs: 0, discoveries: 1, tests: 0 };
+  expect(totals).toMatchObject(counted);
+  expect(byMonth).toMatchObject([counted]);
+  expect(byMember).toMatchObject([{ userId: world.people.analyst.userId, ...counted }]);
 });
 
 test('the limit on time stops the model call', async () => {

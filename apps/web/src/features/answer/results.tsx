@@ -19,6 +19,8 @@ export interface AnswerSources {
   loadResult: (resultId: string) => Promise<ResultData>;
   /** Asks the question again, when a result can no longer be read. */
   onRunAgain?: () => void;
+  /** Told when a result turns out to be gone, so that nothing more is offered to do with it. */
+  onExpired?: () => void;
   /** The zone that times with a zone are read in: the one the run counted in. UTC without it. */
   timeZone?: string;
   /** A knowledge version the answer cites. Access is checked again, as for results. */
@@ -68,7 +70,10 @@ export function ResultsProvider({
   const cache = useRef(new Map<string, Promise<ResultData>>()).current;
   const t = useMessages();
   const [expired, setExpired] = useState(false);
-  const expire = useRef(() => setExpired(true)).current;
+  const expire = useRef(() => {
+    setExpired(true);
+    sources.onExpired?.();
+  }).current;
   return (
     <Context value={{ sources, cache, expire }}>
       {expired ? (

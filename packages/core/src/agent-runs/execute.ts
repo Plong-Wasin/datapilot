@@ -14,6 +14,7 @@ import { type Db, loadActor, requireWorkspace } from '../access/load.ts';
 import { AppError } from '../errors.ts';
 import { openVersions } from '../knowledge/read.ts';
 import type { Logger } from '../logger.ts';
+import { recordRunTokens } from '../usage/index.ts';
 import type { Announcer } from './announce.ts';
 import { fitHistory, readTranscript } from './history.ts';
 import { distinctTables, shareableRuns } from './shareable.ts';
@@ -456,13 +457,10 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
           },
           async onUsage(_, usage) {
             tokens += usage.promptTokens + usage.completionTokens;
-            await db
-              .update(agentRuns)
-              .set({
-                inputTokens: sql`${agentRuns.inputTokens} + ${usage.promptTokens}`,
-                outputTokens: sql`${agentRuns.outputTokens} + ${usage.completionTokens}`,
-              })
-              .where(mine);
+            await recordRunTokens(db, { run: run as AgentRun, where: mine }, model?.used(), {
+              inputTokens: usage.promptTokens,
+              outputTokens: usage.completionTokens,
+            });
           },
         },
       ],

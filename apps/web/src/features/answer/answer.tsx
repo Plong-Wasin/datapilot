@@ -1,11 +1,17 @@
-import { type Element, isElement, partialTree, validateProgram } from '@datapilot/answer-ui';
+import {
+  citedResultIds,
+  type Element,
+  isElement,
+  partialTree,
+  validateProgram,
+} from '@datapilot/answer-ui';
 import { useMemo } from 'react';
 import { Component } from './components';
 import { Markdown } from './markdown';
 import { useMessages } from './messages';
 import { type AnswerSources, ResultsProvider, Waiting, WithResult } from './results';
 import { ResultTable } from './table';
-import { TablesProvider } from './tables';
+import { type Download, TablesProvider, Unplaced } from './tables';
 
 export type { AnswerSources, ResultData } from './results';
 
@@ -17,6 +23,8 @@ export interface AnswerProps extends AnswerSources {
   /** The results the answer cites, shown as tables when the program cannot be. */
   resultIds: string[];
   streaming?: boolean;
+  /** What takes a result away, drawn under whatever shows it. */
+  download?: Download;
 }
 
 /** Whether the model wrote any of the words drawn: in text, a title or a label. */
@@ -26,7 +34,7 @@ function holdsWords({ typeName, props }: Element): boolean {
   return Array.isArray(props.children) && props.children.filter(isElement).some(holdsWords);
 }
 
-export function Answer({ program, text, resultIds, streaming, ...sources }: AnswerProps) {
+export function Answer({ program, text, resultIds, streaming, download, ...sources }: AnswerProps) {
   const t = useMessages();
   const tree = useMemo(() => {
     if (!program) return null;
@@ -39,8 +47,9 @@ export function Answer({ program, text, resultIds, streaming, ...sources }: Answ
     <ResultsProvider sources={sources}>
       <div className="grid min-w-0 gap-6" aria-busy={streaming || undefined}>
         {tree ? (
-          <TablesProvider tree={tree}>
+          <TablesProvider tree={tree} download={download}>
             <Component element={tree} />
+            {download ? <Unplaced ids={citedResultIds(tree)} /> : null}
           </TablesProvider>
         ) : streaming ? (
           <Waiting label={t.writing} />

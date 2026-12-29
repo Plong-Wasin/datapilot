@@ -15,6 +15,7 @@ import { AppError } from '../errors.ts';
 import { referencedSource } from '../knowledge/content.ts';
 import { knownSubjects, type ProposalContent, proposeKnowledge } from '../knowledge/propose.ts';
 import { requireScope } from '../knowledge/read.ts';
+import { recordUsage } from '../usage/index.ts';
 import { inferRelationships } from './infer.ts';
 import { askModel, type Described, readAnswer } from './model.ts';
 import { FIXED } from './text.ts';
@@ -456,15 +457,30 @@ export async function runDiscovery(
         text = await askModel(model, asked, language, abort, async (input, output) => {
           tokens += input + output;
           const used = model.used();
-          await db
-            .update(knowledgeDiscoveries)
-            .set({
-              provider: used?.provider,
-              model: used?.model,
-              inputTokens: sql`${knowledgeDiscoveries.inputTokens} + ${input}`,
-              outputTokens: sql`${knowledgeDiscoveries.outputTokens} + ${output}`,
-            })
-            .where(mine);
+          await db.transaction(async (tx) => {
+            await tx
+              .update(knowledgeDiscoveries)
+              .set({
+                provider: used?.provider,
+                model: used?.model,
+                inputTokens: sql`${knowledgeDiscoveries.inputTokens} + ${input}`,
+                outputTokens: sql`${knowledgeDiscoveries.outputTokens} + ${output}`,
+              })
+              .where(mine);
+            // Also when it was cancelled or is gone meanwhile: the provider charges for it.
+            await recordUsage(tx, {
+              organizationId: found.organizationId,
+              workspaceId: found.workspaceId,
+              userId: found.requestedByUserId,
+              kind: 'discovery',
+              sourceId: found.id,
+              provider: used?.provider ?? '',
+              model: used?.model ?? '',
+              inputTokens: input,
+              outputTokens: output,
+              at: found.createdAt,
+            });
+          });
         });
       } catch (error) {
         if (abort.signal.aborted) break;

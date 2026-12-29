@@ -15,7 +15,10 @@ export type AuditChange = {
     | 'model_choice'
     | 'knowledge_item'
     | 'knowledge_discovery'
-    | 'answer_feedback';
+    | 'answer_feedback'
+    | 'report'
+    | 'query_result'
+    | 'usage_price';
   targetId: string;
   workspaceId?: string;
   /** Field names only: values, secrets included, never reach the audit log. */
