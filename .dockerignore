@@ -6,6 +6,7 @@
 !tsconfig.base.json
 !apps
 !packages
+!patches
 !docker/worker-health.ts
 apps/sql-parser
 **/node_modules
