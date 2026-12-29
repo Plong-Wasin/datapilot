@@ -7,7 +7,7 @@ export function Preferences({ compact = false }: { compact?: boolean }) {
   const { t, language, setLanguage } = useI18n();
   const [theme, setTheme] = useTheme();
   return (
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
       <Select
         label={t.preferences.language}
         hideLabel={compact}

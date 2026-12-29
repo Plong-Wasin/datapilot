@@ -107,7 +107,9 @@ export async function executeQuery(
     return report;
   };
 
-  if (!can(actor, 'query.run', { organizationId: actor.organizationId, workspaceId })) {
+  if (
+    !can(actor, 'query.run', { organizationId: actor.organizationId, workspaceId: workspace.id })
+  ) {
     const error = forbidden();
     await finish('refused', { error: { code: error.code, message: error.message } });
     throw error;

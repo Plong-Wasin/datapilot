@@ -33,7 +33,7 @@ export function Choice({
         type="radio"
         aria-describedby={`${id}-help`}
         {...props}
-        className="size-11 shrink-0 cursor-pointer appearance-none rounded-full bg-[radial-gradient(circle,var(--surface)_0_5px,var(--input)_5.5px_10px,transparent_10.5px)] checked:bg-[radial-gradient(circle,var(--primary)_0_5px,var(--surface)_5.5px_7.5px,var(--primary)_8px_10px,transparent_10.5px)]"
+        className="size-11 shrink-0 cursor-pointer appearance-none rounded-full bg-[radial-gradient(circle,transparent_0_8.5px,var(--input)_9px_10px,transparent_10.5px)] checked:bg-[radial-gradient(circle,var(--primary)_0_5px,var(--surface)_5.5px_7.5px,var(--primary)_8px_10px,transparent_10.5px)]"
       />
       <div className="min-w-0 py-2">
         <label htmlFor={id} className="block cursor-pointer font-semibold">

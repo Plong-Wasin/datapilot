@@ -1,5 +1,5 @@
 {
-  "id": "6d77c6ca-9843-46fb-81b9-85dfe116041c",
+  "id": "83f0a103-5917-44d1-b4f5-dac1c2ba42a4",
   "prevId": "e8f2584f-e52a-4c97-95a9-4360db537e81",
   "version": "7",
   "dialect": "postgresql",
@@ -705,6 +705,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "sample": {
+          "name": "sample",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "model_sharing": {
           "name": "model_sharing",
           "type": "model_sharing",
@@ -1037,218 +1044,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.model_choices": {
-      "name": "model_choices",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "task": {
-          "name": "task",
-          "type": "model_task",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "connection_id": {
-          "name": "connection_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "platform_provider": {
-          "name": "platform_provider",
-          "type": "model_provider",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "model_choices_organization_id_organizations_id_fk": {
-          "name": "model_choices_organization_id_organizations_id_fk",
-          "tableFrom": "model_choices",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "model_choices_workspace_fk": {
-          "name": "model_choices_workspace_fk",
-          "tableFrom": "model_choices",
-          "tableTo": "workspaces",
-          "columnsFrom": [
-            "organization_id",
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "model_choices_connection_fk": {
-          "name": "model_choices_connection_fk",
-          "tableFrom": "model_choices",
-          "tableTo": "provider_connections",
-          "columnsFrom": [
-            "organization_id",
-            "connection_id"
-          ],
-          "columnsTo": [
-            "organization_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "model_choices_position_unique": {
-          "name": "model_choices_position_unique",
-          "nullsNotDistinct": true,
-          "columns": [
-            "organization_id",
-            "workspace_id",
-            "task",
-            "position"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "model_choices_one_access_check": {
-          "name": "model_choices_one_access_check",
-          "value": "(\"model_choices\".\"connection_id\" is null) <> (\"model_choices\".\"platform_provider\" is null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.provider_connections": {
-      "name": "provider_connections",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "model_provider",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "base_url": {
-          "name": "base_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "key_ciphertext": {
-          "name": "key_ciphertext",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "provider_connections_organization_id_organizations_id_fk": {
-          "name": "provider_connections_organization_id_organizations_id_fk",
-          "tableFrom": "provider_connections",
-          "tableTo": "organizations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "provider_connections_tenant_unique": {
-          "name": "provider_connections_tenant_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "organization_id",
-            "id"
-          ]
-        }
-      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -2092,27 +1887,6 @@
         "verify",
         "unverified",
         "off"
-      ]
-    },
-    "public.model_provider": {
-      "name": "model_provider",
-      "schema": "public",
-      "values": [
-        "anthropic",
-        "openai",
-        "gemini",
-        "openrouter",
-        "ollama"
-      ]
-    },
-    "public.model_task": {
-      "name": "model_task",
-      "schema": "public",
-      "values": [
-        "analysis",
-        "title",
-        "discovery",
-        "refinement"
       ]
     },
     "public.query_outcome": {

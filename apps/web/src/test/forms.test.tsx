@@ -104,7 +104,7 @@ describe('create organization', () => {
     press(en.organizations.create);
     await waitFor(() => expect(created).toHaveBeenCalled());
     const [found] = await listOrganizations(api.database.db, person.userId);
-    expect(created.mock.calls[0]).toEqual([found?.id]);
+    expect(created.mock.calls[0]).toEqual([found?.id, expect.any(String)]);
   });
 
   test('shows the refusal to someone signed out', async () => {

@@ -7,9 +7,16 @@ import { call, client } from '@/lib/api';
 import { useForm } from '@/lib/use-form';
 import { nameRule } from '@/lib/validate';
 
-export function CreateOrganizationForm({ onCreated }: { onCreated: (id: string) => void }) {
+export function CreateOrganizationForm({
+  onCreated,
+}: {
+  /** Without a workspace id when the organization was made and its first workspace was not. */
+  onCreated: (organizationId: string, workspaceId?: string) => void;
+}) {
   const { t } = useI18n();
-  const { busy, errors, formError, submit } = useForm({ name: nameRule });
+  const { busy, errors, formError, submit } = useForm({ name: nameRule, workspace: nameRule });
+  // Follows the language until the person types.
+  const [typed, setTyped] = useState<string>();
 
   return (
     <form
@@ -17,14 +24,30 @@ export function CreateOrganizationForm({ onCreated }: { onCreated: (id: string) 
       noValidate
       onSubmit={async (event) => {
         let id = '';
-        const done = await submit(event, async ({ name }) => {
+        let workspaceId: string | undefined;
+        const done = await submit(event, async ({ name, workspace }) => {
           id = (await call(client.api.organizations.post({ name }))).id;
+          // The organization stays when this fails: its list says how to go on.
+          const api = client.api.organizations({ organizationId: id });
+          workspaceId = await call(api.workspaces.post({ name: workspace })).then(
+            (made) => made.id,
+            () => undefined,
+          );
         });
-        if (done) onCreated(id);
+        if (done) onCreated(id, workspaceId);
       }}
       className="grid max-w-sm gap-4"
     >
       <Field name="name" label={t.organizations.name} required error={errors.name} />
+      <Field
+        name="workspace"
+        label={t.organizations.firstWorkspace}
+        hint={t.workspaces.help}
+        value={typed ?? t.organizations.firstWorkspaceName}
+        onChange={(event) => setTyped(event.target.value)}
+        required
+        error={errors.workspace}
+      />
       <ErrorText error={formError} />
       <Button type="submit" disabled={busy}>
         {t.organizations.create}

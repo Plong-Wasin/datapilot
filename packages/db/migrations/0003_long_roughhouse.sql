@@ -1,0 +1,1 @@
+ALTER TABLE "data_sources" ADD COLUMN "sample" boolean DEFAULT false NOT NULL;

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Page } from '@/components/ui/states';
 import { cannotReadData } from '@/features/data-sources/access';
 import { WorkspaceSources } from '@/features/data-sources/screens';
+import { InviteColleague } from '@/features/invitations/invite-colleague';
 import { JoinWorkspaceForm } from '@/features/workspaces/forms';
 import { fill, useI18n } from '@/i18n';
 
@@ -37,6 +38,7 @@ function Overview() {
       {manage ? (
         <div className="grid justify-items-start gap-3">
           <p className="text-muted-foreground">{t.workspaces.overviewManage}</p>
+          <InviteColleague />
           <Button asChild variant="outline">
             <Link
               to="/o/$organizationId/w/$workspaceId/members"
