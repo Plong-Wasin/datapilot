@@ -21,7 +21,14 @@ import type { RunTool } from '../agent-runs/tools.ts';
 import { listAudit } from '../audit/index.ts';
 import { deleteConversation, startConversation } from '../conversations/index.ts';
 import { type ModelDeps, testModel } from '../model-settings/index.ts';
-import { getUsage, monthOf, recordUsage, removeUsagePrice, setUsagePrice } from './index.ts';
+import {
+  getUsage,
+  monthOf,
+  recordRunTokens,
+  recordUsage,
+  removeUsagePrice,
+  setUsagePrice,
+} from './index.ts';
 
 let world: Awaited<ReturnType<typeof createRunWorld>>;
 const openai = stubProvider('openai');
@@ -308,6 +315,46 @@ describe('every run counts, once', () => {
     await executeRun(run, runId);
     expect((await world.stored(runId)).status).toBe('cancelled');
     expect(await totals(at)).toMatchObject({ inputTokens: 10, outputTokens: 1, runs: 1 });
+  });
+
+  test('tokens reported after the run was cancelled, or its conversation deleted', async () => {
+    const at = await tenant();
+    const { runId } = await asked(at);
+    const run = await world.stored(runId);
+    await cancelRun({ db: db(), announcer: silentAnnouncer }, at.analyst, at.workspaceId, runId);
+    const late = () =>
+      recordRunTokens(
+        db(),
+        { run, where: eq(agentRuns.id, runId) },
+        { provider: 'openai', model: 'fake-model' },
+        { inputTokens: 7, outputTokens: 1 },
+      );
+    await late();
+    await deleteConversation(
+      { db: db(), announcer: silentAnnouncer },
+      at.analyst,
+      at.workspaceId,
+      run.conversationId,
+    );
+    await late();
+    expect(await totals(at)).toMatchObject({ inputTokens: 14, outputTokens: 2, runs: 1 });
+  });
+
+  test('months, runs and models hold together over many rows', async () => {
+    const at = await tenant();
+    const sourceId = crypto.randomUUID();
+    // One run that two models worked on is one run.
+    await spend(at, { sourceId });
+    await spend(at, { sourceId, model: 'm2' });
+    await spend(at, { at: new Date('2026-01-10T00:00:00Z'), model: 'old' });
+    const found = await getUsage(db(), at.owner);
+    expect(found.byMonth.map(({ month, runs, inputTokens }) => [month, runs, inputTokens])).toEqual(
+      [
+        [NOW, 1, 2_000_000],
+        ['2026-01', 1, 1_000_000],
+      ],
+    );
+    expect(found.models.map((each) => each.model)).toEqual(['m1', 'm2', 'old']);
   });
 
   test('a retried run adds its attempts, and nothing twice', async () => {

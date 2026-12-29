@@ -1,6 +1,6 @@
 import type { UsagePriceInput, UsagePriceKey } from '@datapilot/contracts';
 import { agentRuns, usageEntries, usagePrices, user, workspaces } from '@datapilot/db';
-import { and, eq, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, type SQL, sql } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import {
   changeOrganization,
@@ -96,16 +96,12 @@ export function recordRunTokens(
 type Price = Omit<UsagePriceInput, 'provider' | 'model'>;
 type Cost = { currency: string; amount: number };
 
-type Entry = {
+type Tokens = { provider: string; model: string; inputTokens: number; outputTokens: number };
+type Entry = Tokens & {
   workspaceId: string | null;
   userId: string;
   kind: string;
   sourceId: string;
-  provider: string;
-  model: string;
-  inputTokens: number;
-  outputTokens: number;
-  month: string;
 };
 
 const keyOf = ({ provider, model }: { provider: string; model: string }) =>
@@ -115,17 +111,14 @@ const costOf = (price: Price, inputTokens: number, outputTokens: number) =>
   (inputTokens * price.inputPerMillion + outputTokens * price.outputPerMillion) / 1_000_000;
 
 /** Tokens, and what they cost as one estimate for each currency. */
-function summed(entries: Entry[], prices: Map<string, Price>) {
+function spent(entries: Tokens[], prices: Map<string, Price>) {
   const costs = new Map<string, number>();
-  const runs = new Set<string>();
-  const tests = new Set<string>();
   let inputTokens = 0;
   let outputTokens = 0;
   let unpricedTokens = 0;
   for (const entry of entries) {
     inputTokens += entry.inputTokens;
     outputTokens += entry.outputTokens;
-    (entry.kind === 'model_test' ? tests : runs).add(entry.sourceId);
     const price = prices.get(keyOf(entry));
     if (!price) unpricedTokens += entry.inputTokens + entry.outputTokens;
     else {
@@ -136,13 +129,22 @@ function summed(entries: Entry[], prices: Map<string, Price>) {
   return {
     inputTokens,
     outputTokens,
-    runs: runs.size,
-    tests: tests.size,
     unpricedTokens,
     costs: [...costs]
       .map(([currency, amount]): Cost => ({ currency, amount }))
       .sort((a, b) => a.currency.localeCompare(b.currency)),
   };
+}
+
+/** With how many runs and model tests: one that several models worked on is one. */
+function summed(entries: Entry[], prices: Map<string, Price>) {
+  const count = (tests: boolean) =>
+    new Set(
+      entries
+        .filter((entry) => (entry.kind === 'model_test') === tests)
+        .map((entry) => entry.sourceId),
+    ).size;
+  return { ...spent(entries, prices), runs: count(false), tests: count(true) };
 }
 
 function grouped(entries: Entry[], by: (entry: Entry) => string) {
@@ -176,8 +178,29 @@ export async function getUsage(
     eq(usageEntries.organizationId, actor.organizationId),
     workspaceId ? eq(usageEntries.workspaceId, workspaceId) : undefined,
   );
-  const [entries, saved, people, spaces] = await Promise.all([
-    db.select().from(usageEntries).where(inScope),
+  // The history is added up by the database: only the month shown is read row by row.
+  const [totals, counts, saved, people, spaces] = await Promise.all([
+    db
+      .select({
+        month: usageEntries.month,
+        provider: usageEntries.provider,
+        model: usageEntries.model,
+        inputTokens: sql<number>`sum(${usageEntries.inputTokens})::float8`,
+        outputTokens: sql<number>`sum(${usageEntries.outputTokens})::float8`,
+      })
+      .from(usageEntries)
+      .where(inScope)
+      .groupBy(usageEntries.month, usageEntries.provider, usageEntries.model),
+    db
+      .select({
+        month: usageEntries.month,
+        runs: sql<number>`count(distinct ${usageEntries.sourceId}) filter (where ${usageEntries.kind} <> 'model_test')::int`,
+        tests: sql<number>`count(distinct ${usageEntries.sourceId}) filter (where ${usageEntries.kind} = 'model_test')::int`,
+      })
+      .from(usageEntries)
+      .where(inScope)
+      .groupBy(usageEntries.month)
+      .orderBy(desc(usageEntries.month)),
     db.select().from(usagePrices).where(eq(usagePrices.organizationId, actor.organizationId)),
     db
       .selectDistinct({ id: user.id, name: user.name })
@@ -197,21 +220,25 @@ export async function getUsage(
       },
     ]),
   );
-  const months = [...new Set(entries.map((entry) => entry.month))].sort().reverse();
-  const month = options.month ?? months[0] ?? monthOf(new Date(), 'UTC');
-  const shown = entries.filter((entry) => entry.month === month);
+  const month = options.month ?? counts[0]?.month ?? monthOf(new Date(), 'UTC');
+  const shown = await db
+    .select()
+    .from(usageEntries)
+    .where(and(inScope, eq(usageEntries.month, month)));
   const nameOf = (list: { id: string; name: string }[], id: string | null) =>
     list.find((each) => each.id === id)?.name ?? null;
 
   return {
     month,
     totals: summed(shown, prices),
-    byMonth: months.map((each) => ({
+    byMonth: counts.map(({ month: each, runs, tests }) => ({
       month: each,
-      ...summed(
-        entries.filter((entry) => entry.month === each),
+      ...spent(
+        totals.filter((entry) => entry.month === each),
         prices,
       ),
+      runs,
+      tests,
     })),
     byModel: mostFirst(
       grouped(shown, keyOf).map((group) => {
@@ -239,7 +266,7 @@ export async function getUsage(
     /** Every model that was used or has a price, with its price now. */
     models: [
       ...new Map(
-        [...entries, ...saved].map(({ provider, model }) => [
+        [...totals, ...saved].map(({ provider, model }) => [
           keyOf({ provider, model }),
           { provider, model, price: prices.get(keyOf({ provider, model })) ?? null },
         ]),

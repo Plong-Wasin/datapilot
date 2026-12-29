@@ -14,7 +14,18 @@ test('a file starts with a byte order mark, keeps Thai and ends every line with 
 });
 
 test('a text cell a spreadsheet would run as a formula gets an apostrophe (D-5)', () => {
-  const cells = ['=1+1', '+66', '-cmd', '@SUM(A1)', '\ttab', '\rreturn', 'a=b', "'=x"];
+  const cells = [
+    '=1+1',
+    '+66',
+    '-cmd',
+    '@SUM(A1)',
+    '\ttab',
+    '\rreturn',
+    'a=b',
+    "'=x",
+    '＝1+1',
+    '\n=1',
+  ];
   const file = csvFile({ name: 'x', columns: [text('=head')], rows: cells.map((cell) => [cell]) });
   expect(file.content.slice(1).split('\r\n')).toEqual([
     "'=head",
@@ -22,10 +33,12 @@ test('a text cell a spreadsheet would run as a formula gets an apostrophe (D-5)'
     "'+66",
     "'-cmd",
     "'@SUM(A1)",
-    "'\ttab",
+    '"\'\ttab"',
     '"\'\rreturn"',
     'a=b',
     "'=x",
+    "'＝1+1",
+    '"\'\n=1"',
     '',
   ]);
 });
@@ -42,6 +55,11 @@ test('quotes, commas and line breaks are quoted, null is empty and empty text is
   expect(file.content.slice(1)).toBe(
     'a,b,c\r\n"say ""hi""","one,two","first\nsecond"\r\n,"","last\r\nline"\r\n',
   );
+});
+
+test('a cell is not split where a spreadsheet separates by semicolon or tab (D-5)', () => {
+  const file = csvFile({ name: 'x', columns: [text('a')], rows: [['x;=HYPERLINK(1)'], ['a\tb']] });
+  expect(file.content.split('\r\n').slice(1, 3)).toEqual(['"x;=HYPERLINK(1)"', '"a\tb"']);
 });
 
 test('numbers are written as stored, big decimals and negatives included (D-5)', () => {

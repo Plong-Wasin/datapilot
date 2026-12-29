@@ -35,6 +35,8 @@ export const reportsEn = {
     table_not_allowed:
       'A table behind this report is not open for questions now. A workspace admin can allow it again.',
     data_source_removed: 'A data source behind this report was removed.',
+    data_source_changed:
+      'A data source behind this report points to another database now. Ask the question again and save a new report.',
   },
   badge: 'Rows hidden',
 };
@@ -45,5 +47,6 @@ export const reportErrorsEn = {
   RESULTS_UNREADABLE: 'The results of this answer can no longer be read. Ask the question again.',
   NOTHING_TO_SAVE: 'This answer shows no result that can be saved.',
   REPORT_HIDDEN: 'This report reads data that is no longer open, so it cannot be refreshed.',
+  REPORT_MOVED: 'Someone else refreshed this report just now. Reload the page to see it.',
   REFRESH_FAILED: 'The queries did not all work, so the report keeps its old rows.',
 };

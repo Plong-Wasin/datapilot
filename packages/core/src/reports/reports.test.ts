@@ -3,7 +3,7 @@ import { queryExecutions, workspaceMembers } from '@datapilot/db';
 import { eq } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { loadActor } from '../access/load.ts';
-import { deleteDataSource, setAllowedTables } from '../data-sources/index.ts';
+import { deleteDataSource, setAllowedTables, updateDataSource } from '../data-sources/index.ts';
 import { exportQueryResult, exportReportResult } from '../export/index.ts';
 import { executeQuery, readResult } from '../query-execution/index.ts';
 import {
@@ -386,4 +386,43 @@ test('a refresh where the second query fails keeps the old rows of both (D-3)', 
     delete from shop.orders where id = 1;
     delete from shop.customers where id = 8;
   `);
+});
+
+test('once its data source points to another database, a report stays hidden and none is saved from an older answer (D-2)', async () => {
+  const { at, id } = await saved([CUSTOMERS]);
+  const older = await at.answer([CUSTOMERS]);
+  const tables = [{ schema: 'shop', name: 'customers' }];
+  const { host, port, database, user, password } = await world.customer.reader();
+  // Another name of the same server stands for another database.
+  await updateDataSource(at.deps, at.admin, at.workspaceId, at.source.id, {
+    host: host === 'localhost' ? '127.0.0.1' : 'localhost',
+    port,
+    database,
+    user,
+    password,
+  });
+  await world.sync(at.deps, at, at.source.id);
+  await setAllowedTables(at.deps.db, at.admin, at.workspaceId, at.source.id, tables);
+  for (const actor of [at.viewer, at.analyst, at.admin]) {
+    const report = await getReport(at.deps.db, actor, at.workspaceId, id);
+    expect(report).toMatchObject({ hidden: 'data_source_changed', program: null, results: [] });
+  }
+  await expect(refreshReport(at.deps, at.analyst, at.workspaceId, id)).rejects.toMatchObject({
+    code: 'REPORT_HIDDEN',
+  });
+  await expect(
+    saveReport(at.deps.db, at.analyst, at.workspaceId, { runId: older.runId, title: 'Old' }),
+  ).rejects.toMatchObject({ code: 'RESULTS_UNREADABLE' });
+});
+
+test('of two refreshes at once, one is told to look again (D-3)', async () => {
+  const { at, id } = await saved([CUSTOMERS]);
+  const both = await Promise.allSettled([
+    refreshReport(at.deps, at.analyst, at.workspaceId, id),
+    refreshReport(at.deps, at.admin, at.workspaceId, id),
+  ]);
+  expect(both.map((each) => each.status).sort()).toEqual(['fulfilled', 'rejected']);
+  expect(both.find((each) => each.status === 'rejected')).toMatchObject({
+    reason: { status: 409, code: 'REPORT_MOVED' },
+  });
 });

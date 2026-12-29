@@ -7,4 +7,4 @@ export const reportInput = z.object({ runId: z.string(), title });
 export const reportTitleInput = z.object({ title });
 
 /** Why the rows of a report are hidden (D-2). */
-export type ReportHidden = 'table_not_allowed' | 'data_source_removed';
+export type ReportHidden = 'table_not_allowed' | 'data_source_removed' | 'data_source_changed';
