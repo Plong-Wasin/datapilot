@@ -1,6 +1,7 @@
 import {
   type Announcer,
   AppError,
+  type DiscoveryQueue,
   type Enqueue,
   type Logger,
   type ModelDeps,
@@ -13,6 +14,7 @@ import { type DataRouteDeps, dataSourceRoutes } from './routes/data-sources/inde
 import { exampleQuestionRoutes } from './routes/example-questions/index.ts';
 import { invitationRoutes } from './routes/invitations/index.ts';
 import { knowledgeRoutes } from './routes/knowledge/index.ts';
+import { knowledgeDiscoveryRoutes } from './routes/knowledge-discovery/index.ts';
 import { modelRoutes } from './routes/models/index.ts';
 import { organizationRoutes } from './routes/organizations/index.ts';
 import { queryRoutes } from './routes/queries/index.ts';
@@ -105,6 +107,8 @@ export type ApiDeps = AppDeps &
     behindProxy?: boolean;
     /** Without it there is no platform access, and addresses follow the data sources' policy. */
     models?: ModelDeps;
+    /** Without it a discovery stays queued until it is closed as abandoned. */
+    discoveryQueue?: DiscoveryQueue;
     /** Without it runs stay queued until a worker finds them, and streams poll. */
     runs?: { enqueue: Enqueue; announcer: Announcer; pollMs?: number };
   };
@@ -128,6 +132,13 @@ export function createApi(deps: ApiDeps) {
     .use(dataSourceRoutes(deps))
     .use(queryRoutes(deps))
     .use(knowledgeRoutes(deps))
+    .use(
+      knowledgeDiscoveryRoutes({
+        ...deps,
+        models,
+        discoveryQueue: deps.discoveryQueue ?? { enqueue: async () => {} },
+      }),
+    )
     .use(modelRoutes({ ...deps, models }))
     .use(conversationRoutes({ ...deps, enqueue: runs.enqueue, announcer: runs.announcer }))
     .use(exampleQuestionRoutes({ ...deps, models }))

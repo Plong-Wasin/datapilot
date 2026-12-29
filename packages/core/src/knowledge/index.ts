@@ -41,6 +41,7 @@ export {
 } from './propose.ts';
 export {
   getKnowledge,
+  getKnowledgeVersion,
   type KnowledgeItem,
   type KnowledgeVersion,
   listKnowledge,

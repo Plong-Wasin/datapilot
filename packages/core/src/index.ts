@@ -8,6 +8,7 @@ export * from './errors.ts';
 export * from './example-questions/index.ts';
 export * from './invitations/index.ts';
 export * from './knowledge/index.ts';
+export * from './knowledge-discovery/index.ts';
 export * from './logger.ts';
 export * from './model-settings/index.ts';
 export * from './organizations/index.ts';

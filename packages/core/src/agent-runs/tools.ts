@@ -16,6 +16,9 @@ export type ToolContext = {
   addRowExecution: (executionId: string) => Promise<void>;
   /** Before the schema of these tables goes to the model. Later runs check it again (D4). */
   addSeenTables: (tables: SeenTable[]) => Promise<void>;
+  /** Before the text of these versions goes to the model. Later runs check them again (K9). */
+  addSeenKnowledge: (versionIds: string[]) => Promise<void>;
+  /** A version the run used: read in full. */
   addKnowledgeVersion: (versionId: string) => Promise<void>;
   /** Sets the run's answer and ends the loop. For an answer that passed its check. */
   conclude: (answer: string) => void;

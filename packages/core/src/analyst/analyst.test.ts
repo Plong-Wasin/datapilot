@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { createFakeAdapter, type FakeStep, type FakeTurn } from '@datapilot/ai/testing';
+import { createPostgresFixture } from '@datapilot/connectors/testing/postgres';
 import { createSqlServerFixture } from '@datapilot/connectors/testing/sqlserver';
 import { agentRuns, queryResults, runEvents } from '@datapilot/db';
 import { eq } from 'drizzle-orm';
@@ -461,6 +462,40 @@ for (const [name, withdraw] of Object.entries(withdrawals)) {
   });
 }
 
+test('what was said about a database stays here once the data source points to another', async () => {
+  const at = await setup({ allowed: ['customers'] });
+  const tables = [{ schema: 'shop', name: 'customers' }];
+  const limit = (text: string) => turns(call('answer', { limit: text }));
+  await at.ask('What is there?', () =>
+    turns(
+      // A model may write an id in capitals.
+      call('get_table_info', { dataSourceId: at.source.id.toUpperCase(), tables }),
+      call('answer', { limit: 'An old_database_fact.' }),
+    ),
+  );
+  const again = await at.ask('Say it again?', () => limit('An old_database_fact.'));
+  expect(sent(again.model)).toContain('old_database_fact');
+
+  const other = await createPostgresFixture();
+  try {
+    const { host, port, database, user, password } = await other.reader();
+    await updateDataSource(at.data, at.at.admin, at.at.workspaceId, at.source.id, {
+      host,
+      port,
+      database,
+      user,
+      password,
+    });
+    await world.sync(at.data, at.at, at.source.id);
+    await setAllowedTables(at.data.db, at.at.admin, at.at.workspaceId, at.source.id, tables);
+    const next = await at.ask('And now?', () => limit('New.'));
+    expect(sent(next.model)).toContain('Say it again?');
+    expect(sent(next.model)).not.toContain('old_database_fact');
+  } finally {
+    await other.drop();
+  }
+});
+
 test('a run is about the earlier exchanges it was sent, not about those cut for size', async () => {
   const at = await setup({ limits: { historyMaxChars: 10 } });
   await at.ask('Customers', (m) => turns(at.query(), at.read(m), at.answer(m)));
@@ -593,7 +628,12 @@ function taught(prompt: string, database: 'PostgreSQL' | 'SQL Server', column: s
     if (!found) throw new Error(`the prompt teaches no ${label} for ${database}`);
     return found.replaceAll('col', column);
   };
-  return { month: example('Month'), thisMonth: example('This month'), today: example('Today') };
+  return {
+    month: example('Month'),
+    storedMonth: example('Month of a column without a time zone'),
+    thisMonth: example('This month'),
+    today: example('Today'),
+  };
 }
 
 test('the date is the one of the workspace, just after its midnight too', async () => {
@@ -635,8 +675,8 @@ async function rowsOf(
 
 test('PostgreSQL: with the SQL the prompt teaches, 20:00 UTC on 31 December is January in Bangkok', async () => {
   await world.customer.admin.query(`
-    create table shop.visits (at timestamptz not null, noted timestamp not null);
-    insert into shop.visits values ('2026-12-31T20:00:00Z', '2026-12-31 20:00:00');
+    create table shop.visits (at timestamptz not null, noted timestamp not null, day date not null);
+    insert into shop.visits values ('2026-12-31T20:00:00Z', '2026-12-31 20:00:00', '2026-12-31');
     grant select on shop.visits to public;`);
   const at = await world.tenant();
   const data = world.deps();
@@ -646,7 +686,7 @@ test('PostgreSQL: with the SQL the prompt teaches, 20:00 UTC on 31 December is J
   const sql = taught(prompt, 'PostgreSQL', 'at');
 
   expect(await rows(`select ${sql.month} as month, count(*) from shop.visits group by 1`)).toEqual([
-    ['2027-01-01T00:00:00', '1'],
+    ['2027-01-01', '1'],
   ]);
   expect(await rows(`select count(*) from shop.visits where ${sql.thisMonth}`)).toEqual([['1']]);
   const december = taught(promptIn('Asia/Bangkok', NOW), 'PostgreSQL', 'at').thisMonth;
@@ -656,17 +696,19 @@ test('PostgreSQL: with the SQL the prompt teaches, 20:00 UTC on 31 December is J
   expect([before, inZone(new Date(), 'Asia/Bangkok')]).toContain(today as string);
   // Without a zone there is nothing to convert: it is counted as stored.
   expect(prompt).toContain('has no time zone');
-  expect(await rows("select date_trunc('month', noted) from shop.visits")).toEqual([
-    ['2026-12-01T00:00:00'],
-  ]);
+  // A date, as `date_trunc` alone makes a time with a zone of one, which the screen would shift.
+  for (const column of ['noted', 'day']) {
+    const { storedMonth } = taught(prompt, 'PostgreSQL', column);
+    expect(await rows(`select ${storedMonth} from shop.visits`)).toEqual([['2026-12-01']]);
+  }
 });
 
 test('SQL Server: with the SQL the prompt teaches, 20:00 UTC on 31 December is January in Bangkok', async () => {
   const sqlServer = await createSqlServerFixture();
   try {
     await sqlServer.run(`
-      create table shop.visits (at datetimeoffset not null, noted datetime2 not null);
-      insert into shop.visits values ('2026-12-31T20:00:00+00:00', '2026-12-31T20:00:00');`);
+      create table shop.visits (at datetimeoffset not null, noted datetime2 not null, day date not null);
+      insert into shop.visits values ('2026-12-31T20:00:00+00:00', '2026-12-31T20:00:00', '2026-12-31');`);
     const at = await world.tenant();
     const data = world.deps(
       {},
@@ -686,7 +728,11 @@ test('SQL Server: with the SQL the prompt teaches, 20:00 UTC on 31 December is J
 
     expect(
       await rows(`select ${sql.month} as month, count(*) from shop.visits group by ${sql.month}`),
-    ).toEqual([['2027-01-01T00:00:00', 1]]);
+    ).toEqual([['2027-01-01', 1]]);
+    for (const column of ['noted', 'day']) {
+      const { storedMonth } = taught(promptIn('Asia/Bangkok'), 'SQL Server', column);
+      expect(await rows(`select ${storedMonth} from shop.visits`)).toEqual([['2026-12-01']]);
+    }
     expect(await rows(`select count(*) from shop.visits where ${sql.thisMonth}`)).toEqual([[1]]);
     const december = taught(promptIn('Asia/Bangkok', NOW), 'SQL Server', 'at').thisMonth;
     expect(await rows(`select count(*) from shop.visits where ${december}`)).toEqual([[0]]);

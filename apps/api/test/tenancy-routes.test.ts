@@ -12,7 +12,7 @@ beforeAll(async () => {
 });
 afterAll(() => database?.drop());
 
-type DataIds = { dataSourceId: string; resultId: string };
+type DataIds = { dataSourceId: string; resultId: string; discoveryId: string };
 type Ids = {
   organizationId: string;
   workspaceId: string;
@@ -127,6 +127,7 @@ async function tenant() {
     connectionId: connection.id,
     dataSourceId: source.id,
     resultId: crypto.randomUUID(),
+    discoveryId: crypto.randomUUID(),
     organizationId: organization.id,
     workspaceId: workspace.id,
     memberId: colleague.memberId,
@@ -163,6 +164,7 @@ const knowledge = (
 const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ...knowledge(ORG),
   ...knowledge(WS),
+  ['GET', `${WS}/knowledge/versions/:versionId`],
   ['GET', ORG],
   ['GET', `${ORG}/me`],
   ['PATCH', ORG, () => ({ name: 'Taken' })],
@@ -198,6 +200,10 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['GET', `${SOURCE}/schema`],
   ['GET', `${SOURCE}/allowed-tables`],
   ['PUT', `${SOURCE}/allowed-tables`, () => ({ tables: [] })],
+  ['GET', `${SOURCE}/discoveries`],
+  ['POST', `${SOURCE}/discoveries`],
+  ['GET', `${SOURCE}/discoveries/estimate`],
+  ['POST', `${SOURCE}/discoveries/:discoveryId/cancel`],
   ['POST', `${SOURCE}/queries`, () => ({ sql: 'select 1' })],
   ['GET', `${SOURCE}/queries`],
   ['GET', `${WS}/query-results/:resultId`],
@@ -453,6 +459,26 @@ describe('knowledge over HTTP', () => {
       body: { type: 'term', title: 'Mine', body: '', save: 'draft' },
     });
     expect(write.status).toBe(403);
+  });
+
+  test('a version an answer cites is read by its id, once it may be read', async () => {
+    const { base, ids, owner, colleague } = await tenant();
+    const workspace = `${base}/workspaces/${ids.workspaceId}`;
+    const cited = `${workspace}/knowledge/versions/${ids.versionId}`;
+    // Not approved yet: a viewer does not see it.
+    expect((await api.send('GET', cited, { cookie: colleague.cookie })).status).toBe(404);
+    await json(
+      await api.send(
+        'POST',
+        `${workspace}/knowledge/${ids.itemId}/versions/${ids.versionId}/approve`,
+        { cookie: owner.cookie, body: { approvedVersionId: null } },
+      ),
+    );
+    expect(await json(await api.send('GET', cited, { cookie: colleague.cookie }))).toMatchObject({
+      itemId: ids.itemId,
+      current: true,
+      approvedAt: expect.any(String),
+    });
   });
 });
 

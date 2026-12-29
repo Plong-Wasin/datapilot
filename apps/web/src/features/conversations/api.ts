@@ -49,3 +49,6 @@ export async function loadResult(place: Place, resultId: string): Promise<Result
   }
   return { columns: first.columns, rows, truncated: first.truncated, sql: first.sql };
 }
+
+export const loadKnowledge = (place: Place, versionId: string) =>
+  call(conversationsApi(place).knowledge.versions({ versionId }).get());

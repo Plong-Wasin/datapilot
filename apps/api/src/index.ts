@@ -3,6 +3,8 @@ import {
   AGENT_RUN_QUEUE,
   agentRunJobId,
   HTTP_IDLE_SECONDS,
+  KNOWLEDGE_DISCOVERY_JOB_OPTIONS,
+  KNOWLEDGE_DISCOVERY_QUEUE,
   SCHEMA_SYNC_JOB_OPTIONS,
   SCHEMA_SYNC_QUEUE,
 } from '@datapilot/contracts';
@@ -37,6 +39,11 @@ const runQueue = new Queue(AGENT_RUN_QUEUE, {
 runQueue.on('error', (error) => logger.warn('agent run queue error', { error }));
 const announcer = createRedisAnnouncer(env.REDIS_URL, { logger });
 
+const discoveries = new Queue(KNOWLEDGE_DISCOVERY_QUEUE, {
+  connection: { url: env.REDIS_URL, enableOfflineQueue: false, maxRetriesPerRequest: 1 },
+});
+discoveries.on('error', (error) => logger.warn('knowledge discovery queue error', { error }));
+
 const auth = createAuth({
   db: database.db,
   secret: env.BETTER_AUTH_SECRET,
@@ -54,6 +61,15 @@ const app = createApi({
   syncQueue: {
     enqueue: async (syncId) => {
       await syncs.add(SCHEMA_SYNC_QUEUE, { syncId }, SCHEMA_SYNC_JOB_OPTIONS);
+    },
+  },
+  discoveryQueue: {
+    enqueue: async (discoveryId) => {
+      await discoveries.add(
+        KNOWLEDGE_DISCOVERY_QUEUE,
+        { discoveryId },
+        { ...KNOWLEDGE_DISCOVERY_JOB_OPTIONS, jobId: discoveryId },
+      );
     },
   },
   runs: {
@@ -89,6 +105,7 @@ async function shutdown() {
   logger.info('api stopping');
   await app.stop(true);
   await syncs.close();
+  await discoveries.close();
   await runQueue.close();
   announcer.close();
   redis.disconnect();

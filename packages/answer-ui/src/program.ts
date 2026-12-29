@@ -22,8 +22,8 @@ export interface CitedResult {
 export interface Citations {
   /** The query results the agent run cites, by result id. */
   results: ReadonlyMap<string, CitedResult>;
-  /** The knowledge items the agent run used. */
-  knowledgeIds?: ReadonlySet<string>;
+  /** The knowledge versions the agent run used, by version id. */
+  knowledgeVersionIds?: ReadonlySet<string>;
 }
 
 export type Validation = { ok: true; root: Element } | { ok: false; refusals: Refusal[] };
@@ -151,8 +151,13 @@ function checkCitations(name: ComponentName, props: unknown, citations: Citation
     return found;
   };
   const column = (cited: CitedResult, wanted: string, numeric = false) => {
-    const found = cited.columns.find((each) => each.name === wanted);
-    if (!found) refuse('unknown_column', `the result has no column ${wanted}`);
+    const [found, second] = cited.columns.filter((each) => each.name === wanted);
+    if (second) {
+      refuse(
+        'ambiguous_column',
+        `the result has more than one column ${wanted}: query again and give each its own name with AS`,
+      );
+    } else if (!found) refuse('unknown_column', `the result has no column ${wanted}`);
     else if (numeric && !NUMERIC_TYPES.includes(found.type)) {
       refuse('column_type', `${wanted} is ${found.type}, not a number`);
     }
@@ -193,9 +198,9 @@ function checkCitations(name: ComponentName, props: unknown, citations: Citation
   } else if (name === 'SqlPreview') {
     result((props as Props<'SqlPreview'>).resultId);
   } else if (name === 'KnowledgeCard') {
-    const { knowledgeId } = props as Props<'KnowledgeCard'>;
-    if (!citations.knowledgeIds?.has(knowledgeId)) {
-      refuse('unknown_knowledge', `${knowledgeId} is not knowledge this answer used`);
+    const { versionId } = props as Props<'KnowledgeCard'>;
+    if (!citations.knowledgeVersionIds?.has(versionId)) {
+      refuse('unknown_knowledge', `${versionId} is not knowledge this answer used`);
     }
   }
 }
