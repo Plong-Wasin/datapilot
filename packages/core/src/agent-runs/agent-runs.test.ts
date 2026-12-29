@@ -9,7 +9,7 @@ import {
 } from '@datapilot/db';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { askQuestion, startConversation } from '../conversations/index.ts';
+import { askQuestion, getConversation, startConversation } from '../conversations/index.ts';
 import { createDataSource, setAllowedTables } from '../data-sources/index.ts';
 import { createWorld } from '../data-sources/testing.ts';
 import { AppError } from '../errors.ts';
@@ -456,4 +456,43 @@ test('a queued run whose job was lost is queued again', async () => {
   expect(jobs).not.toContain(runId);
   await recover(0);
   expect(jobs).toContain(runId);
+});
+
+test('a transcript or tool arguments that are not JSON leave the conversation readable', async () => {
+  const answered = (args: string) =>
+    JSON.stringify([
+      {
+        role: 'assistant',
+        content: null,
+        toolCalls: [{ id: 'a', type: 'function', function: { name: 'answer', arguments: args } }],
+      },
+    ]);
+  for (const transcript of [
+    'not json',
+    '{"role":"assistant"}',
+    '[null]',
+    answered('{"limit": "cut o'),
+    answered('null'),
+  ]) {
+    const { at, conversation, runId } = await ask();
+    const { db } = world.database;
+    await executeRun(world.deps([{ steps: [{ text: 'One.' }] }]).run, runId);
+    await db.update(agentRuns).set({ transcript }).where(eq(agentRuns.id, runId));
+
+    expect(await getRun(db, at.analyst, at.workspaceId, runId)).toMatchObject({
+      askedBack: false,
+      limited: false,
+    });
+    const read = await getConversation(db, at.analyst, at.workspaceId, conversation.id);
+    expect(read.runs).toHaveLength(1);
+    const next = await askQuestion(
+      conversations(),
+      at.analyst,
+      at.workspaceId,
+      conversation.id,
+      'And now?',
+    );
+    await executeRun(world.deps([{ steps: [{ text: 'Two.' }] }]).run, next.id);
+    expect(await world.stored(next.id)).toMatchObject({ status: 'completed', answer: 'Two.' });
+  }
 });

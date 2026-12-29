@@ -12,6 +12,7 @@ import type { Actor } from '../access/access.ts';
 import { notFound, parseId } from '../access/errors.ts';
 import { type Db, loadActor, requireWorkspace } from '../access/load.ts';
 import type { Announcer } from './announce.ts';
+import { parseJson, readTranscript } from './history.ts';
 import { type AgentRun, endRun } from './store.ts';
 
 export * from './announce.ts';
@@ -23,11 +24,8 @@ export * from './tools.ts';
 
 /** The tool call that ended a completed run. */
 function lastCall({ status, transcript }: AgentRun) {
-  if (status !== 'completed' || !transcript) return undefined;
-  const messages = JSON.parse(transcript) as {
-    toolCalls?: { function: { name: string; arguments: string } }[];
-  }[];
-  const last = messages.findLast((message) => message.toolCalls?.length);
+  if (status !== 'completed') return undefined;
+  const last = readTranscript(transcript).findLast((message) => message.toolCalls?.length);
   return last?.toolCalls?.at(-1)?.function;
 }
 
@@ -38,7 +36,7 @@ const askedBack = (run: AgentRun) => lastCall(run)?.name === 'ask_person';
 function limited(run: AgentRun) {
   const call = lastCall(run);
   if (call?.name !== 'answer') return false;
-  return Boolean((JSON.parse(call.arguments || '{}') as { limit?: string }).limit);
+  return Boolean((parseJson(call.arguments) as { limit?: string } | null | undefined)?.limit);
 }
 
 /** What the member sees of a run. */

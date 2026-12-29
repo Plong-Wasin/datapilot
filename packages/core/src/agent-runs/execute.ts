@@ -14,7 +14,7 @@ import { type Db, loadActor, requireWorkspace } from '../access/load.ts';
 import { AppError } from '../errors.ts';
 import type { Logger } from '../logger.ts';
 import type { Announcer } from './announce.ts';
-import { fitHistory } from './history.ts';
+import { fitHistory, readTranscript } from './history.ts';
 import { shareableExecutions } from './shareable.ts';
 import {
   type AgentRun,
@@ -225,7 +225,7 @@ async function pastExchanges(
       past.rowExecutionIds.every((id) => shareable.get(id)?.rows);
     if (!open) return [question, { role: 'assistant', content: WITHHELD }];
     for (const id of past.rowExecutionIds) carried.add(id);
-    return [question, ...(JSON.parse(past.transcript ?? '[]') as ModelMessage[])];
+    return [question, ...readTranscript(past.transcript)];
   });
   return { exchanges, rowExecutionIds: [...carried] };
 }
