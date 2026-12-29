@@ -6,6 +6,8 @@ const origin = typeof window === 'undefined' ? 'http://localhost:3001' : window.
 
 /** Typed client: routes and response shapes come from the API's own types. */
 export const client = treaty<App>(origin, {
+  // Eden would turn any text that looks like a date into a `Date`, a value of a result included.
+  parseDate: false,
   fetcher: ((input, init) => globalThis.fetch(input, init)) as typeof fetch,
 });
 
