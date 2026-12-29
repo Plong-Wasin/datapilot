@@ -133,6 +133,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@datapilot/ai": "workspace:*",
+        "@datapilot/answer-ui": "workspace:*",
         "@datapilot/connectors": "workspace:*",
         "@datapilot/contracts": "workspace:*",
         "@datapilot/db": "workspace:*",

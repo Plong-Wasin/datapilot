@@ -26,6 +26,7 @@ const deps: RunDeps = {
     used: () => undefined,
   }),
   tools: [],
+  systemPrompt: () => 'test',
   limits: { ...DEFAULT_RUN_LIMITS, leaseMs: 1000, heartbeatMs: 100 },
 };
 

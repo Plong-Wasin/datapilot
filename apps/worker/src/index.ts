@@ -10,15 +10,13 @@ import {
   createLogger,
   createModelDeps,
   createRedisAnnouncer,
-  currentTimeTool,
   DEFAULT_RUN_LIMITS,
   modelsForRun,
-  type RunDeps,
   recoverRuns,
 } from '@datapilot/core';
 import { createDb } from '@datapilot/db';
 import { Queue } from 'bullmq';
-import { agentRunProcessor } from './jobs/agent-run.ts';
+import { agentRunProcessor, analystRunDeps } from './jobs/agent-run.ts';
 import { schemaSyncProcessor } from './jobs/schema-sync.ts';
 import { createWorker } from './worker.ts';
 
@@ -30,14 +28,16 @@ const database = createDb(env.DATABASE_URL);
 const data = createDataDeps(env, database.db);
 const models = createModelDeps(env, database.db);
 const announcer = createRedisAnnouncer(env.REDIS_URL, { logger });
-const runs: RunDeps = {
-  db: database.db,
-  announcer,
-  logger,
-  models: (actor, workspaceId) => modelsForRun(models, actor, workspaceId, 'analysis'),
-  tools: [currentTimeTool],
-  limits: DEFAULT_RUN_LIMITS,
-};
+const runs = analystRunDeps(
+  {
+    db: database.db,
+    announcer,
+    logger,
+    models: (actor, workspaceId) => modelsForRun(models, actor, workspaceId, 'analysis'),
+    limits: DEFAULT_RUN_LIMITS,
+  },
+  data,
+);
 const runQueue = new Queue(AGENT_RUN_QUEUE, {
   connection: { url: env.REDIS_URL, enableOfflineQueue: false, maxRetriesPerRequest: 1 },
 });

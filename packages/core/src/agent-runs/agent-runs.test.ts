@@ -18,8 +18,8 @@ import { executeRun } from './execute.ts';
 import { cancelRun, getRun } from './index.ts';
 import { recoverRuns } from './recover.ts';
 import { appendEvent, claimRun } from './store.ts';
-import { createRunWorld, silentAnnouncer, until } from './testing.ts';
-import { currentTimeTool, type RunTool } from './tools.ts';
+import { createRunWorld, currentTimeTool, silentAnnouncer, until } from './testing.ts';
+import type { RunTool } from './tools.ts';
 
 let world: Awaited<ReturnType<typeof createRunWorld>>;
 let data: Awaited<ReturnType<typeof createWorld>>;

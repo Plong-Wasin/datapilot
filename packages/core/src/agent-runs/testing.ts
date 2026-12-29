@@ -10,11 +10,19 @@ import {
   type TestDatabase,
 } from '@datapilot/db/testing';
 import { asc, eq } from 'drizzle-orm';
+import { z } from 'zod';
 import { loadActor } from '../access/load.ts';
 import { createLogger } from '../logger.ts';
 import type { Announcer } from './announce.ts';
 import { DEFAULT_RUN_LIMITS, type RunDeps, type RunLimits } from './execute.ts';
 import type { RunTool } from './tools.ts';
+
+export const currentTimeTool: RunTool = {
+  name: 'current_time',
+  description: 'The current date and time in UTC.',
+  inputSchema: z.object({}),
+  run: async () => ({ now: new Date().toISOString() }),
+};
 
 export const silentAnnouncer: Announcer = {
   publish: async () => {},
@@ -60,6 +68,7 @@ export async function createRunWorld() {
       }),
       ...more,
       tools: more.tools ?? [],
+      systemPrompt: () => 'You are a test agent.',
       limits: { ...DEFAULT_RUN_LIMITS, heartbeatMs: 50, ...more.limits },
     };
     return { run, calls: fake.calls };
