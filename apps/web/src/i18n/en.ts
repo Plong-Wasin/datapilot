@@ -1,6 +1,7 @@
 import { conversationsEn } from '../features/conversations/messages.en';
 import { dataSourceErrorsEn, dataSourcesEn } from '../features/data-sources/messages.en';
 import { modelErrorsEn, modelsEn } from '../features/models/messages.en';
+import { usageEn } from '../features/usage/messages.en';
 /** The source of the message shape: `th.ts` must hold exactly these keys. */
 export const en = {
   app: {
@@ -179,6 +180,7 @@ export const en = {
   dataSources: dataSourcesEn,
   conversations: conversationsEn,
   models: modelsEn,
+  usage: usageEn,
   errors: {
     ...dataSourceErrorsEn,
     ...modelErrorsEn,

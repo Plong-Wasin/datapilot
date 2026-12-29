@@ -34,6 +34,7 @@ import {
 import { recordAudit } from '../audit/index.ts';
 import { AppError } from '../errors.ts';
 import { decryptSecret, encryptSecret } from '../secrets/index.ts';
+import { recordUsage } from '../usage/index.ts';
 import type { ModelDeps } from './deps.ts';
 
 export * from './deps.ts';
@@ -436,7 +437,11 @@ const OUTPUT_CAP: Record<ModelProvider, Record<string, unknown>> = {
 
 export type ModelTestResult = { ok: true } | { ok: false; code: ModelErrorCode };
 
-async function ping(found: Candidate, timeoutMs: number): Promise<ModelTestResult> {
+async function ping(
+  found: Candidate,
+  timeoutMs: number,
+  onUsage: (usage: { promptTokens: number; completionTokens: number }) => Promise<void>,
+): Promise<ModelTestResult> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
   const failed = (code: ModelErrorCode): ModelTestResult => ({
@@ -450,6 +455,7 @@ async function ping(found: Candidate, timeoutMs: number): Promise<ModelTestResul
       messages: [{ role: 'user', content: 'Reply with OK.' }],
       modelOptions: OUTPUT_CAP[found.provider] as never,
       abortController: abort,
+      middleware: [{ onUsage: (_, usage) => onUsage(usage) }],
     })) {
       if (event.type === EventType.RUN_ERROR) {
         return failed(((event as { code?: string }).code ?? 'failed') as ModelErrorCode);
@@ -513,10 +519,24 @@ export async function testModel(
       action: 'provider_connection.tested',
     });
     const row = { model, platformProvider } as Choice;
-    return candidate(deps, row, saved);
+    const chosen = candidate(deps, row, saved);
+    return chosen && { candidate: chosen, workspaceId };
   });
   if (!found) throw new Error('no model to test');
-  return ping(found, timeoutMs);
+  const sourceId = randomUUID();
+  return ping(found.candidate, timeoutMs, (usage) =>
+    recordUsage(deps.db, {
+      organizationId: actor.organizationId,
+      workspaceId: found.workspaceId ?? null,
+      userId: actor.userId,
+      kind: 'model_test',
+      sourceId,
+      provider: found.candidate.provider,
+      model,
+      inputTokens: usage.promptTokens,
+      outputTokens: usage.completionTokens,
+    }),
+  );
 }
 
 /**

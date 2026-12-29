@@ -16,6 +16,7 @@ import { modelRoutes } from './routes/models/index.ts';
 import { organizationRoutes } from './routes/organizations/index.ts';
 import { queryRoutes } from './routes/queries/index.ts';
 import { runRoutes } from './routes/runs/index.ts';
+import { usageRoutes } from './routes/usage/index.ts';
 import { workspaceRoutes } from './routes/workspaces/index.ts';
 
 export type AppDeps = {
@@ -113,6 +114,7 @@ export function createApi(deps: ApiDeps) {
     .use(workspaceRoutes(deps))
     .use(invitationRoutes(deps))
     .use(auditRoutes(deps))
+    .use(usageRoutes(deps))
     .use(dataSourceRoutes(deps))
     .use(queryRoutes(deps))
     .use(modelRoutes({ ...deps, models }))

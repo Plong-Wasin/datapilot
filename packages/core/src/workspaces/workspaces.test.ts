@@ -11,8 +11,8 @@ import { loadActor } from '../access/load.ts';
 import { listAudit } from '../audit/index.ts';
 import {
   addWorkspaceMember,
-  createWorkspace as openWorkspace,
   getWorkspace,
+  createWorkspace as openWorkspace,
   updateWorkspace,
 } from './index.ts';
 
@@ -77,9 +77,9 @@ describe('workspace time zone', () => {
       await expect(
         openWorkspace(db, await actor(), { name: 'No', timeZone }),
       ).rejects.toMatchObject({ status: 422, code: 'UNKNOWN_TIME_ZONE' });
-      await expect(
-        updateWorkspace(db, await actor(), made.id, { timeZone }),
-      ).rejects.toMatchObject({ status: 422, code: 'UNKNOWN_TIME_ZONE' });
+      await expect(updateWorkspace(db, await actor(), made.id, { timeZone })).rejects.toMatchObject(
+        { status: 422, code: 'UNKNOWN_TIME_ZONE' },
+      );
     }
     expect((await getWorkspace(db, await actor(), made.id)).timeZone).toBe('UTC');
   });

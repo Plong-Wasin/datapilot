@@ -43,6 +43,13 @@
       "when": 1798551941601,
       "tag": "0005_busy_wallflower",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798552287463,
+      "tag": "0006_wandering_reaper",
+      "breakpoints": true
     }
   ]
 }
