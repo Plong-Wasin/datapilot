@@ -7,7 +7,19 @@ import { Answer, type AnswerProps } from '../answer';
 import { BRANCHES, EMPTY, MANY, ONE, PROGRAM, SALES } from '../fixtures';
 import type { ResultData } from '../results';
 
+const SIGNED: ResultData = {
+  columns: [
+    { name: 'month', type: 'date' },
+    { name: 'profit', type: 'decimal' },
+  ],
+  rows: ['125000.50', '-48000.00', '62000.00', null, '-15000.25', null, '98000.00'].map(
+    (value, at) => [`2026-${String(at + 1).padStart(2, '0')}-01`, value],
+  ),
+  truncated: false,
+};
+
 const RESULTS: Record<string, ResultData> = {
+  signed: SIGNED,
   sales: SALES,
   branches: BRANCHES,
   empty: EMPTY,
@@ -23,6 +35,10 @@ const load = async (id: string) => {
 
 const states: Record<string, Partial<AnswerProps>> = {
   components: { program: PROGRAM },
+  'mixed-signs': {
+    program:
+      'root = Stack([a, b, c, d])\na = Chart("bar", "signed", "month", ["profit"])\nb = Chart("line", "signed", "month", ["profit"])\nc = Chart("area", "signed", "month", ["profit"])\nd = Chart("pie", "signed", "month", ["profit"])',
+  },
   empty: {
     program:
       'root = Stack([a, b, c])\na = DataTable("empty", null, "Table")\nb = Chart("line", "empty", "month", ["orders"])\nc = MetricCard("Metric", "empty", "orders", 0)',

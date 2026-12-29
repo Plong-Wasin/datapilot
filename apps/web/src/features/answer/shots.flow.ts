@@ -10,7 +10,15 @@ import { createServer } from 'vite';
 const web = new URL('../../../', import.meta.url).pathname;
 const shots = process.env.SHOTS_DIR ?? `${web}../../.local/screenshots/13-answer-components`;
 const SIZES = { desktop: { width: 1280, height: 900 }, phone: { width: 390, height: 844 } };
-const STATES = ['components', 'empty', 'one-row-truncated', 'unavailable', 'fallback', 'streaming'];
+const STATES = [
+  'components',
+  'mixed-signs',
+  'empty',
+  'one-row-truncated',
+  'unavailable',
+  'fallback',
+  'streaming',
+];
 
 mkdirSync(shots, { recursive: true });
 const server = await createServer({
@@ -26,7 +34,7 @@ const browser = await chromium.launch();
 const problems: string[] = [];
 let count = 0;
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ hasTouch: true });
   page.on('pageerror', (error) => problems.push(error.message));
   for (const state of STATES) {
     for (const language of ['th', 'en']) {
@@ -45,6 +53,21 @@ try {
             animations: 'disabled',
           });
           count += 1;
+          // A point picked: by keyboard on the desktop, by a finger on the phone.
+          if (state === 'mixed-signs') {
+            const plot = page.getByRole('slider').first();
+            if (size === 'phone') {
+              await plot.tap();
+            } else {
+              await plot.focus();
+              await page.keyboard.press('ArrowRight');
+            }
+            await page
+              .locator('figure:has([role="slider"])')
+              .first()
+              .screenshot({ path: `${shots}/point.${name}.png` });
+            count += 1;
+          }
           const found = await page.evaluate(() => {
             const out: string[] = [];
             const doc = document.documentElement;

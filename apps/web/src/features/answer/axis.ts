@@ -1,0 +1,84 @@
+// The value axis and the labels along a chart. Marks and labels are placed from the same scale,
+// so a label cannot disagree with a mark.
+import type { Language } from '@/i18n';
+import type { Column, Value } from './format';
+
+export interface Axis {
+  min: number;
+  max: number;
+  ticks: number[];
+}
+
+const STEPS = [1, 2, 2.5, 5, 10];
+/** About this many steps between the ends. */
+const WANTED_STEPS = 4;
+
+/** Round ticks around the values. With `zero`, the scale always holds zero. */
+export function axis(values: number[], { zero }: { zero: boolean }): Axis {
+  let low = Math.min(...values, ...(zero ? [0] : []));
+  let high = Math.max(...values, ...(zero ? [0] : []));
+  if (!(high > low)) {
+    const pad = Math.abs(low) / 10 || 1;
+    // A bar or area of nothing but zeros still grows upwards from zero.
+    if (!(zero && low === 0)) low -= pad;
+    high += pad;
+  }
+  const raw = (high - low) / WANTED_STEPS;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const step = (STEPS.find((each) => raw / power <= each) ?? 10) * power;
+  const from = Math.floor(low / step);
+  const to = Math.ceil(high / step);
+  const ticks = Array.from({ length: to - from + 1 }, (_, at) =>
+    Number(((from + at) * step).toPrecision(15)),
+  );
+  return { min: ticks[0] as number, max: ticks.at(-1) as number, ticks };
+}
+
+/** How far down the scale a value stands: 0 at the top, 1 at the bottom. */
+export const position = (value: number, { min, max }: Axis) => (max - value) / (max - min);
+
+/** Writes ticks exactly, shortened to words or letters when they are long. */
+export function tickFormat({ min, max }: Axis, language: Language) {
+  const format = new Intl.NumberFormat(language, {
+    notation: Math.max(Math.abs(min), Math.abs(max)) >= 10_000 ? 'compact' : 'standard',
+    maximumSignificantDigits: 15,
+  });
+  return (tick: number) => format.format(tick);
+}
+
+const FIRST_OF_MONTH = /^(\d{4})-(\d{2})-01([ T]00:00(:00(\.0+)?)?(Z|[+-]00(:?00)?)?)?$/;
+
+/** The labels of a month series in the reader's language, or `null` when it is not one. */
+export function monthLabels(values: Value[], column: Column, language: Language): string[] | null {
+  if (!['date', 'timestamp', 'timestamptz'].includes(column.type)) return null;
+  const format = new Intl.DateTimeFormat(language, {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  const labels: string[] = [];
+  for (const value of values) {
+    const match = FIRST_OF_MONTH.exec(String(value));
+    if (!match) return null;
+    labels.push(format.format(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)));
+  }
+  return labels;
+}
+
+/**
+ * Which of `count` evenly spaced points get a label of `label` pixels on a line `width` pixels
+ * long. The first label starts at its point, the last point's ends there, the others are centred.
+ */
+export function labelIndexes(count: number, width: number, label: number): number[] {
+  if (count <= 1) return count ? [0] : [];
+  const step = width / (count - 1);
+  // The first label reaches a whole width in, and the next reaches half a width back.
+  const every = Math.max(1, Math.ceil((label * 1.5 + 8) / step));
+  const shown = [0];
+  for (let at = every; at < count; at += every) {
+    const end = at === count - 1 ? at * step : at * step + label / 2;
+    const start = at === count - 1 ? at * step - label : at * step - label / 2;
+    if (end <= width + 0.01 && start >= label) shown.push(at);
+  }
+  return shown;
+}

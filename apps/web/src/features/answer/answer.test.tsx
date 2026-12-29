@@ -64,7 +64,7 @@ describe('results of every shape', () => {
     expect(screen.getByText('1,933,002.10', { selector: 'p' })).toBeTruthy();
     expect(screen.getByText('Up 865')).toBeTruthy();
     expect(screen.getByText('(22.8%)')).toBeTruthy();
-    expect(container.querySelectorAll('svg[role="img"]')).toHaveLength(3);
+    expect(container.querySelectorAll('[role="slider"], svg[role="img"]')).toHaveLength(3);
     expect(container.querySelector('pre')?.textContent).toBe(SALES.sql as string);
     expect(screen.queryByText(t.fallback)).toBeNull();
   });
@@ -78,8 +78,8 @@ describe('results of every shape', () => {
   test('one row: charts and table draw it', async () => {
     const { container } = show(every('one', 'month', 'net_sales'));
     await settled();
-    expect(container.querySelectorAll('svg[role="img"]')).toHaveLength(2);
-    expect(container.querySelector('polyline')?.getAttribute('points')).toBe('300,110 300,110');
+    expect(container.querySelectorAll('[role="slider"], svg[role="img"]')).toHaveLength(2);
+    expect(container.querySelector('polyline[stroke-width="8"]')).toBeTruthy();
     expect(screen.getAllByText('1,204,350.50').length).toBeGreaterThan(2);
   });
 
@@ -88,7 +88,7 @@ describe('results of every shape', () => {
     await settled();
     expect(container.querySelector('tbody')?.querySelectorAll('tr')).toHaveLength(PAGE_SIZE);
     expect(screen.getByText('Showing the first 30 of 1000 rows.')).toBeTruthy();
-    expect(screen.getByText(t.noPie)).toBeTruthy();
+    expect(screen.getByText(t.pieTooMany)).toBeTruthy();
     const next = screen.getAllByRole('button', { name: t.next })[0] as HTMLElement;
     fireEvent.click(next);
     expect(screen.getByText('21–40 of 1000 rows')).toBeTruthy();
@@ -119,21 +119,22 @@ describe('results of every shape', () => {
     expect(screen.getAllByText(LONG_THAI)).toHaveLength(5);
   });
 
-  test.each(['expired', 'forbidden'] as const)(
-    '%s: says so and offers to run again',
-    async (id) => {
-      const onRunAgain = mock();
-      show(
-        `root = Stack([a, b])\na = DataTable("${id}")\nb = InsightCard("Finding", "It rose.", ["${id}"])`,
-        { onRunAgain },
-      );
-      await settled();
-      expect(screen.getAllByText(t[id])).toHaveLength(2);
-      expect(screen.queryByText('It rose.')).toBeNull();
-      fireEvent.click(screen.getAllByRole('button', { name: t.runAgain })[0] as HTMLElement);
-      expect(onRunAgain).toHaveBeenCalledWith(id);
-    },
-  );
+  test.each(['expired', 'forbidden'] as const)('%s: says so', async (id) => {
+    const onRunAgain = mock();
+    show(
+      `root = Stack([a, b])\na = DataTable("${id}")\nb = InsightCard("Finding", "It rose.", ["${id}"])`,
+      { onRunAgain },
+    );
+    await settled();
+    expect(screen.getAllByText(t[id])).toHaveLength(2);
+    expect(screen.queryByText('It rose.')).toBeNull();
+    // Only an expired result can be had back by running the query again.
+    const buttons = screen.queryAllByRole('button', { name: t.runAgain });
+    expect(buttons).toHaveLength(id === 'expired' ? 2 : 0);
+    if (!buttons[0]) return;
+    fireEvent.click(buttons[0]);
+    expect(onRunAgain).toHaveBeenCalledWith(id);
+  });
 
   test('a failed load can be tried again', async () => {
     let calls = 0;

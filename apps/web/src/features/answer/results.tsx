@@ -134,7 +134,7 @@ export function WithResult({
         <Button variant="outline" onClick={retry}>
           {t.retry}
         </Button>
-      ) : sources.onRunAgain ? (
+      ) : state.status === 'expired' && sources.onRunAgain ? (
         <Button variant="outline" onClick={() => sources.onRunAgain?.(id)}>
           {t.runAgain}
         </Button>
