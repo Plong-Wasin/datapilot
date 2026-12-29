@@ -14,7 +14,14 @@ import { Chart } from './chart';
 import { type Column, compare, formatNumber, formatter, type Value } from './format';
 import { Markdown } from './markdown';
 import { useMessages } from './messages';
-import { type ResultData, useSources, Waiting, WithResult, WithResults } from './results';
+import {
+  type ResultData,
+  useAnswerTimeZone,
+  useSources,
+  Waiting,
+  WithResult,
+  WithResults,
+} from './results';
 import { SqlBlock } from './sql';
 import { ResultTable, Truncated, ValueText } from './table';
 import { useTableOf, useTableOfChart } from './tables';
@@ -65,6 +72,7 @@ function Unavailable({ data }: { data: ResultData[] }) {
 
 function MetricCard({ label, resultId, column, row, unit }: Props<'MetricCard'>) {
   const { language } = useI18n();
+  const timeZone = useAnswerTimeZone();
   return (
     <WithResult id={resultId}>
       {(data) => {
@@ -73,7 +81,7 @@ function MetricCard({ label, resultId, column, row, unit }: Props<'MetricCard'>)
           <Figure label={label}>
             {at ? (
               <Big unit={unit}>
-                <ValueText shown={formatter(at.column, at.values, language)(at.value)} />
+                <ValueText shown={formatter(at.column, at.values, language, timeZone)(at.value)} />
               </Big>
             ) : (
               <Unavailable data={[data]} />
@@ -88,6 +96,7 @@ function MetricCard({ label, resultId, column, row, unit }: Props<'MetricCard'>)
 function Comparison(props: Props<'Comparison'>) {
   const t = useMessages();
   const { language } = useI18n();
+  const timeZone = useAnswerTimeZone();
   return (
     <WithResults ids={[props.resultId, props.baseResultId]}>
       {(results) => {
@@ -107,7 +116,7 @@ function Comparison(props: Props<'Comparison'>) {
         return (
           <Figure label={props.label}>
             <Big unit={props.unit}>
-              <ValueText shown={formatter(now.column, now.values, language)(now.value)} />
+              <ValueText shown={formatter(now.column, now.values, language, timeZone)(now.value)} />
             </Big>
             {change ? (
               <p className="flex flex-wrap items-center gap-x-2 tabular-nums">
@@ -124,7 +133,9 @@ function Comparison(props: Props<'Comparison'>) {
             ) : null}
             <p className="text-sm text-muted-foreground break-all">
               {fill(t.compareBase, {
-                value: formatter(base.column, base.values, language)(base.value)?.text ?? t.noValue,
+                value:
+                  formatter(base.column, base.values, language, timeZone)(base.value)?.text ??
+                  t.noValue,
               })}
             </p>
           </Figure>

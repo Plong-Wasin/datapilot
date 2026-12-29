@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { fill, useI18n } from '@/i18n';
 import { formatter, isNumeric, type Shown } from './format';
 import { useMessages } from './messages';
-import type { ResultData } from './results';
+import { type ResultData, useAnswerTimeZone } from './results';
 
 export const PAGE_SIZE = 20;
 
@@ -46,6 +46,7 @@ export function ResultTable({
 }) {
   const t = useMessages();
   const { language } = useI18n();
+  const timeZone = useAnswerTimeZone();
   const caption = useId();
   const [page, setPage] = useState(0);
   const shown = columns
@@ -69,6 +70,7 @@ export function ResultTable({
       column,
       data.rows.map((row) => row[index] ?? null),
       language,
+      timeZone,
     ),
   );
   return (

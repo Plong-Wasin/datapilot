@@ -5,6 +5,7 @@ import { fill, useI18n } from '@/i18n';
 import { type Axis, axis, labelIndexes, position, tickFormat } from './axis';
 import { type Column, formatter, type Value } from './format';
 import { useMessages } from './messages';
+import { useAnswerTimeZone } from './results';
 
 export interface Series {
   column: Column;
@@ -82,6 +83,7 @@ export function Plot({
 }) {
   const t = useMessages();
   const { language } = useI18n();
+  const timeZone = useAnswerTimeZone();
   const [ref, width] = useWidth();
   const [picked, setPicked] = useState<number | null>(null);
   const numbers = series.map(({ index }) => rows.map((row) => place(row[index] ?? null)));
@@ -108,7 +110,8 @@ export function Plot({
 
   const describe = (at: number) => {
     const values = series.map(({ column, index, label }) => {
-      const value = formatter(column, [], language)(rows[at]?.[index] ?? null)?.text ?? t.noValue;
+      const value =
+        formatter(column, [], language, timeZone)(rows[at]?.[index] ?? null)?.text ?? t.noValue;
       return series.length > 1 ? `${label} ${value}` : value;
     });
     return `${labels[at]}: ${values.join(', ')}`;

@@ -2,6 +2,7 @@
 // so a label cannot disagree with a mark.
 import type { Language } from '@/i18n';
 import type { Column, Value } from './format';
+import { wallClock } from './wall-clock';
 
 export interface Axis {
   min: number;
@@ -46,10 +47,13 @@ export function tickFormat({ min, max }: Axis, language: Language) {
   return (tick: number) => format.format(tick);
 }
 
-const FIRST_OF_MONTH = /^(\d{4})-(\d{2})-01([ T]00:00(:00(\.0+)?)?(Z|[+-]00(:?00)?)?)?$/;
-
 /** The labels of a month series in the reader's language, or `null` when it is not one. */
-export function monthLabels(values: Value[], column: Column, language: Language): string[] | null {
+export function monthLabels(
+  values: Value[],
+  column: Column,
+  language: Language,
+  timeZone = 'UTC',
+): string[] | null {
   if (!['date', 'timestamp', 'timestamptz'].includes(column.type)) return null;
   const format = new Intl.DateTimeFormat(language === 'th' ? 'th-TH' : 'en-GB', {
     month: 'short',
@@ -58,9 +62,10 @@ export function monthLabels(values: Value[], column: Column, language: Language)
   });
   const labels: string[] = [];
   for (const value of values) {
-    const match = FIRST_OF_MONTH.exec(String(value));
-    if (!match) return null;
-    labels.push(format.format(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)));
+    const read = wallClock(String(value), timeZone);
+    // Midnight on the first: a day's length divides what is left.
+    if (read?.at.getUTCDate() !== 1 || read.at.getTime() % 86_400_000 !== 0) return null;
+    labels.push(format.format(read.at));
   }
   return labels;
 }

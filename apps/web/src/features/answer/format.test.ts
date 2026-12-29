@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { compare, formatNumber, formatter, type Value } from './format';
 
-const read = (value: Value, type: string, name = 'total', language: 'en' | 'th' = 'en') =>
-  formatter({ name, type }, [value], language)(value);
+const read = (value: Value, type: string, name = 'total', timeZone = 'UTC') =>
+  formatter({ name, type }, [value], 'en', timeZone)(value);
 
 test('at most two decimals, trailing zeros dropped, thousands grouped', () => {
   expect(formatNumber('114085.0000')).toBe('114,085');
@@ -32,11 +32,11 @@ test('a big integer shows every digit, and a naming number is not grouped', () =
 test('dates read in the language, and a first-of-month column as months', () => {
   const column = { name: 'month', type: 'date' };
   const months = ['2026-07-01', null, '2026-08-01'];
-  expect(formatter(column, months, 'en')('2026-07-01')?.text).toBe('Jul 2026');
-  expect(formatter(column, months, 'th')('2026-07-01')?.text).toBe('ก.ค. 2569');
+  expect(formatter(column, months, 'en', 'UTC')('2026-07-01')?.text).toBe('Jul 2026');
+  expect(formatter(column, months, 'th', 'UTC')('2026-07-01')?.text).toBe('ก.ค. 2569');
   const days = ['2026-07-01', '2026-07-14'];
-  expect(formatter(column, days, 'en')('2026-07-01')?.text).toBe('1 Jul 2026');
-  expect(formatter(column, days, 'th')('2026-07-14')?.text).toBe('14 ก.ค. 2569');
+  expect(formatter(column, days, 'en', 'UTC')('2026-07-01')?.text).toBe('1 Jul 2026');
+  expect(formatter(column, days, 'th', 'UTC')('2026-07-14')?.text).toBe('14 ก.ค. 2569');
   expect(read('2026-07-14 09:30:12+07', 'timestamptz')).toEqual({
     text: '14 Jul 2026, 02:30',
     full: '2026-07-14 09:30:12+07',
@@ -55,4 +55,31 @@ test('a difference is exact, and a percent needs a base', () => {
   expect(compare(90, 120)).toEqual({ difference: '-30', percent: '-25.0', direction: 'down' });
   expect(compare('5', '0')).toEqual({ difference: '5', percent: null, direction: 'up' });
   expect(compare(null, 1)).toBeNull();
+});
+
+test('a time with a zone reads on the clock of the workspace', () => {
+  const shown = (value: string) => read(value, 'timestamptz', 'at', 'Asia/Bangkok')?.text;
+  expect(shown('2026-12-31T20:00:00+00:00')).toBe('1 Jan 2027, 03:00');
+  // Midnight there is the start of a day, not a time of day.
+  expect(shown('2026-12-31T17:00:00+00:00')).toBe('1 Jan 2027');
+  const summer = '2026-07-01T12:00:00+00:00';
+  expect(read(summer, 'timestamptz', 'at', 'America/New_York')?.text).toBe('1 Jul 2026, 08:00');
+});
+
+test('a month series that starts at midnight there reads as months', () => {
+  const column = { name: 'month', type: 'timestamptz' };
+  const months = ['2026-11-30T17:00:00+00:00', '2026-12-31T17:00:00+00:00'];
+  const show = formatter(column, months, 'en', 'Asia/Bangkok');
+  expect(months.map((month) => show(month)?.text)).toEqual(['Dec 2026', 'Jan 2027']);
+});
+
+test('a time without a zone and a date are never shifted', () => {
+  for (const timeZone of ['Pacific/Auckland', 'America/New_York']) {
+    expect(read('2026-12-31T20:00:00', 'timestamp', 'at', timeZone)?.text).toBe(
+      '31 Dec 2026, 20:00',
+    );
+    expect(read('2026-12-31', 'date', 'day', timeZone)?.text).toBe('31 Dec 2026');
+    const column = { name: 'month', type: 'date' };
+    expect(formatter(column, ['2027-01-01'], 'en', timeZone)('2027-01-01')?.text).toBe('Jan 2027');
+  }
 });

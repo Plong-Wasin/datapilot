@@ -352,6 +352,7 @@ describe('while an answer is made', () => {
     expect(screen.getByRole('button', { name: MESSAGES.en.copySql })).toBeTruthy();
     expect(screen.getByText(words.details.asked)).toBeTruthy();
     expect(screen.getByText('(UTC)', { exact: false })).toBeTruthy();
+    expect(screen.getByText(words.details.zone)).toBeTruthy();
     expect(screen.queryByText(words.madeUp)).toBeNull();
   });
 });
@@ -680,7 +681,7 @@ test('a viewer sees no composer and is told why', async () => {
         organization: { id: at.place.organizationId, name: 'Acme', role: 'member' },
         organizations: [],
         workspaces: [],
-        workspace: { id: at.place.workspaceId, name: 'Sales', role: 'viewer' },
+        workspace: { id: at.place.workspaceId, name: 'Sales', timeZone: 'UTC', role: 'viewer' },
         reload: async () => {},
       }}
     >
