@@ -45,13 +45,12 @@ export function SetupSource(
   const running = syncOpen(latest);
   const untested = data?.source.status === 'untested';
   // A snapshot is cleared when the database changes, though older syncs stay listed.
-  const needsSync =
+  const waiting =
     data !== undefined &&
     !untested &&
     data.source.status !== 'failed' &&
-    !data.schema &&
-    !running &&
-    latest?.status !== 'failed';
+    (running || (!data.schema && latest?.status !== 'failed'));
+  const needsSync = waiting && !running;
 
   const test = () =>
     action.run(async () => {
@@ -75,7 +74,8 @@ export function SetupSource(
     started.current = true;
     void sync();
   }, [needsSync]);
-  usePoll(running, loaded.reload, props.pollMs);
+  // Also before the sync is seen to run: the reload that would show it may have failed.
+  usePoll(waiting, loaded.reload, props.pollMs);
 
   if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
   if (!data) return <Loading />;
@@ -99,7 +99,7 @@ export function SetupSource(
         </div>
       </Failure>
     );
-  } else if (running || (!schema && latest?.status !== 'failed')) {
+  } else if (waiting) {
     body = (
       <div role="status" className="grid gap-1">
         <p className="flex items-center gap-2 font-medium">

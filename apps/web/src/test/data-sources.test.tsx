@@ -426,46 +426,56 @@ describe('the sample shop', () => {
   }, 20_000);
 });
 
-test('a sync being watched survives one failed reload', async () => {
-  const { place } = await workspace();
-  const { tls, ca, ...connection } = await customer.reader();
-  const { id } = await call(
-    sourcesApi(place)['data-sources'].post({
-      ...connection,
-      type: 'postgresql',
-      tls: 'off',
-      name: 'Shop',
-      modelSharing: 'schema_only',
-    }),
-  );
-  let release = () => {};
-  held = new Promise((resolve) => {
-    release = resolve;
-  });
-  show(setup(place, id, () => {}));
-  // Queued at the server: from here on, only the poll asks.
-  const one = sourcesApi(place)['data-sources']({ dataSourceId: id });
-  await waitFor(async () => expect(await call(one.syncs.get())).toHaveLength(1));
-  await see(words.setup.syncing);
-
-  const fetch = globalThis.fetch;
-  let failed = 0;
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (failed === 0 && String(input instanceof Request ? input.url : input).endsWith('/syncs')) {
-      failed += 1;
-      throw new TypeError('network blip');
+// The reload that fails is the first one after the sync was asked for, or one of the poll's.
+test.each([
+  ['the first reload', 1],
+  ['a later one', 3],
+])(
+  'a sync being watched survives one failure: %s',
+  async (_, failing) => {
+    const { place } = await workspace();
+    const { tls, ca, ...connection } = await customer.reader();
+    const { id } = await call(
+      sourcesApi(place)['data-sources'].post({
+        ...connection,
+        type: 'postgresql',
+        tls: 'off',
+        name: 'Shop',
+        modelSharing: 'schema_only',
+      }),
+    );
+    let release = () => {};
+    held = new Promise((resolve) => {
+      release = resolve;
+    });
+    const fetch = globalThis.fetch;
+    let asked = false;
+    let reloads = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+      if (url.endsWith('/syncs') && method === 'POST') {
+        const answer = await fetch(input, init);
+        asked = true;
+        return answer;
+      }
+      if (asked && url.endsWith('/syncs')) {
+        reloads += 1;
+        if (reloads === failing) throw new TypeError('network blip');
+      }
+      return fetch(input, init);
+    }) as typeof globalThis.fetch;
+    try {
+      show(setup(place, id, () => {}));
+      // The poll carries on after the failure.
+      await waitFor(() => expect(reloads).toBeGreaterThan(failing), { timeout: 5000 });
+      expect(screen.queryByText(en.errors.network)).toBeNull();
+      await see(words.setup.syncing);
+      release();
+      await see(words.tables.legend);
+    } finally {
+      globalThis.fetch = fetch;
     }
-    return fetch(input, init);
-  }) as typeof globalThis.fetch;
-  try {
-    await waitFor(() => expect(failed).toBe(1));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByText(en.errors.network)).toBeNull();
-    expect(screen.queryByText(words.setup.syncing)).not.toBeNull();
-    release();
-    // The poll carried on after the failure.
-    await see(words.tables.legend);
-  } finally {
-    globalThis.fetch = fetch;
-  }
-}, 20_000);
+  },
+  20_000,
+);

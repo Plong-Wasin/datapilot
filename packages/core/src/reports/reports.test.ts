@@ -425,14 +425,16 @@ test('once its data source points to another database, a report stays hidden and
   const older = await at.answer([CUSTOMERS]);
   const tables = [{ schema: 'shop', name: 'customers' }];
   const { host, port, database, user, password } = await world.customer.reader();
-  // Another name of the same server stands for another database.
-  await updateDataSource(at.deps, at.admin, at.workspaceId, at.source.id, {
-    host: host === 'localhost' ? '127.0.0.1' : 'localhost',
-    port,
-    database,
-    user,
-    password,
-  });
+  // Elsewhere and back again: the server at hand stands for another database.
+  for (const each of ['db.example.com', host]) {
+    await updateDataSource(at.deps, at.admin, at.workspaceId, at.source.id, {
+      host: each,
+      port,
+      database,
+      user,
+      password,
+    });
+  }
   await world.sync(at.deps, at, at.source.id);
   await setAllowedTables(at.deps.db, at.admin, at.workspaceId, at.source.id, tables);
   for (const actor of [at.viewer, at.analyst, at.admin]) {
