@@ -1,11 +1,13 @@
 // One question and what came of it: the steps while it runs, then the answer, the question back,
 // the reason it failed, or that it was stopped.
+import { citedResultIds, validateProgram } from '@datapilot/answer-ui';
 import { Check, CircleAlert, LoaderCircle, Pencil, RotateCcw, TriangleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorText, Notice } from '@/components/ui/states';
 import { Answer } from '@/features/answer/answer';
 import { SqlBlock } from '@/features/answer/sql';
+import { AnswerActions } from '@/features/reports/actions';
 import { fill, useI18n } from '@/i18n';
 import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
@@ -243,6 +245,10 @@ function Completed({
   const { t } = useI18n();
   const loaded = useLoad(run.id, () => listRunQueries(place, run.id));
   const queries = loaded.data ?? [];
+  const [gone, setGone] = useState(false);
+  // What the answer shows, results of earlier questions included.
+  const checked = run.answer ? validateProgram(run.answer) : null;
+  const cited = checked?.ok ? citedResultIds(checked.root) : [];
   return (
     <div className="grid min-w-0 gap-4">
       {run.askedBack ? <p className="text-muted-foreground">{t.conversations.asks}</p> : null}
@@ -255,7 +261,11 @@ function Completed({
         resultIds={queries.flatMap((query) => (query.resultId ? [query.resultId] : []))}
         loadResult={(resultId) => loadResult(place, resultId)}
         onRunAgain={onAskAgain}
+        onExpired={() => setGone(true)}
       />
+      {run.askedBack || gone ? null : (
+        <AnswerActions place={place} runId={run.id} question={run.question} resultIds={cited} />
+      )}
       <ErrorText error={loaded.error} />
       {!run.askedBack && loaded.data ? <Details run={run} queries={queries} /> : null}
       {run.limited && onAsk ? <Instead place={place} onAsk={onAsk} /> : null}

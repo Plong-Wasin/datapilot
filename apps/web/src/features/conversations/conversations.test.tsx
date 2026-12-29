@@ -459,6 +459,9 @@ test('an expired result of an earlier question can be asked again', async () => 
   await api.database.db.delete(queryResults);
   thread(at.place, conversation.id);
   await see(MESSAGES.en.expired);
+  // Rows that are gone can be neither saved nor downloaded.
+  await waitFor(() => expect(button(en.reports.save)).toBeNull());
+  expect(button(en.reports.download)).toBeNull();
   // One under the expired answer, and one under the question that was stopped.
   await waitFor(() =>
     expect(screen.getAllByRole('button', { name: words.askAgain })).toHaveLength(2),

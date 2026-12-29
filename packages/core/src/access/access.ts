@@ -26,6 +26,8 @@ const GRANTS: Record<Permission, Grant> = {
   'knowledge.write': { organization: ['owner'], workspace: ['admin', 'analyst'] },
   'knowledge.approve': { organization: ['owner'], workspace: ['admin'] },
   'audit.view': { organization: ['owner', 'admin'], workspace: ['admin'] },
+  'report.view': { organization: ['owner'], workspace: ['admin', 'analyst', 'viewer'] },
+  'report.write': { organization: ['owner'], workspace: ['admin', 'analyst'] },
 };
 
 export function can(actor: Actor, permission: Permission, resource: Resource): boolean {
