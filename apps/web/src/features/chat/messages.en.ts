@@ -17,7 +17,7 @@ export const chatEn = {
   answerLabel: 'Answer',
   asks: 'One detail is needed before this can be answered.',
   madeUp: 'Made-up sample data',
-  suggestions: {
+  exampleQuestions: {
     title: 'Or try one of these',
     count: 'How many records are in {table}?',
     monthly: 'How many {table} were there each month?',

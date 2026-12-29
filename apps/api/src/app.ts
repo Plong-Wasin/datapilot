@@ -10,12 +10,12 @@ import { authRoutes } from './auth/plugin.ts';
 import { auditRoutes } from './routes/audit/index.ts';
 import { conversationRoutes } from './routes/conversations/index.ts';
 import { type DataRouteDeps, dataSourceRoutes } from './routes/data-sources/index.ts';
+import { exampleQuestionRoutes } from './routes/example-questions/index.ts';
 import { invitationRoutes } from './routes/invitations/index.ts';
 import { modelRoutes } from './routes/models/index.ts';
 import { organizationRoutes } from './routes/organizations/index.ts';
 import { queryRoutes } from './routes/queries/index.ts';
 import { runRoutes } from './routes/runs/index.ts';
-import { suggestionRoutes } from './routes/suggestions/index.ts';
 import { workspaceRoutes } from './routes/workspaces/index.ts';
 
 export type AppDeps = {
@@ -117,7 +117,7 @@ export function createApi(deps: ApiDeps) {
     .use(queryRoutes(deps))
     .use(modelRoutes({ ...deps, models }))
     .use(conversationRoutes({ ...deps, enqueue: runs.enqueue, announcer: runs.announcer }))
-    .use(suggestionRoutes({ ...deps, models }))
+    .use(exampleQuestionRoutes({ ...deps, models }))
     .use(runRoutes({ ...deps, ...runs }));
 }
 

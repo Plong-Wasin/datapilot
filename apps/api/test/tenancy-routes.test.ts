@@ -162,7 +162,7 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['POST', `${SOURCE}/queries`, () => ({ sql: 'select 1' })],
   ['GET', `${SOURCE}/queries`],
   ['GET', `${WS}/query-results/:resultId`],
-  ['GET', `${WS}/suggestions`],
+  ['GET', `${WS}/example-questions`],
   ['GET', `${WS}/conversations`],
   ['POST', `${WS}/conversations`, () => ({ question: 'Planted' })],
   ['GET', `${WS}/conversations/:conversationId`],

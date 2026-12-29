@@ -24,15 +24,15 @@ test('questions come from the allowed tables only, without any model', async () 
   const at = await world.tenant();
   await world.source(world.deps(), at, ['customers', 'orders']);
   const setup = await chatSetup(models(), at.analyst, at.workspaceId);
-  const tables = setup.suggestions.map((each) => each.table);
-  expect(setup.suggestions.length).toBeGreaterThan(1);
-  expect(setup.suggestions.length).toBeLessThanOrEqual(4);
+  const tables = setup.exampleQuestions.map((each) => each.table);
+  expect(setup.exampleQuestions.length).toBeGreaterThan(1);
+  expect(setup.exampleQuestions.length).toBeLessThanOrEqual(4);
   expect(tables).toContain('orders');
   expect(tables.every((table) => ['customers', 'orders'].includes(table))).toBe(true);
-  expect(setup.suggestions).toContainEqual(
+  expect(setup.exampleQuestions).toContainEqual(
     expect.objectContaining({ kind: 'monthly', table: 'orders' }),
   );
-  expect(setup.suggestions).toContainEqual(
+  expect(setup.exampleQuestions).toContainEqual(
     expect.objectContaining({ kind: 'total', table: 'orders', column: 'total' }),
   );
 });
@@ -47,7 +47,7 @@ test('a table that is not allowed is never suggested, nor named by a key', async
 test('says whether there is a data source, a table and a model', async () => {
   const at = await world.tenant();
   const empty = await chatSetup(models(), at.analyst, at.workspaceId);
-  expect(empty).toEqual({ hasModel: false, dataSources: [], suggestions: [] });
+  expect(empty).toEqual({ hasModel: false, dataSources: [], exampleQuestions: [] });
 
   const source = await world.source(world.deps(), at, []);
   await world.database.db.insert(modelChoices).values({

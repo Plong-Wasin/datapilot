@@ -18,7 +18,7 @@ export const chatTh: ChatMessages = {
   answerLabel: 'คำตอบ',
   asks: 'ต้องการรายละเอียดอีกข้อก่อนจึงจะตอบได้',
   madeUp: 'ข้อมูลตัวอย่างที่สมมติขึ้น',
-  suggestions: {
+  exampleQuestions: {
     title: 'หรือลองคำถามเหล่านี้',
     count: 'ใน {table} มีกี่รายการ',
     monthly: 'แต่ละเดือนมี {table} กี่รายการ',

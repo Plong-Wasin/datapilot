@@ -7,7 +7,7 @@ import { listAllowedTables, listDataSources } from '../data-sources/index.ts';
 import { AppError } from '../errors.ts';
 import { type ModelDeps, modelsForRun } from '../model-settings/index.ts';
 
-export type Suggestion = {
+export type ExampleQuestion = {
   kind: 'count' | 'monthly' | 'total' | 'top';
   dataSourceId: string;
   table: string;
@@ -17,13 +17,13 @@ export type Suggestion = {
   by?: string;
 };
 
-export const MAX_SUGGESTIONS = 4;
+export const MAX_EXAMPLE_QUESTIONS = 4;
 
 const DATE = /^(date|datetime|datetime2|smalldatetime|datetimeoffset|timestamp)\b/i;
 const NUMBER = /^(numeric|decimal|money|smallmoney|real|double|float)\b/i;
 
 /** Every question this table can carry, the most telling first. */
-function questions(table: SchemaObject): Omit<Suggestion, 'dataSourceId' | 'table'>[] {
+function questions(table: SchemaObject): Omit<ExampleQuestion, 'dataSourceId' | 'table'>[] {
   const keys = new Set([...table.primaryKey, ...table.foreignKeys.flatMap((key) => key.columns)]);
   const amount = table.columns.find((each) => NUMBER.test(each.dataType) && !keys.has(each.name));
   const parent = table.foreignKeys.find((key) => key.referencedTable !== table.name);
@@ -38,7 +38,7 @@ function questions(table: SchemaObject): Omit<Suggestion, 'dataSourceId' | 'tabl
 }
 
 /** One from each table in turn, starting with the tables that can carry the most. */
-function suggest(sources: { id: string; tables: SchemaObject[] }[]): Suggestion[] {
+function choose(sources: { id: string; tables: SchemaObject[] }[]): ExampleQuestion[] {
   const lists = sources
     .flatMap((source) =>
       source.tables.map((table) =>
@@ -50,11 +50,15 @@ function suggest(sources: { id: string; tables: SchemaObject[] }[]): Suggestion[
       ),
     )
     .sort((a, b) => b.length - a.length);
-  const found: Suggestion[] = [];
-  for (let turn = 0; found.length < MAX_SUGGESTIONS && lists.some((list) => list[turn]); turn++) {
+  const found: ExampleQuestion[] = [];
+  for (
+    let turn = 0;
+    found.length < MAX_EXAMPLE_QUESTIONS && lists.some((list) => list[turn]);
+    turn++
+  ) {
     for (const list of lists) {
       const next = list[turn];
-      if (next && found.length < MAX_SUGGESTIONS) found.push(next);
+      if (next && found.length < MAX_EXAMPLE_QUESTIONS) found.push(next);
     }
   }
   return found;
@@ -87,6 +91,6 @@ export async function chatSetup(deps: ModelDeps, actor: Actor, workspaceId: stri
       ...source,
       allowedTables: tables.length,
     })),
-    suggestions: suggest(withTables),
+    exampleQuestions: choose(withTables),
   };
 }

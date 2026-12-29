@@ -280,7 +280,7 @@ try {
   await shoot(analyst, '07-new-conversation');
   await whileHeld(
     analyst,
-    '**/suggestions',
+    '**/example-questions',
     'GET',
     () => analyst.reload(),
     async () => {

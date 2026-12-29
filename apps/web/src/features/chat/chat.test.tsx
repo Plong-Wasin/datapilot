@@ -319,7 +319,7 @@ describe('while an answer is made', () => {
   });
 });
 
-test('made-up sample data is marked where its answers and suggestions show', async () => {
+test('made-up sample data is marked where its answers and example questions show', async () => {
   const at = await workspace();
   await api.database.db
     .update(dataSources)

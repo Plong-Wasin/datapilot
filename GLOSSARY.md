@@ -120,6 +120,10 @@ _Avoid_: Source (it reads as data source)
 A thread of questions and answers between a member and the analyst agent in one workspace.
 _Avoid_: Chat, session
 
+**Example question**:
+A question the start screen offers, built from the allowed tables without asking a model.
+_Avoid_: Suggestion, suggested question
+
 **Agent run**:
 The work done to answer one message, from question to finished answer.
 _Avoid_: Job, execution

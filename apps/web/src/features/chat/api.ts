@@ -22,7 +22,7 @@ export const cancelRun = (place: Place, runId: string) =>
   call(chatApi(place).runs({ runId }).cancel.post());
 export const listRunQueries = (place: Place, runId: string) =>
   call(chatApi(place).runs({ runId }).queries.get());
-export const getChatSetup = (place: Place) => call(chatApi(place).suggestions.get());
+export const getChatSetup = (place: Place) => call(chatApi(place)['example-questions'].get());
 
 export type Conversation = Awaited<ReturnType<typeof getConversation>>;
 export type Run = Conversation['runs'][number];

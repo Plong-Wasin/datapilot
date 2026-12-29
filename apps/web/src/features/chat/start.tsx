@@ -20,7 +20,7 @@ function Missing({ text, fix, who }: { text: string; fix?: ReactNode; who?: stri
   );
 }
 
-function Suggestions({
+function ExampleQuestions({
   setup,
   onAsk,
 }: {
@@ -28,9 +28,9 @@ function Suggestions({
   onAsk: (question: string) => Promise<void>;
 }) {
   const { t } = useI18n();
-  const words = t.chat.suggestions;
+  const words = t.chat.exampleQuestions;
   const action = useAction();
-  if (setup.suggestions.length === 0) return null;
+  if (setup.exampleQuestions.length === 0) return null;
   const sample = new Set(
     setup.dataSources.filter((source) => source.sample).map((source) => source.id),
   );
@@ -38,7 +38,7 @@ function Suggestions({
     <section className="grid gap-3">
       <h2 className="text-lg font-semibold">{words.title}</h2>
       <ul className="grid gap-2">
-        {setup.suggestions.map((each) => {
+        {setup.exampleQuestions.map((each) => {
           const question = fill(words[each.kind], {
             table: each.table,
             column: each.column ?? '',
@@ -128,7 +128,7 @@ export function Start(props: {
             </Notice>
           ) : null}
           <Composer onSend={ask} />
-          <Suggestions setup={setup} onAsk={ask} />
+          <ExampleQuestions setup={setup} onAsk={ask} />
         </>
       ) : null}
     </Page>
