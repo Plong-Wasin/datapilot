@@ -18,6 +18,9 @@ type Ids = {
   workspaceId: string;
   memberId: string;
   invitationId: string;
+  connectionId: string;
+  conversationId: string;
+  runId: string;
 } & DataIds;
 
 async function json<T>(response: Response): Promise<T> {
@@ -90,7 +93,22 @@ async function tenant() {
       body: dataSource,
     }),
   );
+  const connection = await json<{ id: string }>(
+    await api.send('POST', `${base}/provider-connections`, {
+      cookie,
+      body: { name: 'Models', provider: 'anthropic', apiKey: 'a-key-only-for-tests' },
+    }),
+  );
+  const asked = await json<{ conversation: { id: string }; run: { id: string } }>(
+    await api.send('POST', `${base}/workspaces/${workspace.id}/conversations`, {
+      cookie,
+      body: { question: 'How many?' },
+    }),
+  );
   const ids: Ids = {
+    conversationId: asked.conversation.id,
+    runId: asked.run.id,
+    connectionId: connection.id,
     dataSourceId: source.id,
     resultId: crypto.randomUUID(),
     organizationId: organization.id,
@@ -144,6 +162,32 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['POST', `${SOURCE}/queries`, () => ({ sql: 'select 1' })],
   ['GET', `${SOURCE}/queries`],
   ['GET', `${WS}/query-results/:resultId`],
+  ['GET', `${WS}/example-questions`],
+  ['GET', `${WS}/conversations`],
+  ['POST', `${WS}/conversations`, () => ({ question: 'Planted' })],
+  ['GET', `${WS}/conversations/:conversationId`],
+  ['PATCH', `${WS}/conversations/:conversationId`, () => ({ title: 'Taken' })],
+  ['DELETE', `${WS}/conversations/:conversationId`],
+  ['POST', `${WS}/conversations/:conversationId/messages`, () => ({ question: 'Planted' })],
+  ['GET', `${WS}/runs/:runId`],
+  ['GET', `${WS}/runs/:runId/queries`],
+  ['GET', `${WS}/runs/:runId/events`],
+  ['POST', `${WS}/runs/:runId/cancel`],
+  ['GET', `${ORG}/provider-connections`],
+  [
+    'POST',
+    `${ORG}/provider-connections`,
+    () => ({ name: 'Planted', provider: 'anthropic', apiKey: 'a-key-only-for-tests' }),
+  ],
+  ['PATCH', `${ORG}/provider-connections/:connectionId`, () => ({ name: 'Taken' })],
+  ['DELETE', `${ORG}/provider-connections/:connectionId`],
+  ['GET', `${ORG}/model-choice`],
+  ['PUT', `${ORG}/model-choice`, () => ({ entries: [] })],
+  ['GET', `${WS}/model-choice`],
+  ['PUT', `${WS}/model-choice`, () => ({ entries: [] })],
+  ['POST', `${ORG}/model-test`, () => ({ connection: { platform: 'openai' }, model: 'm' })],
+  ['POST', `${WS}/model-test`, () => ({ connection: { platform: 'openai' }, model: 'm' })],
+  ['GET', `${WS}/current-model`],
 ];
 
 const fill = (path: string, ids: Ids) => path.replace(/:(\w+)/g, (_, key: keyof Ids) => ids[key]);

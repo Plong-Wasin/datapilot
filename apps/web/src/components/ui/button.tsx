@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 
 // Every size is at least 44px tall, so a finger can hit it.
 const buttonVariants = cva(
-  'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-center text-base font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 [&_svg]:size-5 [&_svg]:shrink-0',
+  'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md px-4 py-2 text-center text-base font-medium transition-colors disabled:cursor-not-allowed disabled:border-border disabled:bg-muted disabled:text-muted-foreground [&_svg]:size-5 [&_svg]:shrink-0',
   {
     variants: {
       variant: {

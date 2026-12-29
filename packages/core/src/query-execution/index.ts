@@ -51,7 +51,11 @@ export async function executeQuery(
   workspaceId: string,
   dataSourceId: string,
   statement: string,
-  options: { signal?: AbortSignal } = {},
+  options: {
+    signal?: AbortSignal;
+    /** Called once the execution is on record, before anything else can fail. */
+    recorded?: (executionId: string) => Promise<void>;
+  } = {},
 ): Promise<ExecutionReport> {
   const { db, limits } = deps;
   const workspace = await requireWorkspace(db, actor, workspaceId);
@@ -76,6 +80,7 @@ export async function executeQuery(
     actorUserId: actor.userId,
     sql: statement.slice(0, MAX_RECORDED_SQL).replaceAll('\0', '').toWellFormed(),
   });
+  await options.recorded?.(executionId);
 
   let tables: TableName[] = [];
   const finish = async (
@@ -187,9 +192,10 @@ export async function readResult(
   page: { offset: number; limit: number },
 ) {
   const workspace = await requireWorkspace(db, actor, workspaceId, 'query.run');
-  const [result] = await db
-    .select()
+  const [found] = await db
+    .select({ result: queryResults, sql: queryExecutions.sql })
     .from(queryResults)
+    .innerJoin(queryExecutions, eq(queryExecutions.id, queryResults.executionId))
     .where(
       and(
         eq(queryResults.id, parseId(resultId)),
@@ -199,7 +205,8 @@ export async function readResult(
         gt(queryResults.expiresAt, sql`now()`),
       ),
     );
-  if (!result) throw notFound();
+  if (!found) throw notFound();
+  const { result } = found;
   // Also for a result that read no table: a deleted data source takes its results with it.
   await requireDataSource(db, actor, workspaceId, result.dataSourceId, 'query.run');
   const allowed = await db
@@ -218,6 +225,8 @@ export async function readResult(
     totalRows: rows.length,
     truncated: result.truncated,
     expiresAt: result.expiresAt,
+    /** Shown under the same check as the rows (Q8). */
+    sql: found.sql,
   };
 }
 

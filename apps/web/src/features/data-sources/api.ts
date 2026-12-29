@@ -1,4 +1,4 @@
-import { call, client } from '@/lib/api';
+import { call, client, type Wire } from '@/lib/api';
 
 /** Where a screen of this workspace is. */
 export type Place = { organizationId: string; workspaceId: string };
@@ -17,7 +17,9 @@ export type SourceType = SourceSummary['type'];
 export type SourceStatus = SourceSummary['status'];
 
 type Source = ReturnType<typeof sourceApi>;
-type Data<T> = T extends (...args: never[]) => Promise<{ data: infer D }> ? NonNullable<D> : never;
+type Data<T> = T extends (...args: never[]) => Promise<{ data: infer D }>
+  ? Wire<NonNullable<D>>
+  : never;
 export type SourceDetails = Data<Source['get']>;
 export type Sync = Data<Source['syncs']['get']>[number];
 export type Schema = Data<Source['schema']['get']>;

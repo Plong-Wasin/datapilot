@@ -2,7 +2,10 @@
 import { randomUUID } from 'node:crypto';
 import type { Database } from '../client.ts';
 import { user } from '../schema/auth.ts';
+import { conversations } from '../schema/conversations.ts';
 import { dataSources } from '../schema/data-sources.ts';
+import { modelChoices, providerConnections } from '../schema/models.ts';
+import { agentRuns } from '../schema/runs.ts';
 import {
   organizationMembers,
   organizations,
@@ -82,6 +85,60 @@ export async function createDataSource(
         passwordCiphertext: '',
         tls: 'off',
         modelSharing: 'schema_only',
+        ...values,
+      })
+      .returning(),
+  );
+}
+
+export async function createProviderConnection(
+  db: Db,
+  values: Pick<typeof providerConnections.$inferInsert, 'organizationId'> &
+    Partial<typeof providerConnections.$inferInsert>,
+) {
+  return one(
+    await db
+      .insert(providerConnections)
+      .values({ name: unique('connection'), provider: 'anthropic', ...values })
+      .returning(),
+  );
+}
+
+export async function createModelChoice(db: Db, values: typeof modelChoices.$inferInsert) {
+  return one(await db.insert(modelChoices).values(values).returning());
+}
+
+export async function createConversation(
+  db: Db,
+  values: Pick<
+    typeof conversations.$inferInsert,
+    'organizationId' | 'workspaceId' | 'authorUserId'
+  > &
+    Partial<typeof conversations.$inferInsert>,
+) {
+  return one(
+    await db
+      .insert(conversations)
+      .values({ title: unique('conversation'), ...values })
+      .returning(),
+  );
+}
+
+export async function createAgentRun(
+  db: Db,
+  conversation: typeof conversations.$inferSelect,
+  values: Partial<typeof agentRuns.$inferInsert> = {},
+) {
+  const { id: conversationId, organizationId, workspaceId, authorUserId } = conversation;
+  return one(
+    await db
+      .insert(agentRuns)
+      .values({
+        conversationId,
+        organizationId,
+        workspaceId,
+        authorUserId,
+        question: unique('question'),
         ...values,
       })
       .returning(),

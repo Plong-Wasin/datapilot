@@ -6,7 +6,7 @@ import type {
   DataSourceUpdateInput,
 } from '@datapilot/contracts';
 import { allowedTables, dataSources, queryResults, schemaSnapshots } from '@datapilot/db';
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { notFound, parseId } from '../access/errors.ts';
 import {
@@ -172,10 +172,14 @@ export function updateDataSource(
     const reconnects =
       password !== undefined || movesPassword || changed.includes('tls') || changed.includes('ca');
     if (!reconnects && changed.length === 0) return details(source);
+    // Another database: what was allowed, read or said there says nothing about this one.
+    const repoints = changed.some((key) => key === 'host' || key === 'port' || key === 'database');
     const [updated] = await tx
       .update(dataSources)
       .set({
         ...next,
+        // Not `now()`, which is when this transaction began: it may have waited for its lock.
+        ...(repoints ? { repointedAt: sql`clock_timestamp()` } : {}),
         ...(password
           ? { passwordCiphertext: encryptSecret(deps.keyring, password, secretContext(source.id)) }
           : {}),
@@ -193,8 +197,7 @@ export function updateDataSource(
       .where(eq(dataSources.id, source.id))
       .returning();
     if (!updated) throw notFound();
-    // Another database: what was allowed and read there says nothing about this one.
-    if (changed.some((key) => key === 'host' || key === 'port' || key === 'database')) {
+    if (repoints) {
       await tx.delete(allowedTables).where(eq(allowedTables.dataSourceId, source.id));
       await tx.delete(schemaSnapshots).where(eq(schemaSnapshots.dataSourceId, source.id));
     }

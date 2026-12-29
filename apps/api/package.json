@@ -23,6 +23,7 @@
     "ioredis": "6.2.0"
   },
   "devDependencies": {
+    "@datapilot/ai": "workspace:*",
     "@datapilot/connectors": "workspace:*",
     "@elysiajs/eden": "1.4.9",
     "drizzle-orm": "0.45.4"

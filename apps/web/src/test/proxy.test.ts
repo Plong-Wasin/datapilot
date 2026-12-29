@@ -1,4 +1,7 @@
 import { afterAll, expect, test } from 'bun:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { HTTP_IDLE_SECONDS } from '@datapilot/contracts';
 import { DEFAULT_DATA_LIMITS } from '@datapilot/core';
 import { IDLE_SECONDS, proxyToApi, secured, trustedProxies } from '../server/proxy';
@@ -56,4 +59,34 @@ test('neither server cuts off a query that takes as long as it may', () => {
   const { slotWaitMs, queryTimeoutMs } = DEFAULT_DATA_LIMITS;
   expect(HTTP_IDLE_SECONDS * 1000).toBeGreaterThan(2 * (slotWaitMs + queryTimeoutMs));
   expect(IDLE_SECONDS).toBe(HTTP_IDLE_SECONDS);
+});
+
+test('the web server answers 500 with the same headers when it throws', async () => {
+  // `serve.ts` as it is, beside a build whose app throws.
+  const root = await mkdtemp(join(tmpdir(), 'datapilot-web-'));
+  const web = new URL('../../', import.meta.url).pathname;
+  await Bun.write(join(root, 'serve.ts'), Bun.file(join(web, 'serve.ts')));
+  await Bun.write(join(root, 'src/server/proxy.ts'), Bun.file(join(web, 'src/server/proxy.ts')));
+  await Bun.write(join(root, 'dist/client/asset.txt'), 'x');
+  await Bun.write(
+    join(root, 'dist/server/server.js'),
+    'export default { fetch: async () => { throw new Error("broken"); } };',
+  );
+  const port = 3900 + Math.floor(Math.random() * 500);
+  const server = Bun.spawn(['bun', 'serve.ts'], {
+    cwd: root,
+    env: { ...process.env, WEB_PORT: String(port) },
+    stdout: 'pipe',
+    stderr: 'ignore',
+  });
+  try {
+    await server.stdout.getReader().read();
+    const response = await fetch(`http://127.0.0.1:${port}/anything`);
+    expect(response.status).toBe(500);
+    expect(response.headers.get('content-security-policy')).toContain("frame-ancestors 'none'");
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+  } finally {
+    server.kill();
+    await rm(root, { recursive: true, force: true });
+  }
 });

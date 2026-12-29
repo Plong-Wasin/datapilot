@@ -70,6 +70,24 @@ _Avoid_: Job, query run
 The rows a query execution returned, kept under an id that answers refer to.
 _Avoid_: Dataset, output
 
+## Models
+
+**Model provider**:
+A service that runs language models, such as Anthropic, OpenAI or a local Ollama server.
+_Avoid_: LLM vendor, AI
+
+**Provider connection**:
+An organization's saved access to one model provider, with its key.
+_Avoid_: Integration, API key (when the saved access is meant)
+
+**Platform access**:
+The operator's own access to a model provider, offered to every organization of the installation.
+_Avoid_: Shared key, default provider
+
+**Model choice**:
+Which model does which kind of work in an organization or a workspace, and what takes over when it fails.
+_Avoid_: Routing, model config
+
 ## Knowledge
 
 **Knowledge item**:
@@ -102,6 +120,10 @@ _Avoid_: Source (it reads as data source)
 A thread of questions and answers between a member and the analyst agent in one workspace.
 _Avoid_: Chat, session
 
+**Example question**:
+A question the start screen offers, built from the allowed tables without asking a model.
+_Avoid_: Suggestion, suggested question
+
 **Agent run**:
 The work done to answer one message, from question to finished answer.
 _Avoid_: Job, execution
@@ -110,6 +132,14 @@ _Avoid_: Job, execution
 One recorded step of an agent run, in order.
 _Avoid_: Log line
 
+**Run attempt**:
+One try at completing an agent run. A run taken up again after a failure gets a new attempt.
+_Avoid_: Retry (as a noun)
+
 **Answer**:
 What an agent run shows the member: text and components that refer to query results and to the knowledge used.
 _Avoid_: Response, output
+
+**Answer component**:
+One approved building block of an answer, such as a chart or a table, that names a query result instead of holding its values.
+_Avoid_: Widget, card

@@ -23,7 +23,10 @@ export type Limits = {
   resultTtlMs: number;
   testTimeoutMs: number;
   syncTimeoutMs: number;
-  /** A running sync that has not reported for this long is taken to be dead. */
+  /**
+   * A running sync that has not reported for this long can be taken over, and is closed as dead
+   * after three times this.
+   */
   syncStaleMs: number;
 };
 

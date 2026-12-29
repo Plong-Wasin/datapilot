@@ -1,4 +1,6 @@
+import { conversationsEn } from '../features/conversations/messages.en';
 import { dataSourceErrorsEn, dataSourcesEn } from '../features/data-sources/messages.en';
+import { modelErrorsEn, modelsEn } from '../features/models/messages.en';
 /** The source of the message shape: `th.ts` must hold exactly these keys. */
 export const en = {
   app: {
@@ -115,6 +117,10 @@ export const en = {
     joinAs: 'Your role in this workspace',
     join: 'Add myself',
     settingsTitle: 'Workspace settings',
+    timeZone: 'Time zone',
+    timeZoneHelp:
+      'Questions count days and months in this time zone. Answers already given keep theirs.',
+    saveTimeZone: 'Save time zone',
   },
   members: {
     title: 'Organization members',
@@ -175,8 +181,12 @@ export const en = {
     noToken: 'This page needs an invitation link. Open the full link you were sent.',
   },
   dataSources: dataSourcesEn,
+  conversations: conversationsEn,
+  models: modelsEn,
   errors: {
     ...dataSourceErrorsEn,
+    ...modelErrorsEn,
+    RUN_ACTIVE: 'This conversation is still answering. Wait for the answer or stop it.',
     generic: 'Something went wrong. Try again.',
     network: 'The server cannot be reached. Check your connection and try again.',
     noPermissionTitle: 'You do not have access to this page',

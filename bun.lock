@@ -24,6 +24,7 @@
         "ioredis": "6.2.0",
       },
       "devDependencies": {
+        "@datapilot/ai": "workspace:*",
         "@datapilot/connectors": "workspace:*",
         "@elysiajs/eden": "1.4.9",
         "drizzle-orm": "0.45.4",
@@ -33,6 +34,7 @@
       "name": "@datapilot/web",
       "version": "0.0.0",
       "dependencies": {
+        "@datapilot/answer-ui": "workspace:*",
         "@datapilot/api": "workspace:*",
         "@datapilot/contracts": "workspace:*",
         "@elysiajs/eden": "1.4.9",
@@ -50,6 +52,7 @@
         "tailwind-merge": "3.7.3",
       },
       "devDependencies": {
+        "@datapilot/ai": "workspace:*",
         "@datapilot/connectors": "workspace:*",
         "@datapilot/core": "workspace:*",
         "@datapilot/db": "workspace:*",
@@ -60,6 +63,7 @@
         "@types/react": "19.3.4",
         "@types/react-dom": "19.3.0",
         "@vitejs/plugin-react": "6.4.0",
+        "drizzle-orm": "0.45.4",
         "playwright-core": "1.66.1",
         "tailwindcss": "4.3.5",
         "tw-animate-css": "1.5.0",
@@ -76,11 +80,16 @@
         "bullmq": "6.9.6",
         "ioredis": "6.2.0",
       },
+      "devDependencies": {
+        "@datapilot/ai": "workspace:*",
+        "drizzle-orm": "0.45.4",
+      },
     },
     "packages/ai": {
       "name": "@datapilot/ai",
       "version": "0.0.0",
       "dependencies": {
+        "@datapilot/connectors": "workspace:*",
         "@datapilot/contracts": "workspace:*",
         "@openuidev/lang-core": "1.4.3",
         "@tanstack/ai": "1.16.0",
@@ -89,6 +98,15 @@
         "@tanstack/ai-ollama": "1.2.1",
         "@tanstack/ai-openai": "1.5.0",
         "@tanstack/ai-openrouter": "1.4.1",
+        "zod": "4.6.7",
+      },
+    },
+    "packages/answer-ui": {
+      "name": "@datapilot/answer-ui",
+      "version": "0.0.0",
+      "dependencies": {
+        "@openuidev/lang-core": "1.4.3",
+        "zod": "4.6.7",
       },
     },
     "packages/connectors": {
@@ -116,10 +134,15 @@
       "name": "@datapilot/core",
       "version": "0.0.0",
       "dependencies": {
+        "@datapilot/ai": "workspace:*",
+        "@datapilot/answer-ui": "workspace:*",
         "@datapilot/connectors": "workspace:*",
         "@datapilot/contracts": "workspace:*",
         "@datapilot/db": "workspace:*",
+        "@tanstack/ai": "1.16.0",
         "drizzle-orm": "0.45.4",
+        "ioredis": "6.2.0",
+        "zod": "4.6.7",
       },
     },
     "packages/db": {
@@ -257,6 +280,8 @@
     "@cfworker/json-schema": ["@cfworker/json-schema@4.2.0", "", {}, "sha512-k6JlpjyFdPKZt9C1FjL2DXIh8ntcPIaPOjlhjv/XvqF5usnJAFaHw3yXB8WOTO9OIjaw40S6Uzfhx7E0ILHzsw=="],
 
     "@datapilot/ai": ["@datapilot/ai@workspace:packages/ai"],
+
+    "@datapilot/answer-ui": ["@datapilot/answer-ui@workspace:packages/answer-ui"],
 
     "@datapilot/api": ["@datapilot/api@workspace:apps/api"],
 

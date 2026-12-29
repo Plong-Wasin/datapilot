@@ -68,6 +68,15 @@ const schema = z.object({
   SQL_PARSER_URL: url('http', 'https').optional(),
   /** Private addresses or CIDR ranges that data sources may connect to (D6). */
   DATASOURCE_ALLOWED_ADDRESSES: list.pipe(z.array(address)),
+  /** The operator's own access to model providers, offered to every organization. */
+  PLATFORM_ANTHROPIC_API_KEY: z.string().optional(),
+  PLATFORM_OPENAI_API_KEY: z.string().optional(),
+  PLATFORM_GEMINI_API_KEY: z.string().optional(),
+  PLATFORM_OPENROUTER_API_KEY: z.string().optional(),
+  PLATFORM_OLLAMA_BASE_URL: url('http', 'https').optional(),
+  PLATFORM_OLLAMA_API_KEY: z.string().optional(),
+  /** Private addresses or CIDR ranges that an organization's Ollama server may have. */
+  MODEL_ALLOWED_ADDRESSES: list.pipe(z.array(address)),
   /**
    * The bundled sample database, offered as "Try with a sample shop". `sslmode` may be `disable`,
    * `require` or `verify-full` (the default).

@@ -5,7 +5,14 @@ import { type Db, requireOrganization, requireWorkspace, type Tx } from '../acce
 
 export type AuditChange = {
   action: string;
-  targetType: 'organization' | 'member' | 'workspace' | 'invitation' | 'data_source';
+  targetType:
+    | 'organization'
+    | 'member'
+    | 'workspace'
+    | 'invitation'
+    | 'data_source'
+    | 'provider_connection'
+    | 'model_choice';
   targetId: string;
   workspaceId?: string;
   /** Field names only: values, secrets included, never reach the audit log. */

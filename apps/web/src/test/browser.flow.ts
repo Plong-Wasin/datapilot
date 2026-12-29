@@ -380,6 +380,17 @@ try {
   await button(owner, en.app.save).click();
   await see(owner, en.app.saved);
   await shoot(owner, '48-settings-saved');
+  await owner.getByLabel(en.workspaces.timeZone).selectOption('Asia/Bangkok');
+  await button(owner, en.workspaces.saveTimeZone).click();
+  await button(owner, en.workspaces.saveTimeZone).and(owner.locator(':enabled')).waitFor();
+  await see(owner, en.app.saved);
+  await shoot(owner, '50-time-zone-saved');
+  await owner.reload();
+  await heading(owner, en.workspaces.settingsTitle);
+  check(
+    (await owner.getByLabel(en.workspaces.timeZone).inputValue()) === 'Asia/Bangkok',
+    'the time zone is not kept',
+  );
 
   // Organization members and settings, in both themes.
   await owner.goto(`${organizationUrl}/members`);

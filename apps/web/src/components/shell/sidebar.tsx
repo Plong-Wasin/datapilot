@@ -1,5 +1,14 @@
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Database, LayoutGrid, LogOut, Plus, Settings, Users } from 'lucide-react';
+import {
+  Cpu,
+  Database,
+  LayoutGrid,
+  LogOut,
+  MessagesSquare,
+  Plus,
+  Settings,
+  Users,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Preferences } from '@/components/preferences';
 import { Button } from '@/components/ui/button';
@@ -109,6 +118,15 @@ export function Sidebar({
               <LayoutGrid aria-hidden className="size-5" />
               {t.nav.overview}
             </Link>
+            {/* A viewer keeps the link: the screen says why they cannot ask. */}
+            <Link
+              to="/o/$organizationId/w/$workspaceId/conversations"
+              params={{ organizationId, workspaceId: workspace.id }}
+              className={item}
+            >
+              <MessagesSquare aria-hidden className="size-5" />
+              {t.conversations.title}
+            </Link>
             {sourceAccess(organization.role, workspace.role).query ? (
               <Link
                 to="/o/$organizationId/w/$workspaceId/data-sources"
@@ -117,6 +135,16 @@ export function Sidebar({
               >
                 <Database aria-hidden className="size-5" />
                 {t.dataSources.title}
+              </Link>
+            ) : null}
+            {workspace.role || workspace.manage ? (
+              <Link
+                to="/o/$organizationId/w/$workspaceId/models"
+                params={{ organizationId, workspaceId: workspace.id }}
+                className={item}
+              >
+                <Cpu aria-hidden className="size-5" />
+                {t.models.workspaceTitle}
               </Link>
             ) : null}
             {workspace.manage ? (
@@ -155,6 +183,12 @@ export function Sidebar({
             <Link to="/o/$organizationId/members" params={{ organizationId }} className={item}>
               <Users aria-hidden className="size-5" />
               {t.members.title}
+            </Link>
+          ) : null}
+          {admin ? (
+            <Link to="/o/$organizationId/models" params={{ organizationId }} className={item}>
+              <Cpu aria-hidden className="size-5" />
+              {t.models.organizationTitle}
             </Link>
           ) : null}
           <Link to="/o/$organizationId/settings" params={{ organizationId }} className={item}>

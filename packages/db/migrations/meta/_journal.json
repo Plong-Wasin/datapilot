@@ -29,6 +29,34 @@
       "when": 1798548015396,
       "tag": "0003_long_roughhouse",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798550199031,
+      "tag": "0004_model_providers_and_agent_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798551941601,
+      "tag": "0005_busy_wallflower",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798552674674,
+      "tag": "0006_messy_thundra",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798553883965,
+      "tag": "0007_flashy_revanche",
+      "breakpoints": true
     }
   ]
 }

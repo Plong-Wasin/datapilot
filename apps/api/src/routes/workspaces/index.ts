@@ -2,6 +2,7 @@ import {
   workspaceInput,
   workspaceMemberInput,
   workspaceMemberRoleInput,
+  workspaceUpdateInput,
 } from '@datapilot/contracts';
 import {
   addWorkspaceMember,
@@ -12,7 +13,7 @@ import {
   listWorkspaceMembers,
   listWorkspaces,
   removeWorkspaceMember,
-  renameWorkspace,
+  updateWorkspace,
 } from '@datapilot/core';
 import { Elysia } from 'elysia';
 import { type IdentityDeps, session } from '../../auth/plugin.ts';
@@ -36,8 +37,8 @@ export function workspaceRoutes(deps: IdentityDeps) {
     .patch(
       '/:workspaceId',
       async ({ actorFor, params, body }) =>
-        renameWorkspace(db, await actorFor(params.organizationId), params.workspaceId, body),
-      { body: workspaceInput },
+        updateWorkspace(db, await actorFor(params.organizationId), params.workspaceId, body),
+      { body: workspaceUpdateInput },
     )
     .get('/:workspaceId/candidates', async ({ actorFor, params }) =>
       listCandidates(db, await actorFor(params.organizationId), params.workspaceId),

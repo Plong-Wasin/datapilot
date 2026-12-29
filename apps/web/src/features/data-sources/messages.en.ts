@@ -73,7 +73,7 @@ export const dataSourcesEn = {
     help: 'A model provider is the outside AI service that writes the answers. A schema is your tables, columns and their types, without the rows.',
     schema_only: 'Schema only',
     schema_onlyHelp:
-      'Table names, column names and comments are sent. Rows from your database are never sent.',
+      'Table names, column names and comments are sent. Rows from your database are never sent, but the number of rows a query returned, and whether it failed, still reach the provider.',
     schema_and_results: 'Schema and result rows',
     schema_and_resultsHelp:
       'Query results are also sent, so answers can describe the data. Personal data in those rows leaves your system.',

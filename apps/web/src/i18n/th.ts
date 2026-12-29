@@ -1,4 +1,6 @@
+import { conversationsTh } from '../features/conversations/messages.th';
 import { dataSourceErrorsTh, dataSourcesTh } from '../features/data-sources/messages.th';
+import { modelErrorsTh, modelsTh } from '../features/models/messages.th';
 import type { Messages } from './en';
 
 // Compounds that Thai line breaking splits mid-word, with `|` at syllable boundaries.
@@ -157,6 +159,9 @@ const written: Messages = {
     joinAs: 'บทบาทของคุณในพื้นที่ทำงานนี้',
     join: 'เพิ่มตัวเอง',
     settingsTitle: 'ตั้งค่าพื้นที่ทำงาน',
+    timeZone: 'เขตเวลา',
+    timeZoneHelp: 'คำถามจะนับวันและเดือนตามเขตเวลานี้ ส่วนคำตอบที่ตอบไปแล้วยังใช้เขตเวลาเดิม',
+    saveTimeZone: 'บันทึกเขตเวลา',
   },
   members: {
     title: 'สมาชิกองค์กร',
@@ -215,8 +220,12 @@ const written: Messages = {
     noToken: 'หน้านี้ต้องเปิดจากลิงก์คำเชิญ ให้เปิดลิงก์เต็มที่คุณได้รับ',
   },
   dataSources: dataSourcesTh,
+  conversations: conversationsTh,
+  models: modelsTh,
   errors: {
+    RUN_ACTIVE: 'บทสนทนานี้กำลังตอบอยู่ รอคำตอบหรือกดหยุดก่อน',
     ...dataSourceErrorsTh,
+    ...modelErrorsTh,
     generic: 'เกิดข้อผิดพลาด ลองอีกครั้ง',
     network: 'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจการเชื่อมต่อแล้วลองอีกครั้ง',
     noPermissionTitle: 'คุณไม่มีสิทธิ์เข้าหน้านี้',

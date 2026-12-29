@@ -31,10 +31,19 @@ function toError(status: number, body: unknown): ApiError {
   return new ApiError(status, code ?? 'generic');
 }
 
+/** A response as it arrives: with `parseDate` off, what the API typed as a `Date` is text. */
+export type Wire<T> = T extends Date
+  ? string
+  : T extends readonly unknown[]
+    ? { [K in keyof T]: Wire<T[K]> }
+    : T extends object
+      ? { [K in keyof T]: Wire<T[K]> }
+      : T;
+
 type Answer<T> = { data: T; error: { status: unknown; value: unknown } | null; status: number };
 
 /** The data of an API call, or an `ApiError` thrown. */
-export async function call<T>(request: Promise<Answer<T>>): Promise<NonNullable<T>> {
+export async function call<T>(request: Promise<Answer<T>>): Promise<Wire<NonNullable<T>>> {
   let answer: Answer<T>;
   try {
     answer = await request;
@@ -46,7 +55,7 @@ export async function call<T>(request: Promise<Answer<T>>): Promise<NonNullable<
     if (answer.error.value instanceof Error) throw new ApiError(0, 'network');
     throw toError(answer.status, answer.error.value);
   }
-  return answer.data as NonNullable<T>;
+  return answer.data as Wire<NonNullable<T>>;
 }
 
 export type Session = { user: { id: string; name: string; email: string } };
