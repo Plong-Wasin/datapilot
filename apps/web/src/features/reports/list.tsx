@@ -37,6 +37,11 @@ export function ReportList({
           >
             {report.title}
           </a>
+          {report.dataAt ? (
+            <p>
+              {fill(words.dataAsOf, { date: moment(report.dataAt, language, report.timeZone) })}
+            </p>
+          ) : null}
           <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
             {fill(words.savedBy, {
               name: report.authorName ?? words.someone,

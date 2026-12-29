@@ -1,7 +1,16 @@
 import { type ModelProvider, usagePriceInput } from '@datapilot/contracts';
-import { type FormEvent, type ReactNode, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  Fragment,
+  type ReactNode,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '@/components/ui/button';
-import { Confirm } from '@/components/ui/confirm';
+import { ConfirmBox } from '@/components/ui/confirm';
 import { Field, Select } from '@/components/ui/field';
 import {
   Empty,
@@ -23,13 +32,35 @@ const locale = (language: Language) => (language === 'th' ? 'th-TH' : 'en-GB');
 const count = (value: number, language: Language) =>
   new Intl.NumberFormat(locale(language)).format(value);
 
-/** Small amounts keep the digits that tell them from nothing. */
 const money = (amount: number, currency: string, language: Language) =>
   new Intl.NumberFormat(locale(language), {
     style: 'currency',
     currency,
+    // A price may be far under a hundredth, and keeps the digits that tell it from nothing.
     ...(amount > 0 && amount < 0.01 ? { maximumSignificantDigits: 2 } : {}),
   }).format(amount);
+
+/** A cost under a hundredth says so, rather than showing digits that mean nothing. */
+function useCost() {
+  const { t, language } = useI18n();
+  return (amount: number, currency: string) =>
+    amount > 0 && amount < 0.01
+      ? fill(t.usage.lessThan, { amount: money(0.01, currency, language) })
+      : money(amount, currency, language);
+}
+
+/** Whether there is room to compare in columns. */
+const WIDE = '(min-width: 768px)';
+const useWide = () =>
+  useSyncExternalStore(
+    (changed) => {
+      const media = window.matchMedia(WIDE);
+      media.addEventListener('change', changed);
+      return () => media.removeEventListener('change', changed);
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  );
 
 const monthName = (month: string, language: Language) =>
   new Intl.DateTimeFormat(locale(language), {
@@ -38,17 +69,79 @@ const monthName = (month: string, language: Language) =>
     timeZone: 'UTC',
   }).format(new Date(`${month}-01T00:00:00Z`));
 
-/** One line of a list: what it is, its tokens, then what else is known of it. */
-function Row({ name, children }: { name: string; children: ReactNode }) {
+type Counted = { inputTokens: number; outputTokens: number };
+
+type Line = Counted & {
+  key: string;
+  name: string;
+  /** What else is known of who spent the tokens. */
+  detail?: string;
+  cost: ReactNode;
+};
+
+/** Tokens and cost for each name: columns to compare where there is room, else a list. */
+function Breakdown({ of, lines }: { of: string; lines: Line[] }) {
+  const { t, language } = useI18n();
+  const words = t.usage;
+  if (useWide()) {
+    const head = 'px-3 py-2 align-bottom font-semibold';
+    const figure = 'px-3 py-2 align-top text-right tabular-nums';
+    return (
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className="border-b border-input">
+            <th scope="col" className={`${head} text-left`}>
+              {of}
+            </th>
+            <th scope="col" className={`${head} text-right`}>
+              {words.inputColumn}
+            </th>
+            <th scope="col" className={`${head} text-right`}>
+              {words.outputColumn}
+            </th>
+            <th scope="col" className={`${head} text-left`}>
+              {words.costColumn}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((line) => (
+            <tr key={line.key} className="border-b border-border">
+              <th
+                scope="row"
+                className="px-3 py-2 align-top text-left font-medium [overflow-wrap:anywhere]"
+              >
+                {line.name}
+                {line.detail ? (
+                  <span className="block text-sm font-normal text-muted-foreground">
+                    {line.detail}
+                  </span>
+                ) : null}
+              </th>
+              <td className={figure}>{count(line.inputTokens, language)}</td>
+              <td className={figure}>{count(line.outputTokens, language)}</td>
+              <td className="px-3 py-2 align-top">{line.cost}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    );
+  }
   return (
-    <li className="grid gap-1 py-3">
-      <p className="font-medium [overflow-wrap:anywhere]">{name}</p>
-      {children}
-    </li>
+    <Rows>
+      {lines.map((line) => (
+        <li key={line.key} className="grid gap-1 py-3">
+          <p className="font-medium [overflow-wrap:anywhere]">{line.name}</p>
+          <Tokens of={line} />
+          {line.detail ? <p className="text-muted-foreground">{line.detail}</p> : null}
+          {line.cost}
+        </li>
+      ))}
+    </Rows>
   );
 }
 
-function Tokens({ of }: { of: { inputTokens: number; outputTokens: number } }) {
+function Tokens({ of }: { of: Counted }) {
   const { t, language } = useI18n();
   return (
     <p className="tabular-nums">
@@ -61,23 +154,25 @@ function Tokens({ of }: { of: { inputTokens: number; outputTokens: number } }) {
 }
 
 /** One estimate for each currency, never a sum across them, and what is left out of them. */
-function Estimates({ of }: { of: Summed }) {
+function Estimates({ of, canPrice }: { of: Summed; canPrice: boolean }) {
   const { t, language } = useI18n();
-  if (of.costs.length === 0) {
-    return of.unpricedTokens > 0 ? (
-      <p className="text-muted-foreground">{t.usage.noPrices}</p>
-    ) : null;
-  }
+  const cost = useCost();
+  const unpriced =
+    of.unpricedTokens === 0
+      ? null
+      : of.costs.length === 0
+        ? t.usage.noPrices
+        : fill(t.usage.unpriced, { tokens: count(of.unpricedTokens, language) });
   return (
     <>
       {of.costs.map(({ currency, amount }) => (
         <p key={currency} className="font-semibold tabular-nums">
-          {fill(t.usage.estimate, { amount: money(amount, currency, language) })}
+          {cost(amount, currency)}
         </p>
       ))}
-      {of.unpricedTokens > 0 ? (
+      {unpriced ? (
         <p className="text-muted-foreground">
-          {fill(t.usage.unpriced, { tokens: count(of.unpricedTokens, language) })}
+          {canPrice ? unpriced : `${unpriced} ${t.usage.whoPrices}`}
         </p>
       ) : null}
     </>
@@ -103,15 +198,44 @@ function useModelName() {
   };
 }
 
-function PriceRow(props: { organizationId: string; model: Model; onChanged: () => Promise<void> }) {
+const keyOf = ({ provider, model }: { provider: string; model: string }) => `${provider}/${model}`;
+
+/** Baht and dollars first, then every currency in use, by code and name. */
+function useCurrencies(language: Language) {
+  return useMemo(() => {
+    const names = new Intl.DisplayNames([locale(language)], { type: 'currency' });
+    const first = ['THB', 'USD'];
+    return [...first, ...Intl.supportedValuesOf('currency').filter((c) => !first.includes(c))].map(
+      (code) => ({ code, label: `${code} · ${names.of(code) ?? code}` }),
+    );
+  }, [language]);
+}
+
+function PriceRow(props: {
+  organizationId: string;
+  model: Model;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  onChanged: () => Promise<void>;
+}) {
   const { t, language } = useI18n();
   const words = t.usage;
   const name = useModelName();
-  const { organizationId, model: found } = props;
+  const currencies = useCurrencies(language);
+  const { organizationId, model: found, open, setOpen } = props;
   const { price } = found;
   const action = useAction();
-  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const remover = useRef<HTMLButtonElement>(null);
   const [wrong, setWrong] = useState<string[]>([]);
+
+  const close = () => {
+    setRemoving(false);
+    setWrong([]);
+    action.clear();
+    setOpen(false);
+  };
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -130,16 +254,19 @@ function PriceRow(props: { organizationId: string; model: Model; onChanged: () =
       return;
     }
     setWrong([]);
+    setSaving(true);
     const saved = await action.run(async () => {
       await savePrice(organizationId, given.data);
       await props.onChanged();
     });
+    setSaving(false);
     if (saved) setOpen(false);
   }
 
   const label = fill(price ? words.changePriceNamed : words.setPriceNamed, { model: found.model });
   return (
-    <Row name={name(found)}>
+    <li className="grid gap-1 py-3">
+      <p className="font-medium [overflow-wrap:anywhere]">{name(found)}</p>
       <p className="text-muted-foreground">
         {price ? priceSentence(words.priceUsed, price, language) : words.noPrice}
       </p>
@@ -161,44 +288,62 @@ function PriceRow(props: { organizationId: string; model: Model; onChanged: () =
               defaultValue={price?.outputPerMillion}
               error={wrong.includes('outputPerMillion') ? words.badAmount : undefined}
             />
-            <Field
-              label={words.currency}
-              name="currency"
-              maxLength={3}
-              autoCapitalize="characters"
-              defaultValue={price?.currency ?? 'USD'}
-              hint={words.currencyHint}
-              error={wrong.includes('currency') ? words.badCurrency : undefined}
-            />
+            <Select label={words.currency} name="currency" defaultValue={price?.currency ?? 'USD'}>
+              {currencies.map(({ code, label }) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </Select>
           </div>
           <ErrorText error={action.error} />
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={action.busy}>
-              {words.savePrice}
-            </Button>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              {t.app.cancel}
-            </Button>
-            {price ? (
-              <Confirm
-                label={words.removePrice}
-                consequence={fill(words.removeConsequence, { model: found.model })}
-                confirmLabel={words.removeConfirm}
-                disabled={action.busy}
-                onConfirm={async () => {
-                  const removed = await action.run(async () => {
-                    await removePrice(organizationId, {
-                      provider: found.provider as ModelProvider,
-                      model: found.model,
-                    });
-                    await props.onChanged();
+          {removing ? (
+            <ConfirmBox
+              label={words.removePrice}
+              consequence={fill(words.removeConsequence, { model: found.model })}
+              cancelLabel={t.app.cancel}
+              confirmLabel={words.removeConfirm}
+              disabled={action.busy}
+              onCancel={() => {
+                flushSync(() => setRemoving(false));
+                remover.current?.focus();
+              }}
+              onConfirm={async () => {
+                setRemoving(false);
+                const removed = await action.run(async () => {
+                  await removePrice(organizationId, {
+                    provider: found.provider as ModelProvider,
+                    model: found.model,
                   });
-                  if (removed) setOpen(false);
-                  return removed;
-                }}
-              />
-            ) : null}
-          </div>
+                  await props.onChanged();
+                });
+                if (removed) setOpen(false);
+              }}
+            />
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={action.busy}>
+                {saving ? words.saving : words.savePrice}
+              </Button>
+              <Button variant="outline" onClick={close}>
+                {t.app.cancel}
+              </Button>
+              {price ? (
+                <Button
+                  ref={remover}
+                  variant="ghost"
+                  className="text-destructive"
+                  disabled={action.busy}
+                  onClick={() => {
+                    action.clear();
+                    setRemoving(true);
+                  }}
+                >
+                  {words.removePrice}
+                </Button>
+              ) : null}
+            </div>
+          )}
         </form>
       ) : (
         <Button
@@ -210,7 +355,7 @@ function PriceRow(props: { organizationId: string; model: Model; onChanged: () =
           {price ? words.changePrice : words.setPrice}
         </Button>
       )}
-    </Row>
+    </li>
   );
 }
 
@@ -227,10 +372,21 @@ function Report(props: {
   const { t, language } = useI18n();
   const words = t.usage;
   const name = useModelName();
+  const cost = useCost();
+  const [editing, setEditing] = useState<string>();
   const { data, whole } = props;
 
   if (data.byMonth.length === 0) return <Empty>{words.empty}</Empty>;
 
+  const { totals } = data;
+  const lacking = data.byModel.filter((row) => !row.price && row.model);
+  const counts = (row: { runs: number; tests: number }) =>
+    fill(words.counts, { runs: count(row.runs, language), tests: count(row.tests, language) });
+  const setPrice = (row: { provider: string; model: string }) => (
+    <Button variant="outline" className="justify-self-start" onClick={() => setEditing(keyOf(row))}>
+      {fill(words.setPriceNamed, { model: row.model })}
+    </Button>
+  );
   return (
     <>
       <Select
@@ -246,75 +402,91 @@ function Report(props: {
         ))}
       </Select>
       <Section title={words.total}>
-        <Tokens of={data.totals} />
-        <p className="text-muted-foreground">
-          {fill(words.counts, {
-            runs: count(data.totals.runs, language),
-            tests: count(data.totals.tests, language),
-          })}
-        </p>
-        <Estimates of={data.totals} />
+        {totals.costs.map(({ currency, amount }) => (
+          <p key={currency} className="text-3xl font-semibold tabular-nums break-words">
+            {cost(amount, currency)}
+          </p>
+        ))}
+        {totals.costs.length > 1 ? <p>{words.notConverted}</p> : null}
+        {totals.unpricedTokens > 0 && totals.costs.length === 0 ? <p>{words.noPrices}</p> : null}
+        {totals.unpricedTokens > 0 && totals.costs.length > 0
+          ? lacking.map((row) => (
+              <p key={keyOf(row)}>{fill(words.incomplete, { model: row.model })}</p>
+            ))
+          : null}
+        {totals.unpricedTokens > 0 ? (
+          props.canPrice ? (
+            <div className="flex flex-wrap gap-2">
+              {lacking.map((row) => (
+                <Fragment key={keyOf(row)}>{setPrice(row)}</Fragment>
+              ))}
+            </div>
+          ) : (
+            <p className="text-muted-foreground">{words.whoPrices}</p>
+          )
+        ) : null}
+        <Tokens of={totals} />
+        <p className="text-muted-foreground">{counts(totals)}</p>
       </Section>
       <Section title={words.byModel}>
-        <Rows>
-          {data.byModel.map((row) => (
-            <Row key={`${row.provider}/${row.model}`} name={name(row)}>
-              <Tokens of={row} />
-              {row.price && row.cost !== null ? (
+        <Breakdown
+          of={words.modelColumn}
+          lines={data.byModel.map((row) => ({
+            ...row,
+            key: keyOf(row),
+            name: name(row),
+            cost:
+              row.price && row.cost !== null ? (
                 <>
-                  <p className="font-semibold tabular-nums">
-                    {fill(words.estimate, {
-                      amount: money(row.cost, row.price.currency, language),
-                    })}
-                  </p>
-                  <p className="text-muted-foreground">
+                  <p className="font-semibold tabular-nums">{cost(row.cost, row.price.currency)}</p>
+                  <p className="text-sm text-muted-foreground">
                     {priceSentence(words.priceUsed, row.price, language)}
                   </p>
                 </>
               ) : (
-                <p className="text-muted-foreground">{words.noPrice}</p>
-              )}
-            </Row>
-          ))}
-        </Rows>
+                <div className="grid gap-1">
+                  <p className="text-muted-foreground">{words.noPrice}</p>
+                  {props.canPrice && row.model ? setPrice(row) : null}
+                </div>
+              ),
+          }))}
+        />
       </Section>
       {whole ? (
         <Section title={words.byWorkspace}>
-          <Rows>
-            {data.byWorkspace.map((row) => (
-              <Row key={row.workspaceId ?? ''} name={row.name ?? words.unknownWorkspace}>
-                <Tokens of={row} />
-                <Estimates of={row} />
-              </Row>
-            ))}
-          </Rows>
+          <Breakdown
+            of={words.workspaceColumn}
+            lines={data.byWorkspace.map((row) => ({
+              ...row,
+              key: row.workspaceId ?? '',
+              name: row.name ?? words.unknownWorkspace,
+              cost: <Estimates of={row} canPrice={props.canPrice} />,
+            }))}
+          />
         </Section>
       ) : null}
       <Section title={words.byMember}>
-        <Rows>
-          {data.byMember.map((row) => (
-            <Row key={row.userId} name={row.name ?? words.removedMember}>
-              <Tokens of={row} />
-              <p className="text-muted-foreground">
-                {fill(words.counts, {
-                  runs: count(row.runs, language),
-                  tests: count(row.tests, language),
-                })}
-              </p>
-              <Estimates of={row} />
-            </Row>
-          ))}
-        </Rows>
+        <Breakdown
+          of={words.memberColumn}
+          lines={data.byMember.map((row) => ({
+            ...row,
+            key: row.userId,
+            name: row.name ?? words.removedMember,
+            detail: counts(row),
+            cost: <Estimates of={row} canPrice={props.canPrice} />,
+          }))}
+        />
       </Section>
       <Section title={words.byMonth}>
-        <Rows>
-          {data.byMonth.map((row) => (
-            <Row key={row.month} name={monthName(row.month, language)}>
-              <Tokens of={row} />
-              <Estimates of={row} />
-            </Row>
-          ))}
-        </Rows>
+        <Breakdown
+          of={words.monthColumn}
+          lines={data.byMonth.map((row) => ({
+            ...row,
+            key: row.month,
+            name: monthName(row.month, language),
+            cost: <Estimates of={row} canPrice={props.canPrice} />,
+          }))}
+        />
       </Section>
       {props.canPrice ? (
         <Section title={words.prices}>
@@ -324,9 +496,11 @@ function Report(props: {
               .filter((model) => model.model)
               .map((model) => (
                 <PriceRow
-                  key={`${model.provider}/${model.model}`}
+                  key={keyOf(model)}
                   organizationId={props.organizationId}
                   model={model}
+                  open={editing === keyOf(model)}
+                  setOpen={(open) => setEditing(open ? keyOf(model) : undefined)}
                   onChanged={props.onChanged}
                 />
               ))}

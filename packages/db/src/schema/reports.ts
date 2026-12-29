@@ -66,6 +66,8 @@ export const reportResults = pgTable(
     columns: text('columns').notNull(),
     rows: text('rows').notNull(),
     truncated: boolean('truncated').notNull(),
+    /** When the query that read these rows ran. Null on copies made before it was kept. */
+    ranAt: moment('ran_at'),
   },
   (table) => [
     primaryKey({ columns: [table.reportId, table.resultId] }),

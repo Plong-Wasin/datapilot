@@ -1,6 +1,6 @@
 import { type Element, isElement, validateProgram } from '@datapilot/answer-ui';
 import { Pencil, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/confirm';
 import { Field } from '@/components/ui/field';
@@ -25,7 +25,10 @@ import { moment } from './dates';
 function Title({
   report,
   onRename,
+  children,
 }: {
+  /** Read first under the title. */
+  children: ReactNode;
   report: Report;
   onRename: (title: string) => Promise<void>;
 }) {
@@ -37,6 +40,7 @@ function Title({
     return (
       <div className="grid justify-items-start gap-2">
         <Heading>{report.title}</Heading>
+        {children}
         {report.canManage ? (
           <Button variant="ghost" onClick={() => setEditing(report.title)}>
             <Pencil aria-hidden />
@@ -89,13 +93,12 @@ function states({ typeName, props }: Element): boolean {
 
 /** A refresh changes the rows and leaves the words as they were written. */
 function Outdated({ report }: { report: Report }) {
-  const { t, language } = useI18n();
+  const { t } = useI18n();
   const checked = report.program ? validateProgram(report.program) : undefined;
   if (!report.refreshedAt || !checked?.ok || !states(checked.root)) return null;
-  const date = moment(report.createdAt, language, report.timeZone);
   return (
     <Notice>
-      <p>{fill(t.reports.outdated, { date })}</p>
+      <p>{t.reports.outdated}</p>
     </Notice>
   );
 }
@@ -119,6 +122,14 @@ function Rows({ place, report }: { place: Place; report: Report }) {
         program={report.program}
         text=""
         timeZone={report.countedIn}
+        download={(resultId, data, kind) => (
+          <DownloadCsv
+            path={reportCsvPath(place, report.id, resultId)}
+            data={data}
+            kind={kind}
+            from="report"
+          />
+        )}
         resultIds={report.results.map((result) => result.resultId)}
         loadResult={async (resultId) => {
           const found = results.get(resultId);
@@ -126,15 +137,6 @@ function Rows({ place, report }: { place: Place; report: Report }) {
           return { ...found, sql: found.sql ?? undefined };
         }}
       />
-      <div className="flex flex-wrap items-start gap-2">
-        {report.results.map((result, at) => (
-          <DownloadCsv
-            key={result.resultId}
-            path={reportCsvPath(place, report.id, result.resultId)}
-            number={report.results.length > 1 ? at + 1 : undefined}
-          />
-        ))}
-      </div>
       {statements.length > 0 ? (
         <details className="rounded-md border border-border">
           <summary className="min-h-11 cursor-pointer content-center px-3 text-primary">
@@ -179,7 +181,10 @@ export function ReportView({
             await renameReport(place, reportId, title);
             await loaded.reload();
           }}
-        />
+        >
+          {report.dataAt ? <p>{fill(words.dataAsOf, { date: date(report.dataAt) })}</p> : null}
+          {!report.canManage && !report.hidden ? <p>{words.askSaver}</p> : null}
+        </Title>
         <div className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
           <p>
             {fill(words.savedBy, {
@@ -218,7 +223,11 @@ export function ReportView({
       ) : null}
       {report.hidden ? (
         <Notice>
-          <p className="font-medium">{words.hidden.title}</p>
+          <p className="font-medium">
+            {report.hidden === 'data_source_removed'
+              ? words.hidden.removedTitle
+              : words.hidden.title}
+          </p>
           <p>{words.hidden[report.hidden]}</p>
         </Notice>
       ) : (
@@ -228,7 +237,7 @@ export function ReportView({
         <div className="flex flex-wrap items-start gap-2 border-t border-border pt-4">
           <Confirm
             label={words.delete}
-            consequence={words.deleteConsequence}
+            consequence={fill(words.deleteConsequence, { title: report.title })}
             confirmLabel={words.deleteConfirm}
             disabled={remove.busy}
             onConfirm={() =>

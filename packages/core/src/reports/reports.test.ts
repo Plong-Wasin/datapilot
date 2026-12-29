@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { queryExecutions, workspaceMembers } from '@datapilot/db';
+import { queryExecutions, queryResults, workspaceMembers } from '@datapilot/db';
 import { eq } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { loadActor } from '../access/load.ts';
@@ -386,4 +386,30 @@ test('a refresh where the second query fails keeps the old rows of both (D-3)', 
     delete from shop.orders where id = 1;
     delete from shop.customers where id = 8;
   `);
+});
+
+test('a report dates its data by when its query ran, not when it was saved', async () => {
+  const at = await world.place();
+  const answer = await at.answer();
+  const day = 24 * 60 * 60 * 1000;
+  const threeDaysAgo = new Date(Date.now() - 3 * day);
+  // The older of the two results shown is the age of the report.
+  await at.deps.db
+    .update(queryResults)
+    .set({ createdAt: threeDaysAgo })
+    .where(eq(queryResults.id, answer.resultIds[1] ?? ''));
+  const { id } = await saveReport(at.deps.db, at.analyst, at.workspaceId, {
+    runId: answer.runId,
+    title: 'x',
+  });
+  const listed = async () =>
+    (await listReports(at.deps.db, at.viewer, at.workspaceId)).find((each) => each.id === id);
+  expect((await read(at, id)).dataAt).toEqual(threeDaysAgo);
+  expect((await listed())?.dataAt).toEqual(threeDaysAgo);
+
+  const before = Date.now();
+  await refreshReport(at.deps, at.analyst, at.workspaceId, id);
+  const after = (await read(at, id)).dataAt;
+  expect(after?.getTime()).toBeGreaterThanOrEqual(before - 1000);
+  expect((await listed())?.dataAt).toEqual(after ?? null);
 });

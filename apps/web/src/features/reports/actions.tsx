@@ -1,53 +1,100 @@
 // What can be done with an answer: keep it as a report, and take its results away as CSV.
-import { Bookmark, Download } from 'lucide-react';
+import { citedResultIds, validateProgram } from '@datapilot/answer-ui';
+import { Bookmark, CircleAlert, Download } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { ErrorText, Notice } from '@/components/ui/states';
+import { Answer, type AnswerProps } from '@/features/answer/answer';
+import type { ResultData } from '@/features/answer/results';
 import { fill, useI18n } from '@/i18n';
+import { ApiError } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
 import { downloadCsv, type Place, resultCsvPath, saveReport } from './api';
 
 const TITLE_LENGTH = 120;
 
-export function DownloadCsv({ path, number }: { path: string; number?: number }) {
-  const { t } = useI18n();
+export type DownloadKind = 'table' | 'chart' | 'data';
+
+/** One result as a file. The label says how many rows the file holds. */
+export function DownloadCsv({
+  path,
+  data,
+  kind,
+  from,
+}: {
+  path: string;
+  data: Pick<ResultData, 'rows' | 'truncated'>;
+  kind: DownloadKind;
+  /** What the rows are read from, which a refusal names. */
+  from: 'result' | 'report';
+}) {
+  const { t, language } = useI18n();
+  const words = t.reports;
   const action = useAction();
+  const count = data.rows.length;
+  const rows = fill(count === 1 ? words.rows.one : words.rows.other, {
+    count: count.toLocaleString(language === 'th' ? 'th-TH' : 'en-GB'),
+  });
+  const label = data.truncated
+    ? words.downloadCut
+    : { table: words.downloadTable, chart: words.downloadChart, data: words.downloadData }[kind];
+  const refused =
+    action.error instanceof ApiError && [403, 404].includes(action.error.status)
+      ? words.downloadRefused[from]
+      : undefined;
   return (
-    <div className="grid justify-items-start gap-1">
+    <div className="grid min-w-0 justify-items-start gap-1">
       <Button
         variant="outline"
+        className="h-auto max-w-full"
         disabled={action.busy}
         onClick={() => void action.run(() => downloadCsv(path))}
       >
         <Download aria-hidden />
-        {number === undefined
-          ? t.reports.download
-          : fill(t.reports.downloadNumbered, { number: String(number) })}
+        {fill(label, { rows })}
       </Button>
-      <ErrorText error={action.error} />
+      {refused ? (
+        <p role="alert" className="flex gap-2 text-destructive">
+          <CircleAlert aria-hidden className="mt-1 size-4 shrink-0" />
+          {refused}
+        </p>
+      ) : (
+        <ErrorText error={action.error} />
+      )}
     </div>
   );
 }
 
-function SaveReport({ place, runId, question }: { place: Place; runId: string; question: string }) {
+function SaveReport({
+  place,
+  runId,
+  question,
+  title,
+  setTitle,
+}: {
+  place: Place;
+  runId: string;
+  question: string;
+  /** The name being written, while the form is open. */
+  title: string | undefined;
+  setTitle: (title: string | undefined) => void;
+}) {
   const { t } = useI18n();
   const words = t.reports;
-  const [title, setTitle] = useState<string>();
   const [saved, setSaved] = useState<string>();
   const action = useAction();
 
   if (saved) {
     return (
-      <p role="status" className="flex min-h-11 flex-wrap items-center gap-x-3">
-        {words.saved}
-        <a
-          className="inline-flex min-h-11 items-center text-primary underline underline-offset-4"
-          href={`/o/${place.organizationId}/w/${place.workspaceId}/reports/${saved}`}
-        >
-          {words.open}
-        </a>
-      </p>
+      <div role="status" className="grid justify-items-start gap-2">
+        <p>{words.saved}</p>
+        <Button asChild variant="outline">
+          <a href={`/o/${place.organizationId}/w/${place.workspaceId}/reports/${saved}`}>
+            {words.open}
+          </a>
+        </Button>
+      </div>
     );
   }
   if (title === undefined) {
@@ -93,29 +140,55 @@ function SaveReport({ place, runId, question }: { place: Place; runId: string; q
   );
 }
 
-/** Under an answer that shows results. */
-export function AnswerActions({
+/**
+ * An answer, with what can be done with it: each result it shows can be taken away as CSV, and
+ * the whole kept as a report. While the report is being named only the form offers anything.
+ */
+export function SavableAnswer({
   place,
   runId,
   question,
-  resultIds,
-}: {
+  offer,
+  ...answer
+}: AnswerProps & {
   place: Place;
   runId: string;
   question: string;
-  resultIds: string[];
+  /** False where the answer can be neither saved nor downloaded. */
+  offer: boolean;
 }) {
-  if (resultIds.length === 0) return null;
+  const [title, setTitle] = useState<string>();
+  // What the answer shows, results of earlier questions included.
+  const checked = answer.program ? validateProgram(answer.program) : null;
+  const offered = offer && checked?.ok === true && citedResultIds(checked.root).length > 0;
   return (
-    <div className="flex flex-wrap items-start gap-2">
-      <SaveReport place={place} runId={runId} question={question} />
-      {resultIds.map((resultId, at) => (
-        <DownloadCsv
-          key={resultId}
-          path={resultCsvPath(place, resultId)}
-          number={resultIds.length > 1 ? at + 1 : undefined}
-        />
-      ))}
-    </div>
+    <>
+      <Answer
+        {...answer}
+        download={
+          offered && title === undefined
+            ? (resultId, data, kind) => (
+                <DownloadCsv
+                  path={resultCsvPath(place, resultId)}
+                  data={data}
+                  kind={kind}
+                  from="result"
+                />
+              )
+            : undefined
+        }
+      />
+      {offered ? (
+        <div className="flex flex-wrap items-start gap-2">
+          <SaveReport
+            place={place}
+            runId={runId}
+            question={question}
+            title={title}
+            setTitle={setTitle}
+          />
+        </div>
+      ) : null}
+    </>
   );
 }

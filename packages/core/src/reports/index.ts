@@ -28,7 +28,7 @@ type Report = typeof reports.$inferSelect;
 type StoredResult = typeof reportResults.$inferSelect;
 
 /** What a report keeps of a result: everything a refresh replaces. */
-type Copy = Pick<StoredResult, 'tables' | 'columns' | 'rows' | 'truncated'>;
+type Copy = Pick<StoredResult, 'tables' | 'columns' | 'rows' | 'truncated' | 'ranAt'>;
 
 const unreadable = () =>
   new AppError(
@@ -163,6 +163,14 @@ async function names(db: Executor, userIds: (string | null)[]) {
   return (id: string | null) => (id === null ? null : (byId.get(id) ?? null));
 }
 
+/** When the data shown was read: the oldest of the results. */
+function dataAt(report: Report, results: StoredResult[]): Date | null {
+  const times = results.map((each) =>
+    (each.ranAt ?? report.refreshedAt ?? report.createdAt).getTime(),
+  );
+  return times.length === 0 ? null : new Date(Math.min(...times));
+}
+
 /** Newest first. No rows: those are read one report at a time. */
 export async function listReports(db: Db, actor: Actor, workspaceId: string) {
   const workspace = await requireWorkspace(db, actor, workspaceId, 'report.view');
@@ -175,14 +183,11 @@ export async function listReports(db: Db, actor: Actor, workspaceId: string) {
     .orderBy(desc(reports.createdAt))
     .limit(200);
   if (found.length === 0) return [];
-  const hidden = await hiddenReports(
+  const results = await storedResults(
     db,
-    found,
-    await storedResults(
-      db,
-      found.map((report) => report.id),
-    ),
+    found.map((report) => report.id),
   );
+  const hidden = await hiddenReports(db, found, results);
   const name = await names(
     db,
     found.map((report) => report.authorUserId),
@@ -193,6 +198,12 @@ export async function listReports(db: Db, actor: Actor, workspaceId: string) {
     authorName: name(report.authorUserId),
     createdAt: report.createdAt,
     refreshedAt: report.refreshedAt,
+    dataAt: hidden.has(report.id)
+      ? null
+      : dataAt(
+          report,
+          results.filter((each) => each.reportId === report.id),
+        ),
     timeZone: workspace.timeZone,
     hidden: hidden.get(report.id) ?? null,
   }));
@@ -224,6 +235,7 @@ export async function getReport(db: Db, actor: Actor, workspaceId: string, repor
     createdAt: report.createdAt,
     refreshedAt: report.refreshedAt,
     refreshedByName: name(report.refreshedByUserId),
+    dataAt: hidden ? null : dataAt(report, results),
     timeZone: workspace.timeZone,
     /** As the answer was counted: a later change of the workspace's zone moves no row. */
     countedIn: report.timeZone,
@@ -321,8 +333,8 @@ async function copyResult(db: Db, actor: Actor, workspaceId: string, resultId: s
     const read = await readResult(db, actor, workspaceId, resultId, { offset: 0, limit: 0 });
     const [stored] = await db.select().from(queryResults).where(eq(queryResults.id, read.resultId));
     if (!stored) return undefined;
-    const { dataSourceId, tables, columns, rows, truncated } = stored;
-    return { dataSourceId, sql: read.sql, tables, columns, rows, truncated };
+    const { dataSourceId, tables, columns, rows, truncated, createdAt: ranAt } = stored;
+    return { dataSourceId, sql: read.sql, tables, columns, rows, truncated, ranAt };
   } catch (error) {
     if (error instanceof AppError && error.status === 404) return undefined;
     throw error;
@@ -411,8 +423,8 @@ export async function refreshReport(
       const reason = done.error?.message ?? 'The new rows could not be read.';
       throw new AppError(422, 'REFRESH_FAILED', `Nothing was changed. ${reason}`);
     }
-    const { tables, columns, rows, truncated } = copy;
-    fresh.push({ resultId: result.resultId, copy: { tables, columns, rows, truncated } });
+    const { tables, columns, rows, truncated, ranAt } = copy;
+    fresh.push({ resultId: result.resultId, copy: { tables, columns, rows, truncated, ranAt } });
   }
   return changeReport(db, actor, workspaceId, reportId, 'report.refreshed', async (tx, current) => {
     for (const { resultId, copy } of fresh) {

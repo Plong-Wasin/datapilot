@@ -6,6 +6,7 @@ import {
   createDataSource,
   createOrganization,
   createWorkspace,
+  deleteDataSource,
   executeQuery,
   loadActor,
   requestSync,
@@ -13,15 +14,18 @@ import {
   saveReport,
   setAllowedTables,
 } from '@datapilot/core';
-import { organizationMembers, workspaceMembers } from '@datapilot/db';
+import { dataSources, organizationMembers, queryResults, workspaceMembers } from '@datapilot/db';
 import { createAgentRun, createConversation } from '@datapilot/db/testing';
+import { eq } from 'drizzle-orm';
 import type { ReactNode } from 'react';
-import { I18nProvider } from '../../i18n';
+import { fill, I18nProvider } from '../../i18n';
 import { en } from '../../i18n/en';
 import { startApi } from '../../test/api';
 import { dataDeps } from '../../test/data-deps';
 import { cleanup, fireEvent, render, screen, waitFor } from '../../test/dom';
-import { AnswerActions } from './actions';
+import { loadResult } from '../conversations/api';
+import { SavableAnswer } from './actions';
+import { moment } from './dates';
 import { ReportList } from './list';
 import { ReportView } from './report';
 
@@ -46,7 +50,7 @@ const press = async (name: string) =>
   fireEvent.click(await screen.findByRole('button', { name }, { timeout: 8000 }));
 
 /** A workspace with an answered question of its analyst, who is signed in. */
-async function answered(said?: string) {
+async function answered(said?: string, program?: (resultId: string) => string) {
   const { db } = api.database;
   const data = dataDeps(api.database, { allow: ['127.0.0.1/32'] }).data;
   const owner = await api.signIn('Olan Owner');
@@ -103,8 +107,13 @@ async function answered(said?: string) {
     actor,
     workspaceId,
     source.id,
-    'select name from shop.customers order by id',
+    'select id, name from shop.customers order by id',
   );
+  const answer = program
+    ? program(resultId ?? '')
+    : said
+      ? `root = Stack([note, rows])\nnote = Text("${said}")\nrows = DataTable("${resultId}")`
+      : `root = Stack([rows])\nrows = DataTable("${resultId}")`;
   const conversation = await createConversation(db, {
     organizationId,
     workspaceId,
@@ -113,9 +122,7 @@ async function answered(said?: string) {
   const run = await createAgentRun(db, conversation, {
     status: 'completed',
     question: 'Who buys from us?',
-    answer: said
-      ? `root = Stack([note, rows])\nnote = Text("${said}")\nrows = DataTable("${resultId}")`
-      : `root = Stack([rows])\nrows = DataTable("${resultId}")`,
+    answer,
   });
   const place = { organizationId, workspaceId };
   const save = () => saveReport(db, actor, workspaceId, { runId: run.id, title: 'ลูกค้าของเรา' });
@@ -128,11 +135,29 @@ const view = (
   onDeleted = () => {},
 ) => show(<ReportView place={place} reportId={reportId} onDeleted={onDeleted} />);
 
-test('saving says who will see the rows, and leads to the report', async () => {
-  const { place, run, resultId } = await answered();
+type Answered = Awaited<ReturnType<typeof answered>>;
+
+/** The answer as the conversation shows it, with what can be done with it. */
+const offer = ({ place, run, resultId }: Answered) =>
   show(
-    <AnswerActions place={place} runId={run.id} question={run.question} resultIds={[resultId]} />,
+    <SavableAnswer
+      offer
+      place={place}
+      runId={run.id}
+      question={run.question}
+      program={run.answer}
+      text=""
+      resultIds={[resultId]}
+      loadResult={(id) => loadResult(place, id)}
+    />,
   );
+const rowsInFile = (rows: string) => fill(words.downloadTable, { rows });
+const TABLE = rowsInFile(fill(words.rows.other, { count: '2' }));
+const downloads = () => screen.queryAllByRole('button', { name: /CSV/ });
+
+test('saving says who will see the rows, and leads to the report', async () => {
+  const at = await answered();
+  offer(at);
   await press(words.save);
   await see(words.shares);
   const title = screen.getByLabelText(words.name) as HTMLInputElement;
@@ -141,24 +166,101 @@ test('saving says who will see the rows, and leads to the report', async () => {
   await see(words.saved);
   const link = screen.getByRole('link', { name: words.open });
   expect(link.getAttribute('href')).toStartWith(
-    `/o/${place.organizationId}/w/${place.workspaceId}/reports/`,
+    `/o/${at.place.organizationId}/w/${at.place.workspaceId}/reports/`,
   );
 });
 
+test('the downloads are out of the way while the save form is open', async () => {
+  offer(await answered());
+  await screen.findByRole('button', { name: TABLE }, { timeout: 8000 });
+  await press(words.save);
+  expect(downloads()).toHaveLength(0);
+  await press(en.app.cancel);
+  expect(downloads()).toHaveLength(1);
+});
+
 test('an export that is refused says why instead of saving a file', async () => {
-  const { place, run, resultId, allow } = await answered();
+  const at = await answered();
   const clicked = spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-  show(
-    <AnswerActions place={place} runId={run.id} question={run.question} resultIds={[resultId]} />,
-  );
-  await press(words.download);
+  offer(at);
+  await press(TABLE);
   await waitFor(() => expect(clicked).toHaveBeenCalledTimes(1));
-  await allow([]);
-  await press(words.download);
-  await see(en.errors.NOT_FOUND);
+  await at.allow([]);
+  await press(TABLE);
+  await see(words.downloadRefused.result);
   expect(clicked).toHaveBeenCalledTimes(1);
   clicked.mockRestore();
 });
+
+test('a download says how many rows the file holds, and when they are only the first', async () => {
+  const at = await answered();
+  offer(at);
+  await screen.findByRole('button', { name: TABLE }, { timeout: 8000 });
+  cleanup();
+  await api.database.db
+    .update(queryResults)
+    .set({ truncated: true })
+    .where(eq(queryResults.id, at.resultId));
+  offer(at);
+  const cut = fill(words.downloadCut, { rows: fill(words.rows.other, { count: '2' }) });
+  await screen.findByRole('button', { name: cut }, { timeout: 8000 });
+  expect(downloads()).toHaveLength(1);
+});
+
+test('a chart carries its own download under it, once, though a table repeats its rows', async () => {
+  offer(
+    await answered(undefined, (id) =>
+      [
+        'root = Stack([bar, rows])',
+        `bar = Chart("bar", "${id}", "name", ["id"], "Buyers")`,
+        `rows = DataTable("${id}")`,
+      ].join('\n'),
+    ),
+  );
+  const name = fill(words.downloadChart, { rows: fill(words.rows.other, { count: '2' }) });
+  const found = await screen.findByRole('button', { name }, { timeout: 8000 });
+  const chart = screen.getByRole('figure');
+  expect(chart.compareDocumentPosition(found) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(downloads()).toHaveLength(1);
+});
+
+test('a result shown only as a single number can still be downloaded', async () => {
+  offer(
+    await answered(
+      undefined,
+      (id) => `root = Stack([m])\nm = MetricCard("Buyer", "${id}", "id", 0)`,
+    ),
+  );
+  const name = fill(words.downloadData, { rows: fill(words.rows.other, { count: '2' }) });
+  await screen.findByRole('button', { name }, { timeout: 8000 });
+});
+
+test('a report saved from an answer of three days ago says the data is three days old; after a refresh it says now', async () => {
+  const at = await answered();
+  const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+  await api.database.db
+    .update(queryResults)
+    .set({ createdAt: threeDaysAgo })
+    .where(eq(queryResults.id, at.resultId));
+  const { id } = await at.save();
+  const asOf = (when: Date) =>
+    fill(words.dataAsOf, { date: moment(when.toISOString(), 'en', 'UTC') });
+  view(at.place, id);
+  await see(asOf(threeDaysAgo));
+  cleanup();
+  show(<ReportList place={at.place} canAsk />);
+  await see(asOf(threeDaysAgo));
+  cleanup();
+  view(at.place, id);
+  await press(words.refresh);
+  // Not the node itself: printing one on each miss takes longer than the refresh.
+  await waitFor(() => expect(screen.queryByText(asOf(threeDaysAgo)) === null).toBe(true), {
+    timeout: 8000,
+  });
+  // The minute may turn between the refresh and this line.
+  const now = new Set([new Date(), new Date(Date.now() - 60_000)].map(asOf));
+  expect([...now].flatMap((line) => screen.queryAllByText(line))).toHaveLength(1);
+}, 30_000);
 
 test('a viewer reads the rows and can download them, and can change nothing', async () => {
   const { place, viewer, save } = await answered();
@@ -167,7 +269,8 @@ test('a viewer reads the rows and can download them, and can change nothing', as
   view(place, id);
   await see('Ann');
   await see('Saved by Ann Analyst');
-  expect(button(words.download)).not.toBeNull();
+  await see(words.askSaver);
+  await screen.findByRole('button', { name: TABLE }, { timeout: 8000 });
   for (const name of [words.refresh, words.rename, words.delete]) expect(button(name)).toBeNull();
   expect(screen.queryByText('select name from', { exact: false })).toBeNull();
 });
@@ -182,6 +285,7 @@ test('the author refreshes, renames and deletes, and the screen says who refresh
   });
   await see('Ann');
   expect(screen.queryByText('Zed')).toBeNull();
+  expect(screen.queryByText(words.askSaver)).toBeNull();
   await press(words.refresh);
   await see('Zed');
   await see('Refreshed by Ann Analyst');
@@ -190,7 +294,7 @@ test('the author refreshes, renames and deletes, and the screen says who refresh
   await press(en.app.save);
   await screen.findByRole('heading', { name: 'Buyers' });
   await press(words.delete);
-  await see(words.deleteConsequence);
+  await see(fill(words.deleteConsequence, { title: 'Buyers' }));
   await press(words.deleteConfirm);
   await waitFor(() => expect(deleted).toBe(true));
   cleanup();
@@ -199,8 +303,8 @@ test('the author refreshes, renames and deletes, and the screen says who refresh
   await customer.admin.query('delete from shop.customers where id = 9');
 });
 
-/** The notice about words written before a refresh, without the date it names. */
-const OUTDATED = words.outdated.split('{date}')[0] ?? '';
+/** The notice about words written before a refresh. */
+const OUTDATED = words.outdated;
 
 test('every role is told after a refresh, not before, that the words are older than the rows', async () => {
   const { place, owner, admin, analyst, viewer, save } = await answered('Three buy from us.');
@@ -242,8 +346,24 @@ test('a report of a closed table keeps its title and says why its rows are gone'
   await screen.findByRole('heading', { name: 'ลูกค้าของเรา' });
   await see(words.hidden.table_not_allowed);
   expect(screen.queryByText('Ann', { exact: true })).toBeNull();
-  expect(button(words.download)).toBeNull();
+  expect(downloads()).toHaveLength(0);
   cleanup();
   show(<ReportList place={place} canAsk={false} />);
   await see(words.badge);
+});
+
+test('a report whose data source was deleted says so, and whom to ask', async () => {
+  const { place, viewer, owner, save } = await answered();
+  const { id } = await save();
+  const { db } = api.database;
+  const actor = await loadActor(db, owner.userId, place.organizationId);
+  const [source] = await db
+    .select()
+    .from(dataSources)
+    .where(eq(dataSources.workspaceId, place.workspaceId));
+  await deleteDataSource(db, actor, place.workspaceId, source?.id ?? '');
+  api.as(viewer);
+  view(place, id);
+  await see(words.hidden.removedTitle);
+  await see(words.hidden.data_source_removed);
 });
