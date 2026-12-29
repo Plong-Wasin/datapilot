@@ -2,7 +2,8 @@
 import { randomUUID } from 'node:crypto';
 import { ModelError } from '@datapilot/ai';
 import type { SchemaObject } from '@datapilot/connectors';
-import { knowledgeDiscoveries } from '@datapilot/db';
+import type { DiscoveryLanguage } from '@datapilot/contracts';
+import { knowledgeDiscoveries, user } from '@datapilot/db';
 import { and, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { notFound, parseId } from '../access/errors.ts';
@@ -16,6 +17,7 @@ import { type ProposalContent, proposeKnowledge } from '../knowledge/propose.ts'
 import { requireScope } from '../knowledge/read.ts';
 import { inferRelationships } from './infer.ts';
 import { askModel, type Described, readAnswer } from './model.ts';
+import { FIXED } from './text.ts';
 
 export type DiscoveryLimits = {
   maxTables: number;
@@ -50,6 +52,7 @@ export type DiscoveryDeps = DataDeps & {
 export type DiscoveryQueue = { enqueue: (discoveryId: string) => Promise<void> };
 
 export type DiscoveryProgress = {
+  language: DiscoveryLanguage;
   tables: number;
   modelCalls: number;
   proposed: number;
@@ -156,6 +159,7 @@ export async function requestDiscovery(
   actor: Actor,
   workspaceId: string,
   dataSourceId: string,
+  language: DiscoveryLanguage = 'en',
 ) {
   const source = await writable(deps.db, actor, workspaceId, dataSourceId);
   await tablesOf(deps.db, source.id);
@@ -170,6 +174,7 @@ export async function requestDiscovery(
         workspaceId: source.workspaceId,
         dataSourceId: source.id,
         requestedByUserId: current.userId,
+        progress: { language },
       });
       await recordAudit(tx, current, {
         action: 'knowledge_discovery.started',
@@ -227,12 +232,19 @@ export async function listDiscoveries(
       createdAt: knowledgeDiscoveries.createdAt,
       startedAt: knowledgeDiscoveries.startedAt,
       finishedAt: knowledgeDiscoveries.finishedAt,
+      requestedByUserId: knowledgeDiscoveries.requestedByUserId,
+      requestedByName: user.name,
     })
     .from(knowledgeDiscoveries)
+    .leftJoin(user, eq(user.id, knowledgeDiscoveries.requestedByUserId))
     .where(eq(knowledgeDiscoveries.dataSourceId, source.id))
     .orderBy(desc(knowledgeDiscoveries.createdAt))
     .limit(20);
-  return rows.map((row) => ({ ...row, progress: row.progress as Partial<DiscoveryProgress> }));
+  return rows.map(({ requestedByUserId, ...row }) => ({
+    ...row,
+    mine: requestedByUserId === actor.userId,
+    progress: row.progress as Partial<DiscoveryProgress>,
+  }));
 }
 
 /** Its worker sees this at its next report, and stops. What was already proposed stays. */
@@ -305,11 +317,11 @@ type Candidate = {
   proposal: ProposalContent & { type: 'relationship' | 'table' | 'term' };
 };
 
-const relationships = (tables: SchemaObject[]): Candidate[] =>
+const relationships = (tables: SchemaObject[], language: DiscoveryLanguage): Candidate[] =>
   inferRelationships(tables).map(({ from, to, named, score }) => {
     const column = `${from.schema}.${from.table}.${from.columns[0]}`;
     const key = `${to.schema}.${to.table}.${to.columns[0]}`;
-    const reason = `"${column}" has the name and type of the primary key "${key}", and no foreign key declares it.`;
+    const reason = FIXED[language].inferred(column, key);
     return {
       rank: score >= 3 ? 5 : 2,
       proposal: {
@@ -325,14 +337,17 @@ const relationships = (tables: SchemaObject[]): Candidate[] =>
 
 const RANK = { table: 4, term: 3, column: 1 } as const;
 
-const described = ({ kind, title, body, references }: Described): Candidate => ({
+const described = (
+  { kind, title, body, references }: Described,
+  language: DiscoveryLanguage,
+): Candidate => ({
   rank: RANK[kind],
   proposal: {
     type: kind === 'term' ? 'term' : 'table',
     title,
     body,
     references,
-    reason: 'Written by a model from the names, types and comments of the schema.',
+    reason: FIXED[language].described,
     confidence: 'low',
   },
 });
@@ -357,7 +372,9 @@ export async function runDiscovery(
     eq(knowledgeDiscoveries.id, found.id),
     eq(knowledgeDiscoveries.claim, found.claim),
   );
+  const language = (found.progress as Partial<DiscoveryProgress>).language ?? 'en';
   const progress: DiscoveryProgress = {
+    language,
     tables: 0,
     modelCalls: 0,
     proposed: 0,
@@ -418,7 +435,7 @@ export async function runDiscovery(
     progress.tables = tables.length;
     if (allowed.length > tables.length) progress.stoppedBy = 'tables';
 
-    const candidates = relationships(tables);
+    const candidates = relationships(tables, language);
     const model = tables.length > 0 ? await chosenModel(deps, actor, workspaceId) : undefined;
     let tokens = 0;
     let modelFailure: ModelError | undefined;
@@ -436,7 +453,7 @@ export async function runDiscovery(
       progress.modelCalls += 1;
       let text: string;
       try {
-        text = await askModel(model, asked, abort, async (input, output) => {
+        text = await askModel(model, asked, language, abort, async (input, output) => {
           tokens += input + output;
           const used = model.used();
           await db
@@ -459,7 +476,7 @@ export async function runDiscovery(
       if (abort.signal.aborted) break;
       const read = readAnswer(text, asked);
       progress.dropped += read.dropped;
-      candidates.push(...read.found.map(described));
+      candidates.push(...read.found.map((each) => described(each, language)));
     }
 
     candidates.sort((a, b) => b.rank - a.rank);

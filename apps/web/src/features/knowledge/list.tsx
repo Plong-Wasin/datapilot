@@ -5,6 +5,7 @@ import { Empty, LoadFailure, Loading, Page, Rows } from '@/components/ui/states'
 import { fill, useI18n } from '@/i18n';
 import { useLoad } from '@/lib/use-load';
 import { type Access, type Entry, listItems, type Place } from './api';
+import { Disagreements } from './disagreements';
 import type { Nav } from './nav';
 import { Flag, useTrust, useWhere } from './parts';
 
@@ -104,7 +105,16 @@ export function KnowledgeList({
           {access.write ? k.empty : k.emptyReader}
         </Empty>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid min-w-0 gap-4">
+          {place.workspaceId ? (
+            <Disagreements
+              place={{ ...place, workspaceId: place.workspaceId }}
+              access={access}
+              nav={nav}
+              revision={entries.map((entry) => `${entry.approvedVersionId}${entry.state}`).join()}
+              onSettled={loaded.reload}
+            />
+          ) : null}
           {access.write ? (
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
               {nav.link({ screen: 'new', place }, k.writeNew, 'primary')}
@@ -115,6 +125,7 @@ export function KnowledgeList({
                     'outline',
                   )
                 : feedback}
+              {discovery}
             </div>
           ) : null}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -161,7 +172,12 @@ export function KnowledgeList({
               {found.map((entry) => (
                 <li key={entry.id}>
                   {nav.link(
-                    { screen: 'item', place: placeOf(entry, place), itemId: entry.id },
+                    {
+                      screen: 'item',
+                      place: placeOf(entry, place),
+                      itemId: entry.id,
+                      within: entry.workspaceId ? undefined : place.workspaceId,
+                    },
                     <>
                       <span className="font-semibold [overflow-wrap:anywhere]">{entry.title}</span>
                       <span className="flex flex-wrap gap-x-4 text-sm text-muted-foreground">
