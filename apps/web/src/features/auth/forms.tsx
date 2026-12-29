@@ -51,7 +51,7 @@ export function SignUpForm({ onDone, email }: Props) {
         name="password"
         type="password"
         label={t.auth.password}
-        hint={t.auth.passwordHint}
+        hint={errors.password ? undefined : t.auth.passwordHint}
         autoComplete="new-password"
         required
         error={errors.password}

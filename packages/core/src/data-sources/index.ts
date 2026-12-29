@@ -32,7 +32,13 @@ function details(source: DataSource) {
 }
 
 /** What someone who may only query sees: nothing about the connection. */
-const summary = ({ id, name, type, status }: DataSource) => ({ id, name, type, status });
+const summary = ({ id, name, type, status, sample }: DataSource) => ({
+  id,
+  name,
+  type,
+  status,
+  sample,
+});
 
 const inWorkspace = (actor: Actor, workspaceId: string) =>
   and(
@@ -97,17 +103,24 @@ export function createDataSource(
   actor: Actor,
   workspaceId: string,
   input: DataSourceInput,
+  /** Set only by the server, for the sample it connects itself: a request cannot reach it. */
+  origin: { sample?: boolean } = {},
 ) {
   return changeOrganization(deps.db, actor, async (tx, current) => {
     const workspace = await requireWorkspace(tx, current, workspaceId, 'datasource.manage');
     const id = randomUUID();
-    const { password, ...fields } = input;
+    const {
+      password,
+      sample: _ignored,
+      ...fields
+    } = input as DataSourceInput & { sample?: unknown };
     const [source] = await tx
       .insert(dataSources)
       .values({
         ...fields,
         id,
         ca: fields.ca || null,
+        sample: origin.sample === true,
         organizationId: current.organizationId,
         workspaceId: workspace.id,
         passwordCiphertext: encryptSecret(deps.keyring, password, secretContext(id)),
@@ -136,7 +149,13 @@ export function updateDataSource(
 ) {
   return changeOrganization(deps.db, actor, async (tx, current) => {
     const source = await requireDataSource(tx, current, workspaceId, id, 'datasource.manage');
-    const { password, ...fields } = input;
+    const {
+      password,
+      sample: _ignored,
+      ...fields
+    } = input as DataSourceUpdateInput & {
+      sample?: unknown;
+    };
     const ca = fields.ca === undefined ? undefined : fields.ca || null;
     const next = { ...fields, ca };
     const changed = (Object.keys(next) as (keyof typeof next)[]).filter(
@@ -162,6 +181,8 @@ export function updateDataSource(
           : {}),
         ...(reconnects
           ? {
+              // Other connection details: this is no longer known to be the made-up data.
+              sample: false,
               revision: source.revision + 1,
               status: 'untested' as const,
               testedAt: null,

@@ -1,4 +1,5 @@
 import { ORGANIZATION_ROLES, type OrganizationRole } from '@datapilot/contracts';
+import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/confirm';
 import { ErrorText, Rows } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
@@ -62,7 +63,8 @@ export function OrganizationMemberList(props: {
                 />
               ) : (
                 <div className="grid w-full content-start gap-1 sm:w-64">
-                  <p>{t.roles[member.role]}</p>
+                  {/* As tall and as inset as the role selects beside it. */}
+                  <p className="flex min-h-11 items-center px-3">{t.roles[member.role]}</p>
                   <p className="text-sm text-muted-foreground">
                     {t.roleHelp.organization[member.role]}
                   </p>
@@ -85,7 +87,17 @@ export function OrganizationMemberList(props: {
                     })
                   }
                 />
-              ) : null}
+              ) : (
+                // Holds the place of Remove, so that the roles line up.
+                <Button
+                  variant="ghost"
+                  className="invisible max-sm:hidden"
+                  aria-hidden
+                  tabIndex={-1}
+                >
+                  {t.members.remove}
+                </Button>
+              )}
             </li>
           );
         })}

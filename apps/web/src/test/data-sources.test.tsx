@@ -14,7 +14,7 @@ import { sourcesApi } from '../features/data-sources/api';
 import { ConnectSource } from '../features/data-sources/connect';
 import { SourceDetail } from '../features/data-sources/detail';
 import { SourceList } from '../features/data-sources/overview';
-import { readOnlySql } from '../features/data-sources/readonly-sql';
+import { grantedSchemas, readOnlySql } from '../features/data-sources/readonly-sql';
 import { SampleOffer } from '../features/data-sources/sample';
 import { SetupSource } from '../features/data-sources/setup';
 import { I18nProvider } from '../i18n';
@@ -180,30 +180,70 @@ describe('connecting', () => {
     await waitFor(() => expect(allowed).toBe(1));
   });
 
-  test('the suggested SQL makes a user that cannot write', async () => {
-    const sql = readOnlySql('postgresql', customer.name)
-      .replace("'<choose a password>'", "'Reader_pass1'")
-      .replaceAll('datapilot_reader', `${customer.name}_ro`)
-      .replaceAll('SCHEMA public', 'SCHEMA shop');
-    await customer.admin.query(sql);
-    try {
-      const { place } = await workspace();
-      const { tls, ca, ...settings } = customer.settings;
+  test('the suggested SQL covers schemas outside public, and its user reads but cannot write', async () => {
+    await customer.admin.query(`
+      create schema "Sales Data";
+      create table "Sales Data".deals (id int);
+      insert into "Sales Data".deals values (7);
+    `);
+    const writer = await customer.login(['grant insert on shop.customers to {role}']);
+    const { place } = await workspace();
+    const { tls, ca, ...settings } = customer.settings;
+    const test = async (user: string, password: string) => {
       const result = await call(
         sourcesApi(place)['data-sources'].test.post({
           ...settings,
-          user: `${customer.name}_ro`,
-          password: 'Reader_pass1',
+          user,
+          password,
           type: 'postgresql',
           tls: 'off',
         }),
       );
-      expect(result).toMatchObject({ ok: true, canWrite: false });
-    } finally {
-      await customer.admin.query(
-        `drop owned by ${customer.name}_ro; drop role ${customer.name}_ro`,
+      if (!result.ok) throw new Error(result.code);
+      return result;
+    };
+    const found = await test(writer.user, writer.password);
+    const granted = grantedSchemas([], found.writePrivileges);
+    expect(granted).toEqual({ schemas: ['shop'], source: 'findings' });
+
+    // As after a sync, when every schema is known.
+    const { schemas } = grantedSchemas(['shop', 'Sales Data'], found.writePrivileges);
+    const user = `${customer.name}_ro`;
+    await customer.admin.query(
+      readOnlySql('postgresql', customer.name, schemas)
+        .replace("'<choose a password>'", "'Reader_pass1'")
+        .replaceAll('datapilot_reader', user),
+    );
+    try {
+      expect((await test(user, 'Reader_pass1')).writePrivileges).toEqual([]);
+      const connector = createConnector(
+        'postgresql',
+        { ...customer.settings, user, password: 'Reader_pass1' },
+        { network: { allow: ['127.0.0.1/32'] } },
       );
+      try {
+        const read = await connector.runQuery(
+          'SELECT (SELECT count(*) FROM shop.customers), id FROM "Sales Data".deals',
+        );
+        expect(read.rows).toHaveLength(1);
+      } finally {
+        await connector.close();
+      }
+    } finally {
+      await customer.admin.query(`drop owned by ${user}; drop role ${user}`);
+      await customer.admin.query('drop schema "Sales Data" cascade');
     }
+  });
+
+  test('a schema is read from a finding however the database quoted it', () => {
+    const findings = [
+      { kind: 'table_grant', object: '"My.Schema ""x""".orders' },
+      { kind: 'schema_create', object: 'reports' },
+      { kind: 'database_create', object: 'shop_db' },
+      { kind: 'superuser', object: null },
+    ];
+    expect(grantedSchemas([], findings).schemas).toEqual(['My.Schema "x"', 'reports']);
+    expect(grantedSchemas()).toEqual({ schemas: ['public'], source: 'unknown' });
   });
 });
 
@@ -246,7 +286,7 @@ describe('a data source', () => {
     await see(words.query.help);
     type(words.query.sql, 'SELECT name FROM shop.customers ORDER BY id');
     press(words.query.run);
-    await see(words.query.truncated);
+    await see(words.query.truncated.replace('{shown}', '1'));
     expect(screen.getByRole('cell', { name: 'Ann' })).not.toBeNull();
     expect(screen.queryByRole('cell', { name: 'Bo' })).toBeNull();
   });
@@ -273,7 +313,7 @@ describe('a data source', () => {
           {...access}
           owners={[]}
           connectLink={<a href="/new">{words.connect}</a>}
-          sourceLink={(_, name) => <a href="/source">{name}</a>}
+          sourceLink={(_, row) => <a href="/source">{row}</a>}
         />
         {detail(place, id, access.manage)}
       </>,
@@ -302,7 +342,7 @@ describe('a data source', () => {
         query
         owners={[{ name: 'Ada', email: 'ada@test.local' }]}
         connectLink={<a href="/new">{words.connect}</a>}
-        sourceLink={(_, name) => name}
+        sourceLink={(_, row) => row}
       />,
     );
     await see(words.emptyOther);
@@ -333,7 +373,7 @@ describe('the workspace notice about reading data', () => {
   });
 });
 
-test('the SQL Server read-only SQL makes a login that can write nothing', async () => {
+test('the SQL Server read-only SQL reads a table outside dbo and can write nothing', async () => {
   const fixture = await createSqlServerFixture();
   const login = `${fixture.name}_ro`;
   try {

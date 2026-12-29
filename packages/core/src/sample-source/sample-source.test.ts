@@ -30,7 +30,12 @@ test('saves, tests, syncs and allows every table of the sample, as any data sour
 
   expect(done.ready).toBe(true);
   const [saved] = await deps.db.select().from(dataSources).where(eq(dataSources.id, done.id));
-  expect(saved).toMatchObject({ status: 'ready', modelSharing: 'schema_and_results', tls: 'off' });
+  expect(saved).toMatchObject({
+    status: 'ready',
+    modelSharing: 'schema_and_results',
+    tls: 'off',
+    sample: true,
+  });
   expect(saved?.passwordCiphertext).not.toContain('Reader_pass1');
   const tables = await listAllowedTables(deps.db, at.admin, at.workspaceId, done.id);
   expect(tables.map((each) => each.name).sort()).toEqual(['big_orders', 'customers', 'orders']);

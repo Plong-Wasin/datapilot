@@ -104,7 +104,14 @@ export function ConnectionFields(props: {
         ))}
       </Select>
       {tls === 'verify' ? null : <Notice>{words.tlsWarning}</Notice>}
-      <TextArea name="ca" label={words.ca} hint={words.caHint} defaultValue={initial.ca} />
+      {tls === 'off' ? null : (
+        <details open={initial.ca !== ''}>
+          <summary className="flex min-h-11 cursor-pointer items-center font-medium">
+            {words.advanced}
+          </summary>
+          <TextArea name="ca" label={words.ca} hint={words.caHint} defaultValue={initial.ca} />
+        </details>
+      )}
     </>
   );
 }

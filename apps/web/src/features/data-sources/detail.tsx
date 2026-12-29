@@ -59,30 +59,45 @@ export function SourceDetail(
   if (!data) return <Loading />;
   const { source, tables, managed } = data;
   const first = tables[0];
+  const connection = managed ? (
+    <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_1fr] [&_dd]:break-all [&_dt]:text-muted-foreground">
+      <dt>{words.server}</dt>
+      <dd>
+        {managed.details.host}:{managed.details.port}
+      </dd>
+      <dt>{words.database}</dt>
+      <dd>{managed.details.database}</dd>
+      <dt>{words.user}</dt>
+      <dd>{managed.details.user}</dd>
+      <dt>{words.tls}</dt>
+      <dd>{t.dataSources.form.tlsModes[managed.details.tls]}</dd>
+      <dt>{words.sharing}</dt>
+      <dd>{t.dataSources.sharing[managed.details.modelSharing]}</dd>
+    </dl>
+  ) : null;
 
   return (
     <Page title={source.name}>
-      <p>
-        {t.dataSources.types[source.type]} · <StatusText status={source.status} />
-      </p>
+      <div className="grid gap-2">
+        <p>
+          {t.dataSources.types[source.type]} · <StatusText status={source.status} />
+        </p>
+        {source.sample ? <Notice>{t.dataSources.sample.madeUp}</Notice> : null}
+      </div>
 
       {managed ? (
         <Section title={words.connection}>
-          <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[max-content_1fr] [&_dd]:break-all [&_dt]:text-muted-foreground">
-            <dt>{words.server}</dt>
-            <dd>
-              {managed.details.host}:{managed.details.port}
-            </dd>
-            <dt>{words.database}</dt>
-            <dd>{managed.details.database}</dd>
-            <dt>{words.user}</dt>
-            <dd>{managed.details.user}</dd>
-            <dt>{words.tls}</dt>
-            <dd>{t.dataSources.form.tlsModes[managed.details.tls]}</dd>
-            <dt>{words.sharing}</dt>
-            <dd>{t.dataSources.sharing[managed.details.modelSharing]}</dd>
-          </dl>
-          {managed.details.tls === 'verify' ? null : (
+          {source.sample ? (
+            <details>
+              <summary className="flex min-h-11 cursor-pointer items-center underline">
+                {words.details}
+              </summary>
+              {connection}
+            </details>
+          ) : (
+            connection
+          )}
+          {source.sample || managed.details.tls === 'verify' ? null : (
             <Notice>{t.dataSources.form.tlsWarning}</Notice>
           )}
           {tables.length === 0 ? (
@@ -117,7 +132,7 @@ export function SourceDetail(
             >
               {words.sync}
             </Button>
-            {props.editLink}
+            {source.sample ? null : props.editLink}
             <Confirm
               label={words.delete}
               consequence={words.deleteConsequence}
@@ -133,7 +148,12 @@ export function SourceDetail(
           </div>
           <ErrorText error={action.error} />
           {tested ? (
-            <TestOutcome result={tested} type={source.type} database={managed.details.database} />
+            <TestOutcome
+              result={tested}
+              type={source.type}
+              database={managed.details.database}
+              schemas={managed.schema?.tables.map((table) => table.schema)}
+            />
           ) : null}
         </Section>
       ) : null}

@@ -6,7 +6,7 @@ import { call } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
 import { type Execution, type Place, sourceApi, sourcesApi } from './api';
 import { Code, Failure, TextArea } from './controls';
-import { reasonText } from './reasons';
+import { Reason } from './reason';
 
 type Value = string | number | boolean | null;
 type Shown = {
@@ -82,7 +82,7 @@ export function QueryBox(props: Place & { dataSourceId: string; example?: string
           <Code label={words.ran}>{shown.sql}</Code>
           {report.error ? (
             <Failure title={report.outcome === 'refused' ? words.refused : words.failed}>
-              <p>{reasonText(t, report.error.code, report.error.message)}</p>
+              <Reason code={report.error.code} message={report.error.message} />
             </Failure>
           ) : (
             <p role="status">
@@ -92,7 +92,9 @@ export function QueryBox(props: Place & { dataSourceId: string; example?: string
               })}
             </p>
           )}
-          {report.truncated ? <Notice>{words.truncated}</Notice> : null}
+          {report.truncated ? (
+            <Notice>{fill(words.truncated, { shown: String(shown.rows.length) })}</Notice>
+          ) : null}
           {report.outcome === 'succeeded' && shown.total === 0 ? (
             <Empty>{words.noRows}</Empty>
           ) : null}
