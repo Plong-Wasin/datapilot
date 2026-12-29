@@ -3,6 +3,7 @@ import { createSqlServerConnector } from './sqlserver/index.ts';
 import type { Connector, ConnectorOptions, ConnectorSettings } from './types.ts';
 
 export * from './errors.ts';
+export * from './guard/index.ts';
 export * from './network.ts';
 export type * from './types.ts';
 

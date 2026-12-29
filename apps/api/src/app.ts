@@ -1,5 +1,10 @@
 import { AppError, type Logger } from '@datapilot/core';
 import { Elysia } from 'elysia';
+import { authRoutes, type IdentityDeps } from './auth/plugin.ts';
+import { auditRoutes } from './routes/audit/index.ts';
+import { invitationRoutes } from './routes/invitations/index.ts';
+import { organizationRoutes } from './routes/organizations/index.ts';
+import { workspaceRoutes } from './routes/workspaces/index.ts';
 
 export type AppDeps = {
   logger: Logger;
@@ -71,4 +76,16 @@ export function createApp(deps: AppDeps) {
     });
 }
 
-export type App = ReturnType<typeof createApp>;
+export type ApiDeps = AppDeps & IdentityDeps & { behindProxy?: boolean };
+
+/** The whole API: `createApp` plus everything under `/api`. */
+export function createApi(deps: ApiDeps) {
+  return createApp(deps)
+    .use(authRoutes(deps, deps.behindProxy ?? false))
+    .use(organizationRoutes(deps))
+    .use(workspaceRoutes(deps))
+    .use(invitationRoutes(deps))
+    .use(auditRoutes(deps));
+}
+
+export type App = ReturnType<typeof createApi>;

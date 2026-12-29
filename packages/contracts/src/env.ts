@@ -18,6 +18,18 @@ const schema = z.object({
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   API_HOST: z.string().default('127.0.0.1'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  /** The one origin the browser uses, for cookies, origin checks and invitation links. */
+  APP_URL: url('http', 'https').default('http://localhost:3001'),
+  /** Comma separated addresses or CIDR ranges of proxies in front of the API. */
+  TRUSTED_PROXIES: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+    ),
   DATABASE_URL: url('postgres', 'postgresql'),
   REDIS_URL: url('redis', 'rediss'),
   BETTER_AUTH_SECRET: z.string().min(32, 'must be at least 32 characters'),
