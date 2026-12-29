@@ -21,6 +21,11 @@ type Ids = {
   connectionId: string;
   conversationId: string;
   runId: string;
+  /** A knowledge item of the workspace and its version, and one of the organization. */
+  itemId: string;
+  versionId: string;
+  organizationItemId: string;
+  organizationVersionId: string;
 } & DataIds;
 
 async function json<T>(response: Response): Promise<T> {
@@ -105,7 +110,18 @@ async function tenant() {
       body: { question: 'How many?' },
     }),
   );
+  const term = { type: 'term', title: 'Net sales', body: 'Sales less refunds.', save: 'submit' };
+  const item = await json<{ id: string; versionId: string }>(
+    await api.send('POST', `${base}/workspaces/${workspace.id}/knowledge`, { cookie, body: term }),
+  );
+  const organizationItem = await json<{ id: string; versionId: string }>(
+    await api.send('POST', `${base}/knowledge`, { cookie, body: term }),
+  );
   const ids: Ids = {
+    itemId: item.id,
+    versionId: item.versionId,
+    organizationItemId: organizationItem.id,
+    organizationVersionId: organizationItem.versionId,
     conversationId: asked.conversation.id,
     runId: asked.run.id,
     connectionId: connection.id,
@@ -123,7 +139,30 @@ async function tenant() {
 const ORG = '/api/organizations/:organizationId';
 const WS = `${ORG}/workspaces/:workspaceId`;
 const SOURCE = `${WS}/data-sources/:dataSourceId`;
+const wording = () => ({ title: 'Taken', body: 'Taken', save: 'approve' });
+/** The knowledge routes, the same for the organization and for a workspace. */
+const knowledge = (
+  base: string,
+): [method: string, path: string, body?: (ids: Ids) => unknown][] => {
+  const item = `${base}/knowledge/:itemId`;
+  const version = `${item}/versions/:versionId`;
+  return [
+    ['GET', `${base}/knowledge`],
+    ['POST', `${base}/knowledge`, () => ({ ...wording(), type: 'term' })],
+    ['GET', item],
+    ['DELETE', item],
+    ['POST', `${item}/versions`, wording],
+    ['POST', `${version}/submit`],
+    ['POST', `${version}/approve`, () => ({ approvedVersionId: null })],
+    ['POST', `${version}/reject`, () => ({ note: 'No' })],
+    ['POST', `${version}/restore`, () => ({ save: 'draft' })],
+    ['POST', `${item}/deprecate`],
+    ['POST', `${item}/reactivate`],
+  ];
+};
 const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
+  ...knowledge(ORG),
+  ...knowledge(WS),
   ['GET', ORG],
   ['GET', `${ORG}/me`],
   ['PATCH', ORG, () => ({ name: 'Taken' })],
@@ -190,7 +229,13 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['GET', `${WS}/current-model`],
 ];
 
-const fill = (path: string, ids: Ids) => path.replace(/:(\w+)/g, (_, key: keyof Ids) => ids[key]);
+const fill = (path: string, ids: Ids) => {
+  // Outside a workspace, a knowledge item is the organization's.
+  const filled = path.startsWith(WS)
+    ? ids
+    : { ...ids, itemId: ids.organizationItemId, versionId: ids.organizationVersionId };
+  return path.replace(/:(\w+)/g, (_, key: keyof Ids) => filled[key]);
+};
 
 async function statusOf(cookie: string, [method, path, body]: (typeof routes)[number], ids: Ids) {
   const response = await api.send(method, fill(path, ids), { cookie, body: body?.(ids) });
@@ -370,6 +415,44 @@ describe('what a person can read about themselves and an invitation', () => {
     const unknown = await api.send('POST', '/api/invitations/preview', { body: { token: 'no' } });
     expect(unknown.status).toBe(404);
     expect(await unknown.json()).toMatchObject({ error: { code: 'INVITATION_INVALID' } });
+  });
+});
+
+describe('knowledge over HTTP', () => {
+  test('a refused save names the item and version in the way', async () => {
+    const { base, ids, owner } = await tenant();
+    const workspace = `${base}/workspaces/${ids.workspaceId}`;
+    const response = await api.send('POST', `${workspace}/knowledge`, {
+      cookie: owner.cookie,
+      body: { type: 'term', title: 'NET SALES', body: '', save: 'draft' },
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      error: { code: 'KNOWLEDGE_CONFLICT', details: { itemId: ids.itemId } },
+    });
+  });
+
+  test('a viewer reads what is approved and may not write', async () => {
+    const { base, ids, owner, colleague } = await tenant();
+    const workspace = `${base}/workspaces/${ids.workspaceId}`;
+    await json(
+      await api.send(
+        'POST',
+        `${workspace}/knowledge/${ids.itemId}/versions/${ids.versionId}/approve`,
+        { cookie: owner.cookie, body: { approvedVersionId: null } },
+      ),
+    );
+    const listed = await json<{ id: string }[]>(
+      await api.send('GET', `${workspace}/knowledge?q=sales&type=term`, {
+        cookie: colleague.cookie,
+      }),
+    );
+    expect(listed.map((entry) => entry.id)).toEqual([ids.itemId]);
+    const write = await api.send('POST', `${workspace}/knowledge`, {
+      cookie: colleague.cookie,
+      body: { type: 'term', title: 'Mine', body: '', save: 'draft' },
+    });
+    expect(write.status).toBe(403);
   });
 });
 
