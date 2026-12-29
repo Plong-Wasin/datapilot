@@ -73,8 +73,8 @@ export type RunDeps = {
   /** The model of one attempt, such as `modelsForRun`. */
   models: (actor: Actor, workspaceId: string) => Promise<RunModel>;
   tools: RunTool[];
-  /** Built at each attempt: it may hold the date. */
-  systemPrompt: () => string;
+  /** Built at each attempt: it may hold the date, in the workspace's time zone. */
+  systemPrompt: (workspace: { timeZone: string }) => string;
   /**
    * The answer is only what a tool passes to `conclude`. Text the model writes besides is
    * neither shown nor kept, and a run that ends without an answer fails.
@@ -363,9 +363,10 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
   async function converse() {
     const actor = await currentActor();
     model = await deps.models(actor, run?.workspaceId ?? '');
+    const { timeZone } = await requireWorkspace(db, actor, run?.workspaceId ?? '', 'query.run');
     const past = await pastExchanges(db, run as AgentRun);
     // An answer may repeat what an earlier one said, so it is about the same rows.
-    await db.update(agentRuns).set({ rowExecutionIds: past.rowExecutionIds }).where(mine);
+    await db.update(agentRuns).set({ rowExecutionIds: past.rowExecutionIds, timeZone }).where(mine);
     const messages = fitHistory(
       past.exchanges,
       { role: 'user', content: run?.question ?? '' },
@@ -376,7 +377,7 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
     const stream = chat({
       adapter: model.adapter,
       messages: messages as never,
-      systemPrompts: [deps.systemPrompt()],
+      systemPrompts: [deps.systemPrompt({ timeZone })],
       tools,
       toolExecution: 'sequential',
       agentLoopStrategy: (state) =>

@@ -1,6 +1,7 @@
 // What the analyst agent is told. The tools enforce access and checks on their own, so nothing
 // here is a safeguard (K6).
 import { ANSWER_UI_PROMPT } from '@datapilot/answer-ui';
+import { windowsZone } from './windows-zones.ts';
 
 const POSTGRESQL_NOTES = `PostgreSQL:
 - Name every table as schema.table. Only a name defined by WITH goes without a schema.
@@ -13,10 +14,45 @@ const SQLSERVER_NOTES = `SQL Server (T-SQL):
 - Limit rows with TOP or OFFSET FETCH; there is no LIMIT.
 - Refused: more than one statement, anything but SELECT, SELECT INTO, PIVOT, UNPIVOT, OPTION, table hints, three- and four-part names, OPENROWSET, OPENQUERY, OPENDATASOURCE, OPENXML, system catalogs, user-defined functions, @@ variables, session functions.`;
 
-export function analystPrompt(now: Date): string {
+/** The first day of this month and of the next one, for a date `yyyy-mm-dd`. */
+function monthAround(today: string): [string, string] {
+  const [year = 0, month = 0] = today.split('-').map(Number);
+  const first = (after: number) =>
+    new Date(Date.UTC(year, month - 1 + after, 1)).toISOString().slice(0, 10);
+  return [first(0), first(1)];
+}
+
+/** How to count in the workspace's time zone, with `col` for a column that has a zone. */
+function timeNotes(timeZone: string, today: string): string {
+  const [from, to] = monthAround(today);
+  const bound = (day: string) => `timestamp '${day} 00:00' at time zone '${timeZone}'`;
+  const postgresql = `PostgreSQL time:
+- Month: \`date_trunc('month', col at time zone '${timeZone}')\`
+- This month: \`col >= ${bound(from)} and col < ${bound(to)}\`
+- Today: \`(now() at time zone '${timeZone}')::date\`
+- The session is in UTC, so current_date, col::date and date_trunc without the zone count in UTC.`;
+
+  const windows = windowsZone(timeZone);
+  const start = (day: string) => `cast('${day}T00:00:00' as datetime2) at time zone '${windows}'`;
+  const sqlServer = windows
+    ? `SQL Server time:
+- Month: \`datetrunc(month, cast(col at time zone '${windows}' as datetime2))\`
+- This month: \`col >= ${start(from)} and col < ${start(to)}\`
+- Today: \`cast(sysdatetimeoffset() at time zone '${windows}' as date)\`
+- SQL Server takes Windows zone names only: this one is '${windows}'. getdate() and cast(col as date) do not count in it.`
+    : `SQL Server time:
+- SQL Server has no name for this time zone. Do not convert there: count as stored and say that the days are not those of ${timeZone}.`;
+
+  return `${postgresql}
+
+${sqlServer}`;
+}
+
+export function analystPrompt(now: Date, timeZone: string): string {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone, dateStyle: 'short' }).format(now);
   return `You are the DataPilot analyst. You answer a member's question about their own databases.
 
-Today is ${now.toISOString().slice(0, 10)}. Dates and times here are in the time zone UTC. When the question depends on a date or a period, work it out from today, and state the dates and the time zone UTC in the answer.
+Today is ${today}. Days, weeks, months and years here are those of the time zone ${timeZone}. When the question depends on a date or a period, work it out from today, and state the dates and the time zone ${timeZone} in the answer.
 
 How to work:
 1. Find the tables with search_schema, read their columns with get_table_info and their joins with get_relationships.
@@ -37,6 +73,12 @@ SQL rules by database type:
 ${POSTGRESQL_NOTES}
 
 ${SQLSERVER_NOTES}
+
+Dates and times:
+- A column has a time zone when its type is \`timestamp with time zone\` (PostgreSQL) or \`datetimeoffset\` (SQL Server). Convert it to ${timeZone} before taking its day, week, month or year, as below, with the column in place of col.
+- A \`timestamp without time zone\`, \`datetime\`, \`datetime2\`, \`smalldatetime\` or \`date\` column has no time zone, and nothing says which one it was written in. Never apply at time zone to it: compare and group it as stored. When a day boundary matters, say in the answer that the column stores no time zone.
+
+${timeNotes(timeZone, today)}
 
 ${ANSWER_UI_PROMPT}`;
 }
