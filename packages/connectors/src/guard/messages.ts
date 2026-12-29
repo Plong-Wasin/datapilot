@@ -28,6 +28,8 @@ const messages: Record<RefusalCode, (name: string) => string> = {
   type_not_allowed: (name) =>
     `Casting to "${name}" is not allowed. Cast to text, a number, a date or time, boolean or JSON.`,
   dialect_unavailable: () => 'Queries for this kind of database cannot run yet.',
+  parser_unavailable: (reason) =>
+    `SQL Server queries cannot be checked right now: the SQL parser ${reason}. Try again shortly.`,
 };
 
 export class Refusal extends Error {
