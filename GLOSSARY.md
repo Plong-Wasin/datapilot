@@ -16,6 +16,14 @@ _Avoid_: Project, team
 A person who belongs to an organization. Access to a workspace is granted separately.
 _Avoid_: Seat
 
+**Invitation**:
+A single-use offer to join an organization with a given role, meant for one email address.
+_Avoid_: Invite (as a noun)
+
+**Audit entry**:
+A lasting record that an actor changed something: who, what and when, never the values.
+_Avoid_: Log, history
+
 **Actor**:
 The person on whose behalf an action happens, together with their current roles. An agent run acts for its actor and can never do more than them.
 _Avoid_: Caller, principal
