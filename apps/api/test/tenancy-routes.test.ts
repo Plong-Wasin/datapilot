@@ -188,6 +188,20 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['POST', `${ORG}/model-test`, () => ({ connection: { platform: 'openai' }, model: 'm' })],
   ['POST', `${WS}/model-test`, () => ({ connection: { platform: 'openai' }, model: 'm' })],
   ['GET', `${WS}/current-model`],
+  ['GET', `${ORG}/usage`],
+  ['GET', `${WS}/usage`],
+  [
+    'PUT',
+    `${ORG}/usage/prices`,
+    () => ({
+      provider: 'openai',
+      model: 'm',
+      inputPerMillion: 1,
+      outputPerMillion: 1,
+      currency: 'USD',
+    }),
+  ],
+  ['DELETE', `${ORG}/usage/prices`, () => ({ provider: 'openai', model: 'm' })],
 ];
 
 const fill = (path: string, ids: Ids) => path.replace(/:(\w+)/g, (_, key: keyof Ids) => ids[key]);

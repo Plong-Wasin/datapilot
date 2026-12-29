@@ -1,5 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  ChartColumn,
   Cpu,
   Database,
   LayoutGrid,
@@ -165,6 +166,14 @@ export function Sidebar({
                   <Settings aria-hidden className="size-5" />
                   {t.workspaces.settingsTitle}
                 </Link>
+                <Link
+                  to="/o/$organizationId/w/$workspaceId/usage"
+                  params={{ organizationId, workspaceId: workspace.id }}
+                  className={item}
+                >
+                  <ChartColumn aria-hidden className="size-5" />
+                  {t.usage.title}
+                </Link>
               </>
             ) : null}
           </Group>
@@ -189,6 +198,12 @@ export function Sidebar({
             <Link to="/o/$organizationId/models" params={{ organizationId }} className={item}>
               <Cpu aria-hidden className="size-5" />
               {t.models.organizationTitle}
+            </Link>
+          ) : null}
+          {admin ? (
+            <Link to="/o/$organizationId/usage" params={{ organizationId }} className={item}>
+              <ChartColumn aria-hidden className="size-5" />
+              {t.usage.title}
             </Link>
           ) : null}
           <Link to="/o/$organizationId/settings" params={{ organizationId }} className={item}>

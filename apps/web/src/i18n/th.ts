@@ -1,6 +1,7 @@
 import { conversationsTh } from '../features/conversations/messages.th';
 import { dataSourceErrorsTh, dataSourcesTh } from '../features/data-sources/messages.th';
 import { modelErrorsTh, modelsTh } from '../features/models/messages.th';
+import { usageTh } from '../features/usage/messages.th';
 import type { Messages } from './en';
 
 // Compounds that Thai line breaking splits mid-word, with `|` at syllable boundaries.
@@ -222,6 +223,7 @@ const written: Messages = {
   dataSources: dataSourcesTh,
   conversations: conversationsTh,
   models: modelsTh,
+  usage: usageTh,
   errors: {
     RUN_ACTIVE: 'บทสนทนานี้กำลังตอบอยู่ รอคำตอบหรือกดหยุดก่อน',
     ...dataSourceErrorsTh,
