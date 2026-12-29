@@ -30,6 +30,8 @@ test('a big integer shows every digit, and a naming number is not grouped', () =
   expect(read(integer, 'bigint')?.text).toBe('-9,223,372,036,854,775,807,123');
   expect(read(integer, 'bigint', 'order_id')?.text).toBe(integer);
   expect(read(2026, 'integer', 'year')?.text).toBe('2026');
+  expect(read('8450', 'decimal', 'sales_last_year')?.text).toBe('8,450');
+  expect(read(2569, 'integer', 'ปี')?.text).toBe('2569');
   // Money whose alias happens to end like a year.
   expect(read('12345678.901234', 'decimal', 'revenue_this_year')?.text).toBe('12,345,678.90');
   expect(read(1234567, 'bigint', 'ยอด_ปี')?.text).toBe('1,234,567');

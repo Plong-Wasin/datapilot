@@ -23,14 +23,18 @@ export const invitationInput = z.object({
 export const acceptInvitationInput = z.object({ token: z.string().min(1).max(200) });
 export const previewInvitationInput = acceptInvitationInput;
 
+const REGION =
+  /^(Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//;
+
 /**
- * The runtime's spelling of an IANA time zone name, older names included, or `undefined` for one
- * it does not know. An offset such as `+07:00` is not a name.
+ * The runtime's spelling of an IANA time zone name, older names of places included, or
+ * `undefined` for one it does not know. An offset such as `+07:00` is not a name, and `US/Eastern`
+ * or `ROC` is one that a database server may lack.
  */
 export function timeZoneName(value: string): string | undefined {
   try {
     const { timeZone } = new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions();
-    return /^[+-]/.test(timeZone) ? undefined : timeZone;
+    return timeZone === 'UTC' || REGION.test(timeZone) ? timeZone : undefined;
   } catch {
     return undefined;
   }

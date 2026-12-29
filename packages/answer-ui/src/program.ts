@@ -151,8 +151,13 @@ function checkCitations(name: ComponentName, props: unknown, citations: Citation
     return found;
   };
   const column = (cited: CitedResult, wanted: string, numeric = false) => {
-    const found = cited.columns.find((each) => each.name === wanted);
-    if (!found) refuse('unknown_column', `the result has no column ${wanted}`);
+    const [found, second] = cited.columns.filter((each) => each.name === wanted);
+    if (second) {
+      refuse(
+        'ambiguous_column',
+        `the result has more than one column ${wanted}: query again and give each its own name with AS`,
+      );
+    } else if (!found) refuse('unknown_column', `the result has no column ${wanted}`);
     else if (numeric && !NUMERIC_TYPES.includes(found.type)) {
       refuse('column_type', `${wanted} is ${found.type}, not a number`);
     }
