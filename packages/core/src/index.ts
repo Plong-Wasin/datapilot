@@ -4,6 +4,7 @@ export * from './data-sources/index.ts';
 export * from './errors.ts';
 export * from './invitations/index.ts';
 export * from './logger.ts';
+export * from './model-settings/index.ts';
 export * from './organizations/index.ts';
 export * from './query-execution/index.ts';
 export * from './schema-sync/index.ts';

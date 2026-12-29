@@ -18,6 +18,7 @@ type Ids = {
   workspaceId: string;
   memberId: string;
   invitationId: string;
+  connectionId: string;
 } & DataIds;
 
 async function json<T>(response: Response): Promise<T> {
@@ -90,7 +91,14 @@ async function tenant() {
       body: dataSource,
     }),
   );
+  const connection = await json<{ id: string }>(
+    await api.send('POST', `${base}/provider-connections`, {
+      cookie,
+      body: { name: 'Models', provider: 'anthropic', apiKey: 'a-key-only-for-tests' },
+    }),
+  );
   const ids: Ids = {
+    connectionId: connection.id,
     dataSourceId: source.id,
     resultId: crypto.randomUUID(),
     organizationId: organization.id,
@@ -142,6 +150,18 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['POST', `${SOURCE}/queries`, () => ({ sql: 'select 1' })],
   ['GET', `${SOURCE}/queries`],
   ['GET', `${WS}/query-results/:resultId`],
+  ['GET', `${ORG}/provider-connections`],
+  [
+    'POST',
+    `${ORG}/provider-connections`,
+    () => ({ name: 'Planted', provider: 'anthropic', apiKey: 'a-key-only-for-tests' }),
+  ],
+  ['PATCH', `${ORG}/provider-connections/:connectionId`, () => ({ name: 'Taken' })],
+  ['DELETE', `${ORG}/provider-connections/:connectionId`],
+  ['GET', `${ORG}/model-choice`],
+  ['PUT', `${ORG}/model-choice`, () => ({ entries: [] })],
+  ['GET', `${WS}/model-choice`],
+  ['PUT', `${WS}/model-choice`, () => ({ entries: [] })],
 ];
 
 const fill = (path: string, ids: Ids) => path.replace(/:(\w+)/g, (_, key: keyof Ids) => ids[key]);

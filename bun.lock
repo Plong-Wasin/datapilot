@@ -80,6 +80,7 @@
       "name": "@datapilot/ai",
       "version": "0.0.0",
       "dependencies": {
+        "@datapilot/connectors": "workspace:*",
         "@datapilot/contracts": "workspace:*",
         "@openuidev/lang-core": "1.4.3",
         "@tanstack/ai": "1.16.0",
@@ -88,6 +89,7 @@
         "@tanstack/ai-ollama": "1.2.1",
         "@tanstack/ai-openai": "1.5.0",
         "@tanstack/ai-openrouter": "1.4.1",
+        "zod": "4.6.7",
       },
     },
     "packages/connectors": {
@@ -115,10 +117,14 @@
       "name": "@datapilot/core",
       "version": "0.0.0",
       "dependencies": {
+        "@datapilot/ai": "workspace:*",
         "@datapilot/connectors": "workspace:*",
         "@datapilot/contracts": "workspace:*",
         "@datapilot/db": "workspace:*",
         "drizzle-orm": "0.45.4",
+      },
+      "devDependencies": {
+        "@tanstack/ai": "1.16.0",
       },
     },
     "packages/db": {
