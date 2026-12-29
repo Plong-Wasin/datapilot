@@ -61,7 +61,6 @@ function EditForm(props: Props & { source: SourceDetails; allowed: number }) {
               rest.database !== source.database;
             if (moved && props.allowed > 0 && !agreed) {
               held = true;
-              setAsking(true);
               return;
             }
             await call(
@@ -73,7 +72,9 @@ function EditForm(props: Props & { source: SourceDetails; allowed: number }) {
               }),
             );
           });
-          if (done && !held) props.onSaved();
+          // Only now is the form no longer busy, so that the question can be answered at once.
+          if (held) setAsking(true);
+          else if (done) props.onSaved();
         }}
       >
         <ConnectionFields
