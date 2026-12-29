@@ -1,21 +1,7 @@
-import type { App } from '@datapilot/api';
-import { treaty } from '@elysiajs/eden';
 import type { ResultData } from '@/features/answer/answer';
-import { call } from '@/lib/api';
+import { call, client } from '@/lib/api';
 
 export type Place = { organizationId: string; workspaceId: string };
-
-/**
- * As the shared client, but text that looks like a date stays text. Eden would otherwise turn a
- * question, a title or a result value such as `2024-03-01` into a `Date`.
- */
-const client = treaty<App>(
-  typeof window === 'undefined' ? 'http://localhost:3001' : window.location.origin,
-  {
-    parseDate: false,
-    fetcher: ((input, init) => globalThis.fetch(input, init)) as typeof fetch,
-  },
-);
 
 export function chatApi({ organizationId, workspaceId }: Place) {
   return client.api.organizations({ organizationId }).workspaces({ workspaceId });
