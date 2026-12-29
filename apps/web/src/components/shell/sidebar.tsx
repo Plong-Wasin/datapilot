@@ -1,5 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import {
+  BookOpen,
   Cpu,
   Database,
   LayoutGrid,
@@ -127,6 +128,16 @@ export function Sidebar({
               <MessagesSquare aria-hidden className="size-5" />
               {t.conversations.title}
             </Link>
+            {workspace.role || organization.role === 'owner' ? (
+              <Link
+                to="/o/$organizationId/w/$workspaceId/knowledge"
+                params={{ organizationId, workspaceId: workspace.id }}
+                className={item}
+              >
+                <BookOpen aria-hidden className="size-5" />
+                {t.knowledge.title}
+              </Link>
+            ) : null}
             {sourceAccess(organization.role, workspace.role).query ? (
               <Link
                 to="/o/$organizationId/w/$workspaceId/data-sources"
@@ -183,6 +194,12 @@ export function Sidebar({
             <Link to="/o/$organizationId/members" params={{ organizationId }} className={item}>
               <Users aria-hidden className="size-5" />
               {t.members.title}
+            </Link>
+          ) : null}
+          {admin ? (
+            <Link to="/o/$organizationId/knowledge" params={{ organizationId }} className={item}>
+              <BookOpen aria-hidden className="size-5" />
+              {t.knowledge.organizationTitle}
             </Link>
           ) : null}
           {admin ? (

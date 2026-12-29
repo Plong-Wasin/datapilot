@@ -26,7 +26,8 @@ import type { DataRouteDeps } from '../data-sources/index.ts';
 type Params = { organizationId: string; workspaceId?: string };
 
 /** The same routes for the organization's knowledge and for a workspace's. */
-function scoped(deps: DataRouteDeps, prefix: string) {
+// Generic, so that the client gets the routes' types: a plain `string` prefix loses them.
+function scoped<const Prefix extends string>(deps: DataRouteDeps, prefix: Prefix) {
   const { db, data } = deps;
   const item = '/:itemId';
   const version = `${item}/versions/:versionId`;

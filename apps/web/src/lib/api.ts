@@ -19,16 +19,21 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     message = code,
+    /** Ids the screen needs to point at what stood in the way. */
+    readonly details?: Record<string, string>,
   ) {
     super(message);
   }
 }
 
 function toError(status: number, body: unknown): ApiError {
-  const found = (body ?? {}) as { error?: { code?: string }; code?: string };
+  const found = (body ?? {}) as {
+    error?: { code?: string; message?: string; details?: Record<string, string> };
+    code?: string;
+  };
   const code = found.error?.code ?? found.code;
   if (status === 429) return new ApiError(status, 'TOO_MANY_REQUESTS');
-  return new ApiError(status, code ?? 'generic');
+  return new ApiError(status, code ?? 'generic', found.error?.message, found.error?.details);
 }
 
 /** A response as it arrives: with `parseDate` off, what the API typed as a `Date` is text. */

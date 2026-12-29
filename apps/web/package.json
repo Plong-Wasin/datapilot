@@ -11,6 +11,7 @@
     "flow:data-sources": "vite build && bun src/test/data-sources.flow.ts",
     "flow:conversations": "vite build && bun src/test/conversations.flow.ts",
     "flow:models": "vite build && bun src/test/models.flow.ts",
+    "flow:knowledge": "vite build && bun src/test/knowledge.flow.ts",
     "start": "bun serve.ts"
   },
   "dependencies": {

@@ -1,6 +1,6 @@
 import type { KnowledgeListInput, KnowledgeType } from '@datapilot/contracts';
 import { knowledgeListInput } from '@datapilot/contracts';
-import { dataSources, knowledgeItems, knowledgeVersions } from '@datapilot/db';
+import { dataSources, knowledgeItems, knowledgeVersions, user } from '@datapilot/db';
 import { and, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { type Actor, can } from '../access/access.ts';
 import { notFound, parseId } from '../access/errors.ts';
@@ -75,19 +75,20 @@ export async function versionsOf(db: Executor, itemIds: string[]) {
 }
 
 /** Of one data source now: whether it exists, and the allowed tables with their columns. */
-type Source = { gone: boolean; tables: Map<string, Set<string>> };
+type Source = { name: string; gone: boolean; tables: Map<string, Set<string>> };
 
 async function sourcesOf(db: Executor, ids: string[]): Promise<Map<string, Source>> {
   const wanted = [...new Set(ids)];
   if (wanted.length === 0) return new Map();
   const rows = await db
-    .select({ id: dataSources.id, deletedAt: dataSources.deletedAt })
+    .select({ id: dataSources.id, name: dataSources.name, deletedAt: dataSources.deletedAt })
     .from(dataSources)
     .where(inArray(dataSources.id, wanted));
   const found = new Map<string, Source>();
   for (const row of rows) {
     const objects = await allowedObjects(db, row.id);
     found.set(row.id, {
+      name: row.name,
       gone: row.deletedAt !== null,
       tables: new Map(
         objects.map((object) => [
@@ -174,8 +175,19 @@ async function presentAll(db: Executor, actor: Actor, items: KnowledgeItem[]) {
   ]);
   return items.flatMap((item) => {
     const view = present(actor, item, versions.get(item.id) ?? [], sources);
-    return view ? [{ item, ...view }] : [];
+    return view ? [{ item, sources, ...view }] : [];
   });
+}
+
+/** The names of these people, by id. */
+async function namesOf(db: Executor, ids: (string | null)[]): Promise<Map<string, string>> {
+  const wanted = [...new Set(ids.filter((id) => id !== null))];
+  if (wanted.length === 0) return new Map();
+  const rows = await db
+    .select({ id: user.id, name: user.name })
+    .from(user)
+    .where(inArray(user.id, wanted));
+  return new Map(rows.map((row) => [row.id, row.name]));
 }
 
 /** The item as the actor may see it, else 404. */
@@ -194,11 +206,30 @@ export async function getKnowledge(
   await requireScope(db, actor, workspaceId, 'knowledge.view');
   const view = await viewItem(db, actor, await findItem(db, actor, workspaceId, itemId));
   const { organizationId, ...item } = view.item;
+  const names = await namesOf(
+    db,
+    view.versions.flatMap((version) => [version.authorUserId, version.reviewerUserId]),
+  );
+  // Only the data sources that what is shown speaks about.
+  const spoken = [
+    item.dataSourceId,
+    ...view.versions.flatMap((version) => version.references.map((each) => each.dataSourceId)),
+  ];
   return {
     ...item,
     hidden: view.hidden,
     needsReview: view.needsReview,
-    versions: view.versions,
+    sourceNames: Object.fromEntries(
+      spoken.flatMap((id) => {
+        const source = id ? view.sources.get(id) : undefined;
+        return source ? [[id as string, source.name]] : [];
+      }),
+    ),
+    versions: view.versions.map((version) => ({
+      ...version,
+      authorName: names.get(version.authorUserId ?? '') ?? null,
+      reviewerName: names.get(version.reviewerUserId ?? '') ?? null,
+    })),
   };
 }
 
@@ -254,8 +285,13 @@ export async function listKnowledge(
   );
   const part = normaliseTitle(q ?? '');
 
+  const names = await namesOf(
+    db,
+    views.flatMap((view) => view.current.reviewerUserId),
+  );
+
   return views
-    .map(({ item, current, versions, hidden, needsReview }) => {
+    .map(({ item, sources, current, versions, hidden, needsReview }) => {
       const open = versions.filter(
         (version) => version.status === 'draft' || version.status === 'pending',
       );
@@ -280,7 +316,9 @@ export async function listKnowledge(
         approvedVersionId: item.approvedVersionId,
         title: current.title,
         approvedByUserId: approved?.reviewerUserId ?? null,
+        approvedByName: names.get(approved?.reviewerUserId ?? '') ?? null,
         approvedAt: approved?.reviewedAt ?? null,
+        dataSourceName: item.dataSourceId ? (sources.get(item.dataSourceId)?.name ?? null) : null,
         openVersion: waiting
           ? {
               id: waiting.id,
@@ -315,12 +353,16 @@ export async function retrievableKnowledge(
   dataSourceId?: string,
 ) {
   const found = await listKnowledge(db, actor, workspaceId, { dataSourceId });
-  return found.flatMap((entry) =>
-    entry.approvedVersionId &&
-    entry.state === 'active' &&
-    !entry.hidden &&
-    !entry.overriddenByItemId
-      ? [{ ...entry, versionId: entry.approvedVersionId }]
-      : [],
-  );
+  return found
+    .flatMap(
+      (entry) =>
+        entry.approvedVersionId &&
+        entry.state === 'active' &&
+        !entry.hidden &&
+        !entry.overriddenByItemId
+          ? [{ ...entry, versionId: entry.approvedVersionId }]
+          : [],
+      // Who approved is for the screens, never for a model.
+    )
+    .map(({ approvedByName, ...entry }) => entry);
 }
