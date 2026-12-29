@@ -1,40 +1,84 @@
-import { allowedTables, dataSources, queryExecutions } from '@datapilot/db';
+import { allowedTables, dataSources, queryExecutions, type SeenTable } from '@datapilot/db';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../access/load.ts';
 
-const key = ({ schema, name }: { schema: string; name: string }) => JSON.stringify([schema, name]);
+const key = (table: SeenTable) => JSON.stringify([table.dataSourceId, table.schema, table.name]);
+
+/** What a run was about, as it was recorded. */
+export type Subject = {
+  queryExecutionIds: string[];
+  rowExecutionIds: string[];
+  seenTables: SeenTable[];
+};
 
 /**
- * Of these executions, those whose data source still exists and whose tables are all still
- * allowed, and whether their rows may go to a model now.
+ * Tells of each of these runs whether what it said may go to a model now, and if so every table it
+ * was about. It may while each of those tables is still allowed, their data sources still exist,
+ * and those whose rows the model read still share rows.
  */
-export async function shareableExecutions(
+export async function shareableRuns(
   db: Db,
-  ids: string[],
-): Promise<Map<string, { rows: boolean }>> {
-  const wanted = [...new Set(ids)];
-  if (wanted.length === 0) return new Map();
-  const executions = await db
-    .select({
-      id: queryExecutions.id,
-      tables: queryExecutions.tables,
-      dataSourceId: dataSources.id,
-      modelSharing: dataSources.modelSharing,
-    })
-    .from(queryExecutions)
-    .innerJoin(dataSources, eq(dataSources.id, queryExecutions.dataSourceId))
-    .where(and(inArray(queryExecutions.id, wanted), isNull(dataSources.deletedAt)));
-  const sources = [...new Set(executions.map((each) => each.dataSourceId))];
+  runs: Subject[],
+): Promise<(run: Subject) => SeenTable[] | undefined> {
+  const ids = [
+    ...new Set(runs.flatMap((run) => [...run.queryExecutionIds, ...run.rowExecutionIds])),
+  ];
+  const executions = new Map(
+    ids.length === 0
+      ? []
+      : (
+          await db
+            .select({
+              id: queryExecutions.id,
+              tables: queryExecutions.tables,
+              dataSourceId: dataSources.id,
+              modelSharing: dataSources.modelSharing,
+            })
+            .from(queryExecutions)
+            .innerJoin(dataSources, eq(dataSources.id, queryExecutions.dataSourceId))
+            .where(and(inArray(queryExecutions.id, ids), isNull(dataSources.deletedAt)))
+        ).map((each) => [each.id, each]),
+  );
+  const tablesOf = (run: Subject): SeenTable[] => [
+    ...run.seenTables,
+    ...[...run.queryExecutionIds, ...run.rowExecutionIds].flatMap((id) => {
+      const found = executions.get(id);
+      return (found?.tables ?? []).map(({ schema, name }) => ({
+        dataSourceId: found?.dataSourceId ?? '',
+        schema,
+        name,
+      }));
+    }),
+  ];
+  const sources = [...new Set(runs.flatMap(tablesOf).map((table) => table.dataSourceId))];
   const allowed = new Set(
     sources.length === 0
       ? []
       : (
-          await db.select().from(allowedTables).where(inArray(allowedTables.dataSourceId, sources))
-        ).map((table) => table.dataSourceId + key(table)),
+          await db
+            .select({
+              dataSourceId: allowedTables.dataSourceId,
+              schema: allowedTables.schema,
+              name: allowedTables.name,
+            })
+            .from(allowedTables)
+            .innerJoin(dataSources, eq(dataSources.id, allowedTables.dataSourceId))
+            .where(and(inArray(allowedTables.dataSourceId, sources), isNull(dataSources.deletedAt)))
+        ).map(key),
   );
-  return new Map(
-    executions
-      .filter((each) => each.tables.every((table) => allowed.has(each.dataSourceId + key(table))))
-      .map((each) => [each.id, { rows: each.modelSharing === 'schema_and_results' }]),
-  );
+  return (run) => {
+    const tables = tablesOf(run);
+    const open =
+      run.queryExecutionIds.every((id) => executions.has(id)) &&
+      run.rowExecutionIds.every(
+        (id) => executions.get(id)?.modelSharing === 'schema_and_results',
+      ) &&
+      tables.every((table) => allowed.has(key(table)));
+    return open ? tables : undefined;
+  };
 }
+
+/** Each table once. */
+export const distinctTables = (tables: SeenTable[]): SeenTable[] => [
+  ...new Map(tables.map((table) => [key(table), table])).values(),
+];

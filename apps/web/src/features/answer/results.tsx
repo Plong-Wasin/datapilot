@@ -18,6 +18,8 @@ export interface AnswerSources {
   loadResult: (resultId: string) => Promise<ResultData>;
   /** Asks the question again, when a result can no longer be read. */
   onRunAgain?: () => void;
+  /** The zone that times with a zone are read in: the one the run counted in. UTC without it. */
+  timeZone?: string;
   /** Titles of the knowledge items the run used. */
   knowledge?: ReadonlyMap<string, string>;
 }
@@ -41,6 +43,9 @@ interface Store {
 }
 
 const Context = createContext<Store | null>(null);
+const TimeZone = createContext('UTC');
+
+export const useAnswerTimeZone = () => useContext(TimeZone);
 
 export function ResultsProvider({
   sources,
@@ -69,7 +74,7 @@ export function ResultsProvider({
           ) : null}
         </div>
       ) : null}
-      {children}
+      <TimeZone value={sources.timeZone ?? 'UTC'}>{children}</TimeZone>
     </Context>
   );
 }

@@ -1,5 +1,5 @@
 import { ModelError, type ModelErrorCode } from '@datapilot/ai';
-import { agentRuns } from '@datapilot/db';
+import { agentRuns, type SeenTable } from '@datapilot/db';
 import {
   type AnyTextAdapter,
   chat,
@@ -15,7 +15,7 @@ import { AppError } from '../errors.ts';
 import type { Logger } from '../logger.ts';
 import type { Announcer } from './announce.ts';
 import { fitHistory, readTranscript } from './history.ts';
-import { shareableExecutions } from './shareable.ts';
+import { distinctTables, shareableRuns } from './shareable.ts';
 import {
   type AgentRun,
   after,
@@ -73,8 +73,8 @@ export type RunDeps = {
   /** The model of one attempt, such as `modelsForRun`. */
   models: (actor: Actor, workspaceId: string) => Promise<RunModel>;
   tools: RunTool[];
-  /** Built at each attempt: it may hold the date. */
-  systemPrompt: () => string;
+  /** Built at each attempt: it may hold the date, in the workspace's time zone. */
+  systemPrompt: (workspace: { timeZone: string }) => string;
   /**
    * The answer is only what a tool passes to `conclude`. Text the model writes besides is
    * neither shown nor kept, and a run that ends without an answer fails.
@@ -187,21 +187,25 @@ function createWriter(deps: RunDeps, runId: string, claim: string, stop: (reason
 const WITHHELD =
   'This answer is withheld from you: the data it was about may no longer be shared. Query again if you need it.';
 
+type Exchange = {
+  messages: ModelMessage[];
+  rowExecutionIds: string[];
+  seenTables: SeenTable[];
+};
+
 /**
  * The conversation so far. What a run answered goes along only while everything it was about may
  * still go to a model: a data source can stop sharing rows, and a table can stop being allowed
  * (D4, D8).
  */
-async function pastExchanges(
-  db: Db,
-  run: AgentRun,
-): Promise<{ exchanges: ModelMessage[][]; rowExecutionIds: string[] }> {
+async function pastExchanges(db: Db, run: AgentRun): Promise<Exchange[]> {
   const found = await db
     .select({
       question: agentRuns.question,
       transcript: agentRuns.transcript,
       queryExecutionIds: agentRuns.queryExecutionIds,
       rowExecutionIds: agentRuns.rowExecutionIds,
+      seenTables: agentRuns.seenTables,
     })
     .from(agentRuns)
     .where(
@@ -213,21 +217,17 @@ async function pastExchanges(
     )
     .orderBy(desc(agentRuns.createdAt), asc(agentRuns.id))
     .limit(100);
-  const shareable = await shareableExecutions(
-    db,
-    found.flatMap((past) => [...past.queryExecutionIds, ...past.rowExecutionIds]),
-  );
-  const carried = new Set<string>();
-  const exchanges = found.reverse().map((past): ModelMessage[] => {
+  const shareable = await shareableRuns(db, found);
+  return found.reverse().map((past): Exchange => {
     const question = { role: 'user' as const, content: past.question };
-    const open =
-      past.queryExecutionIds.every((id) => shareable.has(id)) &&
-      past.rowExecutionIds.every((id) => shareable.get(id)?.rows);
-    if (!open) return [question, { role: 'assistant', content: WITHHELD }];
-    for (const id of past.rowExecutionIds) carried.add(id);
-    return [question, ...readTranscript(past.transcript)];
+    const seenTables = shareable(past);
+    if (!seenTables) {
+      const messages = [question, { role: 'assistant' as const, content: WITHHELD }];
+      return { messages, rowExecutionIds: [], seenTables: [] };
+    }
+    const messages = [question, ...readTranscript(past.transcript)];
+    return { messages, rowExecutionIds: past.rowExecutionIds, seenTables };
   });
-  return { exchanges, rowExecutionIds: [...carried] };
 }
 
 /**
@@ -281,6 +281,8 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
   let tokens = run.inputTokens + run.outputTokens;
   let concluded: string | undefined;
   let toolCalls = 0;
+  /** Those of the exchanges sent along, then those the tools show. */
+  let seenTables: SeenTable[] = [];
   /** What the transcript keeps in place of a tool's result, by tool call. */
   const remembered = new Map<string, string>();
 
@@ -292,6 +294,8 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
     }).server(async (input, execution) => {
       const toolCallId = execution?.toolCallId ?? crypto.randomUUID();
       const named = { toolCallId, name: tool.name };
+      // One turn can hold calls after the one that answered.
+      if (concluded !== undefined) throw new Error('The run has its answer.');
       const actor = await currentActor();
       if (tokens >= limits.tokenLimit) stop('token_limit');
       if (++toolCalls > limits.toolCallLimit) stop('step_limit');
@@ -322,6 +326,10 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
               rowExecutionIds: sql`${agentRuns.rowExecutionIds} || ${JSON.stringify([id])}::jsonb`,
             })
             .where(mine);
+        },
+        addSeenTables: async (tables) => {
+          seenTables = distinctTables([...seenTables, ...tables]);
+          await db.update(agentRuns).set({ seenTables }).where(mine);
         },
         addKnowledgeVersion: async (id) => {
           await db
@@ -363,20 +371,28 @@ export async function executeRun(deps: RunDeps, runId: string): Promise<void> {
   async function converse() {
     const actor = await currentActor();
     model = await deps.models(actor, run?.workspaceId ?? '');
-    const past = await pastExchanges(db, run as AgentRun);
-    // An answer may repeat what an earlier one said, so it is about the same rows.
-    await db.update(agentRuns).set({ rowExecutionIds: past.rowExecutionIds }).where(mine);
-    const messages = fitHistory(
-      past.exchanges,
+    const { timeZone } = await requireWorkspace(db, actor, run?.workspaceId ?? '', 'query.run');
+    const past = fitHistory(await pastExchanges(db, run as AgentRun), limits.historyMaxChars);
+    // An answer may repeat what an earlier one said, so it is about the same rows and tables.
+    seenTables = distinctTables(past.flatMap((each) => each.seenTables));
+    await db
+      .update(agentRuns)
+      .set({
+        rowExecutionIds: [...new Set(past.flatMap((each) => each.rowExecutionIds))],
+        seenTables,
+        timeZone,
+      })
+      .where(mine);
+    const messages = [
+      ...past.flatMap((each) => each.messages),
       { role: 'user', content: run?.question ?? '' },
-      limits.historyMaxChars,
-    );
+    ];
     if (stopped()) return;
     let textEnded = false;
     const stream = chat({
       adapter: model.adapter,
       messages: messages as never,
-      systemPrompts: [deps.systemPrompt()],
+      systemPrompts: [deps.systemPrompt({ timeZone })],
       tools,
       toolExecution: 'sequential',
       agentLoopStrategy: (state) =>

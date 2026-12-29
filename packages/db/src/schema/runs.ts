@@ -24,6 +24,9 @@ export const agentRunStatusEnum = pgEnum('agent_run_status', [
 ]);
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
+/** A table of a data source whose schema a model was shown. */
+export type SeenTable = { dataSourceId: string; schema: string; name: string };
+
 const ids = (name: string) => jsonb(name).$type<string[]>().notNull().default([]);
 
 export const agentRuns = pgTable(
@@ -58,6 +61,8 @@ export const agentRuns = pgTable(
     queryExecutionIds: ids('query_execution_ids'),
     /** Executions whose rows its model could see, those carried over by the conversation included. */
     rowExecutionIds: ids('row_execution_ids'),
+    /** Tables whose schema its model could see, those carried over by the conversation included. */
+    seenTables: jsonb('seen_tables').$type<SeenTable[]>().notNull().default([]),
     createdAt: moment('created_at').notNull().defaultNow(),
     startedAt: moment('started_at'),
     finishedAt: moment('finished_at'),

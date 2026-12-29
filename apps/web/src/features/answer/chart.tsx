@@ -6,7 +6,7 @@ import { axis, position, tickFormat } from './axis';
 import { type Column, formatter, type Value } from './format';
 import { useMessages } from './messages';
 import { INKS, Plot, place, type Series } from './plot';
-import type { ResultData } from './results';
+import { type ResultData, useAnswerTimeZone } from './results';
 import { ResultTable, Truncated, ValueText } from './table';
 
 export const MAX_BARS = 30;
@@ -47,6 +47,7 @@ function Legend({ series }: { series: Series[] }) {
 function Bars({ rows, labels, series }: { rows: Value[][]; labels: string[]; series: Series[] }) {
   const t = useMessages();
   const { language } = useI18n();
+  const timeZone = useAnswerTimeZone();
   const values = rows.flatMap((row) => series.map(({ index }) => place(row[index] ?? null) ?? 0));
   const scale = axis(values, { zero: true });
   const format = tickFormat(scale, language);
@@ -96,7 +97,9 @@ function Bars({ rows, labels, series }: { rows: Value[][]; labels: string[]; ser
                   </div>
                   <span className="text-sm tabular-nums break-all">
                     {series.length > 1 ? <span className="sr-only">{label}: </span> : null}
-                    <ValueText shown={formatter(column, [], language)(row[index] ?? null)} />
+                    <ValueText
+                      shown={formatter(column, [], language, timeZone)(row[index] ?? null)}
+                    />
                   </span>
                 </div>
               );
@@ -121,7 +124,8 @@ function Pie({
   label: string;
 }) {
   const { language } = useI18n();
-  const format = formatter(one.column, [], language);
+  const timeZone = useAnswerTimeZone();
+  const format = formatter(one.column, [], language, timeZone);
   const sizes = rows.map((row) => place(row[one.index] ?? null) ?? 0);
   const total = sizes.reduce((sum, size) => sum + size, 0);
   let before = 0;
@@ -201,6 +205,7 @@ export function Chart({
 }) {
   const t = useMessages();
   const { language } = useI18n();
+  const timeZone = useAnswerTimeZone();
   const series: Series[] = [x, ...y].map((name, at) => {
     const index = data.columns.findIndex((column) => column.name === name);
     return {
@@ -245,6 +250,7 @@ export function Chart({
     first.column,
     data.rows.map((row) => row[first.index] ?? null),
     language,
+    timeZone,
   );
   const labels = rows.map((row) => along(row[first.index] ?? null)?.text ?? t.noValue);
   const draw = (drawn: Series[], name: string) =>

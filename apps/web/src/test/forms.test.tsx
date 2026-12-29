@@ -9,6 +9,7 @@ import {
   listWorkspaceMembers,
   listWorkspaces,
   loadActor,
+  updateWorkspace,
 } from '@datapilot/core';
 import { unique } from '@datapilot/db/testing';
 import type { ReactNode } from 'react';
@@ -17,7 +18,7 @@ import { InviteForm } from '../features/invitations/invite';
 import { OrganizationMemberList } from '../features/members/organization-members';
 import { WorkspaceMemberList } from '../features/members/workspace-members';
 import { CreateOrganizationForm } from '../features/organizations/forms';
-import { CreateWorkspaceForm } from '../features/workspaces/forms';
+import { CreateWorkspaceForm, TimeZoneForm } from '../features/workspaces/forms';
 import { I18nProvider } from '../i18n';
 import { en } from '../i18n/en';
 import { PASSWORD, startApi } from './api';
@@ -124,14 +125,20 @@ describe('create workspace', () => {
     press(en.workspaces.create);
   };
 
-  test('creates it', async () => {
+  test('creates it, in the time zone of the browser', async () => {
     const { id, actor } = await organization();
     const created = mock();
-    show(<CreateWorkspaceForm organizationId={id} onCreated={created} />);
-    fillIn();
-    await waitFor(() => expect(created).toHaveBeenCalled());
+    const zone = process.env.TZ;
+    process.env.TZ = 'Asia/Bangkok';
+    try {
+      show(<CreateWorkspaceForm organizationId={id} onCreated={created} />);
+      fillIn();
+      await waitFor(() => expect(created).toHaveBeenCalled());
+    } finally {
+      process.env.TZ = zone ?? 'UTC';
+    }
     const found = await listWorkspaces(api.database.db, await actor());
-    expect(found.map((each) => each.name)).toEqual(['Sales']);
+    expect(found).toMatchObject([{ name: 'Sales', timeZone: 'Asia/Bangkok' }]);
   });
 
   test('shows the refusal to someone outside the organization', async () => {
@@ -142,6 +149,22 @@ describe('create workspace', () => {
     fillIn();
     expect(await refusal()).toBe(en.errors.NOT_FOUND);
     expect(created).not.toHaveBeenCalled();
+  });
+});
+
+describe('time zone', () => {
+  test('saves the zone chosen', async () => {
+    const { actor } = await organization();
+    const workspace = await createWorkspace(api.database.db, await actor(), { name: 'Sales' });
+    const save = async (timeZone: string) =>
+      updateWorkspace(api.database.db, await actor(), workspace.id, { timeZone });
+    show(<TimeZoneForm timeZone="UTC" onSave={save} />);
+    type(en.workspaces.timeZone, 'Asia/Bangkok');
+    expect(screen.getByRole('option', { name: 'Asia/Bangkok (GMT+07:00)' })).toBeTruthy();
+    press(en.workspaces.saveTimeZone);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(en.app.saved));
+    const [found] = await listWorkspaces(api.database.db, await actor());
+    expect(found?.timeZone).toBe('Asia/Bangkok');
   });
 });
 

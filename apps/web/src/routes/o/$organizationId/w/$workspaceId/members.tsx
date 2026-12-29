@@ -53,7 +53,7 @@ function Members() {
             <InviteForm
               organizationId={organization.id}
               actorRole={organization.role}
-              workspaces={[{ id: workspace.id, name: workspace.name }]}
+              workspaces={[workspace]}
               onInvited={() => {}}
             />
           </Section>

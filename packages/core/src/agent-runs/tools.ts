@@ -1,3 +1,4 @@
+import type { SeenTable } from '@datapilot/db';
 import type { z } from 'zod';
 import type { Actor } from '../access/access.ts';
 
@@ -13,6 +14,8 @@ export type ToolContext = {
   addQueryExecution: (executionId: string) => Promise<void>;
   /** Before rows of this execution go to the model. Later runs check it again (D8). */
   addRowExecution: (executionId: string) => Promise<void>;
+  /** Before the schema of these tables goes to the model. Later runs check it again (D4). */
+  addSeenTables: (tables: SeenTable[]) => Promise<void>;
   addKnowledgeVersion: (versionId: string) => Promise<void>;
   /** Sets the run's answer and ends the loop. For an answer that passed its check. */
   conclude: (answer: string) => void;

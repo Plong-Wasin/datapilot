@@ -2,6 +2,7 @@
 // the reason it failed, or that it was stopped.
 import { Check, CircleAlert, LoaderCircle, Pencil, RotateCcw, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useTimeZone } from '@/components/shell/organization-context';
 import { Button } from '@/components/ui/button';
 import { ErrorText, Notice } from '@/components/ui/states';
 import { Answer } from '@/features/answer/answer';
@@ -155,6 +156,7 @@ function Statements({ title, queries }: { title: string; queries: RunQuery[] }) 
 function Details({ run, queries }: { run: Run; queries: RunQuery[] }) {
   const { t, language } = useI18n();
   const words = t.conversations.details;
+  const timeZone = useTimeZone();
   const ran = queries.filter((query) => query.outcome === 'succeeded');
   // The statement whose result the answer shows comes before the ones tried on the way.
   const cited = ran.filter((query) => query.resultId && run.answer?.includes(query.resultId));
@@ -169,7 +171,7 @@ function Details({ run, queries }: { run: Run; queries: RunQuery[] }) {
   const time = new Intl.DateTimeFormat(language === 'th' ? 'th-TH' : 'en-GB', {
     dateStyle: 'medium',
     timeStyle: 'short',
-    timeZone: 'UTC',
+    timeZone,
   }).format(new Date(run.createdAt));
   const term = 'font-medium';
   return (
@@ -210,7 +212,9 @@ function Details({ run, queries }: { run: Run; queries: RunQuery[] }) {
           </>
         ) : null}
         <dt className={term}>{words.asked}</dt>
-        <dd className="mb-2">{fill(words.inZone, { time })}</dd>
+        <dd className="mb-2">{fill(words.inZone, { time, zone: timeZone })}</dd>
+        <dt className={term}>{words.zone}</dt>
+        <dd className="mb-2">{run.timeZone}</dd>
         {run.model ? (
           <>
             <dt className={term}>{words.model}</dt>
@@ -255,6 +259,8 @@ function Completed({
         resultIds={queries.flatMap((query) => (query.resultId ? [query.resultId] : []))}
         loadResult={(resultId) => loadResult(place, resultId)}
         onRunAgain={onAskAgain}
+        // As it was counted: a later change of the workspace's zone moves no answer.
+        timeZone={run.timeZone}
       />
       <ErrorText error={loaded.error} />
       {!run.askedBack && loaded.data ? <Details run={run} queries={queries} /> : null}

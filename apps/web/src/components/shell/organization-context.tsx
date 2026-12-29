@@ -3,7 +3,7 @@ import { createContext, useContext } from 'react';
 import type { Candidate, WorkspaceMember } from '@/features/members/workspace-members';
 
 export type Organization = { id: string; name: string; role: OrganizationRole };
-export type Workspace = { id: string; name: string };
+export type Workspace = { id: string; name: string; timeZone: string };
 export type Contact = { name: string; email: string; role: OrganizationRole };
 
 /** The chosen workspace. `manage` is absent for a role that cannot manage it. */
@@ -39,5 +39,8 @@ export function useWorkspace() {
   if (!state.workspace) throw new Error('useWorkspace is used outside a workspace route');
   return { ...state, workspace: state.workspace };
 }
+
+/** The zone that screens of the chosen workspace show times in, UTC outside of one. */
+export const useTimeZone = () => useContext(OrganizationContext)?.workspace?.timeZone ?? 'UTC';
 
 export const isOrganizationAdmin = (role: OrganizationRole) => role !== 'member';

@@ -183,7 +183,10 @@ try {
     name: 'Siam Post Analytics',
   });
   const owner = await loadActor(db, ownerId, organizationId);
-  const { id: workspaceId } = await createWorkspace(db, owner, { name: 'ฝ่ายขาย' });
+  const { id: workspaceId } = await createWorkspace(db, owner, {
+    name: 'ฝ่ายขาย',
+    timeZone: 'Asia/Bangkok',
+  });
   for (const [userId, role] of [
     [analystId, 'analyst'],
     [viewerId, 'viewer'],
@@ -296,7 +299,7 @@ try {
   // Ask; the worker has not started. Then watch the steps, held before the second one.
   const chartProgram = {
     toJSON: () =>
-      `root = Stack([summary, latest, trend, rows])\nsummary = Text("Order totals by month, Jul to Dec 2026 (UTC). Every order is counted.")\nlatest = MetricCard("ยอดสั่งซื้อ เดือนล่าสุด", "${lastResult}", "total", 5, "บาท")\ntrend = Chart("bar", "${lastResult}", "month", ["total"], "Order total by month", ["Month", "Order total (THB)"])\nrows = DataTable("${lastResult}")`,
+      `root = Stack([summary, latest, trend, rows])\nsummary = Text("Order totals by month, Jul to Dec 2026 (Asia/Bangkok). Every order is counted.")\nlatest = MetricCard("ยอดสั่งซื้อ เดือนล่าสุด", "${lastResult}", "total", 5, "บาท")\ntrend = Chart("bar", "${lastResult}", "month", ["total"], "Order total by month", ["Month", "Order total (THB)"])\nrows = DataTable("${lastResult}")`,
   };
   const answering: Script = {
     turns: [
@@ -331,7 +334,9 @@ try {
   await see(analyst, words.stepsDone.search_schema);
   release();
   await see(analyst, 'Order totals by month');
-  await analyst.locator('figure, svg').first().waitFor();
+  // Icons are SVG too: wait for the rows themselves.
+  await analyst.getByText(MESSAGES.en.loading).first().waitFor({ state: 'hidden' });
+  await analyst.locator('main figure').first().waitFor();
   // The table of the charted result is the chart's own: one table, folded.
   check((await analyst.locator('main table').count()) === 1, 'the result is tabled twice');
   await shoot(analyst, '12-answer-chart');

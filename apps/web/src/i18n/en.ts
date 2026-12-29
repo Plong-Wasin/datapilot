@@ -117,6 +117,10 @@ export const en = {
     joinAs: 'Your role in this workspace',
     join: 'Add myself',
     settingsTitle: 'Workspace settings',
+    timeZone: 'Time zone',
+    timeZoneHelp:
+      'Questions count days and months in this time zone. Answers already given keep theirs.',
+    saveTimeZone: 'Save time zone',
   },
   members: {
     title: 'Organization members',

@@ -4,12 +4,22 @@ import { createSqlServerFixture } from '@datapilot/connectors/testing/sqlserver'
 import { agentRuns, queryResults, runEvents } from '@datapilot/db';
 import { eq } from 'drizzle-orm';
 import { DEFAULT_RUN_LIMITS, executeRun } from '../agent-runs/execute.ts';
+import { getRun } from '../agent-runs/index.ts';
 import { silentAnnouncer } from '../agent-runs/testing.ts';
 import { askQuestion, startConversation } from '../conversations/index.ts';
-import { createDataSource, setAllowedTables, updateDataSource } from '../data-sources/index.ts';
+import {
+  createDataSource,
+  deleteDataSource,
+  setAllowedTables,
+  updateDataSource,
+} from '../data-sources/index.ts';
 import { createWorld } from '../data-sources/testing.ts';
 import { createLogger } from '../logger.ts';
+import { executeQuery, readResult } from '../query-execution/index.ts';
+import { updateWorkspace } from '../workspaces/index.ts';
 import { createAnalyst, MAX_FAILED_QUERIES } from './index.ts';
+import { analystPrompt } from './prompt.ts';
+import { windowsZone } from './windows-zones.ts';
 
 /** Row values that appear nowhere but in the customer database's rows. */
 const ROWS = ['Zyx-row-4417', 'Qvw-row-9903'];
@@ -46,18 +56,26 @@ const sent = (model: Model) =>
     model.calls.map(({ messages, systemPrompts, tools }) => ({ messages, systemPrompts, tools })),
   );
 
+const inZone = (at: Date, timeZone: string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone, dateStyle: 'short' }).format(at);
+
 const table = (id: string) => `root = Stack([rows])\nrows = DataTable(${JSON.stringify(id)})`;
 const SELECT = 'select id, name from shop.customers order by id';
 
 /** Runs a queued run with the analyst, as the worker would. */
-async function runAnalyst(data: ReturnType<typeof world.deps>, runId: string, model: Model) {
+async function runAnalyst(
+  data: ReturnType<typeof world.deps>,
+  runId: string,
+  model: Model,
+  limits: Partial<typeof DEFAULT_RUN_LIMITS> = {},
+) {
   await executeRun(
     {
       db: data.db,
       announcer: silentAnnouncer,
       logger: createLogger({ write: () => {} }),
       models: async () => ({ adapter: model.adapter, used: () => undefined }),
-      limits: DEFAULT_RUN_LIMITS,
+      limits: { ...DEFAULT_RUN_LIMITS, ...limits },
       ...createAnalyst(data, NOW),
     },
     runId,
@@ -68,7 +86,11 @@ async function runAnalyst(data: ReturnType<typeof world.deps>, runId: string, mo
 }
 
 async function setup(
-  options: { sharing?: 'schema_only' | 'schema_and_results'; allowed?: string[] } = {},
+  options: {
+    sharing?: 'schema_only' | 'schema_and_results';
+    allowed?: string[];
+    limits?: Partial<typeof DEFAULT_RUN_LIMITS>;
+  } = {},
 ) {
   const at = await world.tenant();
   const data = world.deps();
@@ -92,7 +114,7 @@ async function setup(
       runId = started.run.id;
     }
     const model: Model = createFakeAdapter(script(() => model));
-    return { run: await runAnalyst(data, runId, model), model };
+    return { run: await runAnalyst(data, runId, model, options.limits), model };
   }
 
   const query = (statement = SELECT) =>
@@ -144,7 +166,7 @@ test('a plain question: find the tables, query, read the rows, answer by referen
   expect(rows.data.rows.map((row: unknown[]) => row[1])).toEqual(ROWS);
   const [prompt] = model.calls[0]?.systemPrompts ?? [];
   expect(String(prompt)).toContain('Today is 2026-12-29');
-  expect(String(prompt)).toContain('UTC');
+  expect(String(prompt)).toContain('the time zone UTC in the answer');
   // The stored transcript keeps neither rows nor schema.
   expect(run.transcript).toContain(resultId(model));
   for (const value of [...ROWS, 'People who buy']) expect(run.transcript).not.toContain(value);
@@ -408,6 +430,53 @@ for (const [name, change] of Object.entries(changes)) {
   });
 }
 
+const withdrawals = {
+  'its table is no longer allowed': changes['its table is no longer allowed'],
+  'its data source is deleted': async (of: Awaited<ReturnType<typeof setup>>) => {
+    await deleteDataSource(of.data.db, of.at.admin, of.at.workspaceId, of.source.id);
+  },
+};
+for (const [name, withdraw] of Object.entries(withdrawals)) {
+  test(`after ${name}, what earlier answers said about its columns stays here (D4)`, async () => {
+    const at = await setup({ allowed: ['customers'] });
+    const limit = (text: string) => turns(call('answer', { limit: text }));
+    const tables = [{ schema: 'shop', name: 'customers' }];
+    // No query: the model only read the schema.
+    await at.ask('What is there?', () =>
+      turns(
+        call('get_table_info', { dataSourceId: at.source.id, tables }),
+        call('answer', { limit: 'A secret_column.' }),
+      ),
+    );
+    // Said again from the conversation alone.
+    const again = await at.ask('Say it again?', () => limit('It was secret_column.'));
+    expect(sent(again.model)).toContain('secret_column');
+
+    await withdraw(at);
+    const next = await at.ask('And now?', () => limit('A new start.'));
+    expect(sent(next.model)).toContain('Say it again?');
+    expect(sent(next.model)).not.toContain('secret_column');
+    const last = await at.ask('Still there?', () => limit('Yes.'));
+    expect(sent(last.model)).toContain('A new start.');
+  });
+}
+
+test('a run is about the earlier exchanges it was sent, not about those cut for size', async () => {
+  const at = await setup({ limits: { historyMaxChars: 10 } });
+  await at.ask('Customers', (m) => turns(at.query(), at.read(m), at.answer(m)));
+  const { run } = await at.ask('Hello', () => turns(call('answer', { limit: 'Hi.' })));
+  expect(run).toMatchObject({ rowExecutionIds: [], seenTables: [] });
+});
+
+test('nothing runs once the run has its answer', async () => {
+  const { ask, query } = await setup();
+  const { run } = await ask('Customers', () => [
+    { steps: [call('answer', { limit: 'Done.' }), ...Array.from({ length: 45 }, () => query())] },
+  ]);
+  expect(run).toMatchObject({ status: 'completed', queryExecutionIds: [] });
+  expect(run.answer).toContain('Done.');
+});
+
 test('under schema only, a later question still sees the earlier statement', async () => {
   const { ask, query, answer } = await setup({ sharing: 'schema_only' });
   await ask('Who are our customers?', (m) => turns(query(), answer(m)));
@@ -509,3 +578,140 @@ test('a run on SQL Server, end to end', async () => {
     await sqlServer.drop();
   }
 }, 60_000);
+
+/** 03:00 on New Year's Day in Bangkok, while it is still 2026 in UTC. */
+const NEW_YEAR = () => new Date('2026-12-31T20:00:00Z');
+
+const promptIn = (timeZone: string, now = NEW_YEAR) =>
+  createAnalyst(world.deps(), now).systemPrompt({ timeZone });
+
+/** The expressions the prompt teaches for one database, as written there, on the column `at`. */
+function taught(prompt: string, database: 'PostgreSQL' | 'SQL Server', column: string) {
+  const notes = prompt.split(`\n${database} time:\n`)[1]?.split('\n\n')[0] ?? '';
+  const example = (label: string) => {
+    const found = new RegExp(`^- ${label}: \`(.+)\`$`, 'm').exec(notes)?.[1];
+    if (!found) throw new Error(`the prompt teaches no ${label} for ${database}`);
+    return found.replaceAll('col', column);
+  };
+  return { month: example('Month'), thisMonth: example('This month'), today: example('Today') };
+}
+
+test('the date is the one of the workspace, just after its midnight too', async () => {
+  const justAfter = () => new Date('2026-12-31T17:00:01Z');
+  const bangkok = promptIn('Asia/Bangkok', justAfter);
+  expect(bangkok).toContain('Today is 2027-01-01');
+  expect(bangkok).toContain('time zone Asia/Bangkok');
+  expect(bangkok).toContain("'SE Asia Standard Time'");
+  expect(promptIn('UTC', justAfter)).toContain('Today is 2026-12-31');
+  // West of UTC the day is still the one before.
+  expect(promptIn('America/New_York', justAfter)).toContain('Today is 2026-12-31');
+  // A zone that Windows has no name for is not converted on SQL Server.
+  expect(promptIn('Antarctica/Troll')).toContain('SQL Server has no name for this time zone');
+});
+
+test('a run is told the zone of its workspace, and keeps it', async () => {
+  const { at, data, ask } = await setup();
+  await updateWorkspace(data.db, at.admin, at.workspaceId, { timeZone: 'Asia/Tokyo' });
+  const { run, model } = await ask('Anything?', () => turns(call('answer', { limit: 'Nothing.' })));
+  expect(String(model.calls[0]?.systemPrompts?.[0])).toContain('time zone Asia/Tokyo');
+  await updateWorkspace(data.db, at.admin, at.workspaceId, { timeZone: 'UTC' });
+  expect(await getRun(data.db, at.analyst, at.workspaceId, run.id)).toMatchObject({
+    timeZone: 'Asia/Tokyo',
+  });
+});
+
+/** The rows of a statement the analyst runs, past the guard and in the database. */
+async function rowsOf(
+  data: ReturnType<typeof world.deps>,
+  at: Awaited<ReturnType<typeof world.tenant>>,
+  dataSourceId: string,
+  statement: string,
+) {
+  const report = await executeQuery(data, at.analyst, at.workspaceId, dataSourceId, statement);
+  expect(report).toMatchObject({ outcome: 'succeeded' });
+  const page = { offset: 0, limit: 10 };
+  return (await readResult(data.db, at.analyst, at.workspaceId, report.resultId ?? '', page)).rows;
+}
+
+test('PostgreSQL: with the SQL the prompt teaches, 20:00 UTC on 31 December is January in Bangkok', async () => {
+  await world.customer.admin.query(`
+    create table shop.visits (at timestamptz not null, noted timestamp not null);
+    insert into shop.visits values ('2026-12-31T20:00:00Z', '2026-12-31 20:00:00');
+    grant select on shop.visits to public;`);
+  const at = await world.tenant();
+  const data = world.deps();
+  const source = await world.source(data, at, ['visits']);
+  const rows = (statement: string) => rowsOf(data, at, source.id, statement);
+  const prompt = promptIn('Asia/Bangkok');
+  const sql = taught(prompt, 'PostgreSQL', 'at');
+
+  expect(await rows(`select ${sql.month} as month, count(*) from shop.visits group by 1`)).toEqual([
+    ['2027-01-01T00:00:00', '1'],
+  ]);
+  expect(await rows(`select count(*) from shop.visits where ${sql.thisMonth}`)).toEqual([['1']]);
+  const december = taught(promptIn('Asia/Bangkok', NOW), 'PostgreSQL', 'at').thisMonth;
+  expect(await rows(`select count(*) from shop.visits where ${december}`)).toEqual([['0']]);
+  const before = inZone(new Date(), 'Asia/Bangkok');
+  const today = (await rows(`select ${sql.today}`))[0]?.[0];
+  expect([before, inZone(new Date(), 'Asia/Bangkok')]).toContain(today as string);
+  // Without a zone there is nothing to convert: it is counted as stored.
+  expect(prompt).toContain('has no time zone');
+  expect(await rows("select date_trunc('month', noted) from shop.visits")).toEqual([
+    ['2026-12-01T00:00:00'],
+  ]);
+});
+
+test('SQL Server: with the SQL the prompt teaches, 20:00 UTC on 31 December is January in Bangkok', async () => {
+  const sqlServer = await createSqlServerFixture();
+  try {
+    await sqlServer.run(`
+      create table shop.visits (at datetimeoffset not null, noted datetime2 not null);
+      insert into shop.visits values ('2026-12-31T20:00:00+00:00', '2026-12-31T20:00:00');`);
+    const at = await world.tenant();
+    const data = world.deps(
+      {},
+      { parser: { url: process.env.TEST_SQL_PARSER_URL ?? 'http://127.0.0.1:58080' } },
+    );
+    const source = await createDataSource(data, at.admin, at.workspaceId, {
+      ...world.input(await sqlServer.reader()),
+      type: 'sqlserver',
+      tls: 'unverified',
+    });
+    await world.sync(data, at, source.id);
+    await setAllowedTables(data.db, at.admin, at.workspaceId, source.id, [
+      { schema: 'shop', name: 'visits' },
+    ]);
+    const rows = (statement: string) => rowsOf(data, at, source.id, statement);
+    const sql = taught(promptIn('Asia/Bangkok'), 'SQL Server', 'at');
+
+    expect(
+      await rows(`select ${sql.month} as month, count(*) from shop.visits group by ${sql.month}`),
+    ).toEqual([['2027-01-01T00:00:00', 1]]);
+    expect(await rows(`select count(*) from shop.visits where ${sql.thisMonth}`)).toEqual([[1]]);
+    const december = taught(promptIn('Asia/Bangkok', NOW), 'SQL Server', 'at').thisMonth;
+    expect(await rows(`select count(*) from shop.visits where ${december}`)).toEqual([[0]]);
+    const before = inZone(new Date(), 'Asia/Bangkok');
+    const today = (await rows(`select ${sql.today}`))[0]?.[0];
+    expect([before, inZone(new Date(), 'Asia/Bangkok')]).toContain(today as string);
+
+    // Every Windows name the prompt can give is one this server takes.
+    const { recordset } = await sqlServer.run('select name from sys.time_zone_info');
+    const known = new Set((recordset as { name: string }[]).map((each) => each.name));
+    const named = Intl.supportedValuesOf('timeZone').flatMap((zone) => windowsZone(zone) ?? []);
+    expect(named.filter((name) => !known.has(name))).toEqual([]);
+  } finally {
+    await sqlServer.drop();
+  }
+});
+
+test('every zone a workspace can have is one PostgreSQL knows', async () => {
+  const { rows } = await world.customer.admin.query('select name from pg_timezone_names');
+  const known = new Set(rows.map((row: { name: string }) => row.name));
+  expect(Intl.supportedValuesOf('timeZone').filter((zone) => !known.has(zone))).toEqual([]);
+});
+
+test('the prompt asks for months as dates, and for no talk about the work itself', () => {
+  const prompt = analystPrompt(new Date('2026-12-29T00:00:00Z'), 'Asia/Bangkok');
+  expect(prompt).toContain('Return a day, week, month or year column as a date');
+  expect(prompt).toContain('Write about the data, not about yourself');
+});

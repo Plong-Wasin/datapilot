@@ -19,11 +19,7 @@ function knownTimeZone(value: string) {
   return name;
 }
 
-export function createWorkspace(
-  db: Db,
-  actor: Actor,
-  input: { name: string; timeZone?: string },
-) {
+export function createWorkspace(db: Db, actor: Actor, input: { name: string; timeZone?: string }) {
   return changeOrganization(db, actor, async (tx, current) => {
     requireOrganization(current, 'workspace.create');
     const [workspace] = await tx
