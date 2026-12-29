@@ -12,7 +12,7 @@ beforeAll(async () => {
 });
 afterAll(() => database?.drop());
 
-type DataIds = { dataSourceId: string; resultId: string };
+type DataIds = { dataSourceId: string; resultId: string; discoveryId: string };
 type Ids = {
   organizationId: string;
   workspaceId: string;
@@ -127,6 +127,7 @@ async function tenant() {
     connectionId: connection.id,
     dataSourceId: source.id,
     resultId: crypto.randomUUID(),
+    discoveryId: crypto.randomUUID(),
     organizationId: organization.id,
     workspaceId: workspace.id,
     memberId: colleague.memberId,
@@ -198,6 +199,10 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['GET', `${SOURCE}/schema`],
   ['GET', `${SOURCE}/allowed-tables`],
   ['PUT', `${SOURCE}/allowed-tables`, () => ({ tables: [] })],
+  ['GET', `${SOURCE}/discoveries`],
+  ['POST', `${SOURCE}/discoveries`],
+  ['GET', `${SOURCE}/discoveries/estimate`],
+  ['POST', `${SOURCE}/discoveries/:discoveryId/cancel`],
   ['POST', `${SOURCE}/queries`, () => ({ sql: 'select 1' })],
   ['GET', `${SOURCE}/queries`],
   ['GET', `${WS}/query-results/:resultId`],
