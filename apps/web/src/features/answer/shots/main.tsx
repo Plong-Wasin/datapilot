@@ -39,6 +39,10 @@ const states: Record<string, Partial<AnswerProps>> = {
     program:
       'root = Stack([a, b, c, d])\na = Chart("bar", "signed", "month", ["profit"])\nb = Chart("line", "signed", "month", ["profit"])\nc = Chart("area", "signed", "month", ["profit"])\nd = Chart("pie", "signed", "month", ["profit"])',
   },
+  labelled: {
+    program:
+      'root = Stack([a, b, c, d])\na = MetricCard("ยอดขายสุทธิ เดือนล่าสุด", "sales", "net_sales", 5, "บาท")\nb = Chart("line", "sales", "month", ["net_sales", "orders"], null, ["เดือน", "ยอดขายสุทธิ (บาท)", "คำสั่งซื้อ"])\nc = DataTable("sales", null, null, ["เดือน", "ยอดขายสุทธิ (บาท)", "คำสั่งซื้อ"])\nd = Chart("bar", "branches", "สาขา", ["ยอดขาย"], null, ["สาขา", "ยอดขาย (บาท)"])',
+  },
   empty: {
     program:
       'root = Stack([a, b, c])\na = DataTable("empty", null, "Table")\nb = Chart("line", "empty", "month", ["orders"])\nc = MetricCard("Metric", "empty", "orders", 0)',

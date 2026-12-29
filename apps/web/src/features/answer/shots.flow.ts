@@ -13,6 +13,7 @@ const SIZES = { desktop: { width: 1280, height: 900 }, phone: { width: 390, heig
 const STATES = [
   'components',
   'mixed-signs',
+  'labelled',
   'empty',
   'one-row-truncated',
   'unavailable',
@@ -53,6 +54,11 @@ try {
             animations: 'disabled',
           });
           count += 1;
+          if (state === 'labelled') {
+            await page.locator('figure summary').first().click();
+            await page.screenshot({ path: `${shots}/as-table.${name}.png`, fullPage: true });
+            count += 1;
+          }
           // A point picked: by keyboard on the desktop, by a finger on the phone.
           if (state === 'mixed-signs') {
             const plot = page.getByRole('slider').first();

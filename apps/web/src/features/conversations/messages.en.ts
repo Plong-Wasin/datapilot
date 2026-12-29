@@ -75,7 +75,7 @@ export const conversationsEn = {
     step_limit: 'It needed too many steps and was stopped.',
     step_limitNext: 'Ask a narrower question, or name the table you mean.',
     token_limit: 'Answering it needed more AI processing than one question allows.',
-    token_limitNext: 'Ask a narrower question, or start a new conversation.',
+    token_limitNext: 'Ask a narrower question.',
     no_answer: 'The AI gave no answer that could be checked.',
     no_answerNext: 'Word the question differently.',
     worker_lost: 'The work stopped unexpectedly several times.',

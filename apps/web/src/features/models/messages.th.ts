@@ -66,8 +66,8 @@ export const modelsTh: ModelMessages = {
     useDefaultHelp: 'จะแทนที่ค่าเริ่มต้นเดิมและโมเดลสำรองทั้งหมด',
     used: 'ตอนนี้ {model} เป็นค่าเริ่มต้นขององค์กรแล้ว',
     ask: 'ไปถามคำถาม',
-    useFailed: 'ทดสอบ {model} ไม่ผ่าน: {reason}\nจะใช้เป็นค่าเริ่มต้นขององค์กรต่อไปหรือไม่',
-    useAnyway: 'ใช้ต่อไป',
+    useFailed: 'ทดสอบ {model} ไม่ผ่าน: {reason}\nยังจะใช้เป็นค่าเริ่มต้นขององค์กรหรือไม่',
+    useAnyway: 'ใช้โมเดลนี้',
     close: 'เสร็จแล้ว',
   },
   choice: {

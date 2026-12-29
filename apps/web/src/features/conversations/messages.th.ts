@@ -75,7 +75,7 @@ export const conversationsTh: ConversationMessages = {
     step_limit: 'ต้องใช้หลายขั้นตอนเกินไปจึงหยุด',
     step_limitNext: 'ถามให้แคบลง หรือบอกชื่อตารางที่หมายถึง',
     token_limit: 'คำถามนี้ใช้การประมวลผลของ AI เกินกำหนดจึงหยุด',
-    token_limitNext: 'ถามให้แคบลง หรือเริ่มบทสนทนาใหม่',
+    token_limitNext: 'ถามให้แคบลง',
     no_answer: 'AI ไม่ได้ให้คำตอบที่ตรวจสอบได้',
     no_answerNext: 'เปลี่ยนวิธีถาม',
     worker_lost: 'งานหยุดโดยไม่คาดคิดหลายครั้ง',
