@@ -9,7 +9,7 @@
     "build": "vite build",
     "flow": "vite build && bun src/test/browser.flow.ts",
     "flow:data-sources": "vite build && bun src/test/data-sources.flow.ts",
-    "flow:chat": "vite build && bun src/test/chat.flow.ts",
+    "flow:conversations": "vite build && bun src/test/conversations.flow.ts",
     "flow:models": "vite build && bun src/test/models.flow.ts",
     "start": "bun serve.ts"
   },

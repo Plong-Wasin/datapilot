@@ -1,6 +1,6 @@
-import type { ChatMessages } from './messages.en';
+import type { ConversationMessages } from './messages.en';
 
-export const chatTh: ChatMessages = {
+export const conversationsTh: ConversationMessages = {
   title: 'บทสนทนา',
   newConversation: 'บทสนทนาใหม่',
   help: 'ถามเรื่องข้อมูลของคุณด้วยภาษาปกติ ทุกคำตอบบอกว่านับอะไร และแสดง SQL ที่ใช้',

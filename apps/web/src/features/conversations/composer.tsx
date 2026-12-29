@@ -14,7 +14,7 @@ export function Composer(props: {
   onStop?: () => Promise<void>;
 }) {
   const { t } = useI18n();
-  const words = t.chat;
+  const words = t.conversations;
   const [text, setText] = useState('');
   const sending = useAction();
   const stopping = useAction();

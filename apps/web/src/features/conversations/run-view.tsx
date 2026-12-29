@@ -34,7 +34,7 @@ const GROUPS: Record<string, string> = {
 
 export function Failure({ code, models }: { code: string; models: ModelHelp }) {
   const { t } = useI18n();
-  const words = t.chat.failure as Record<string, string>;
+  const words = t.conversations.failure as Record<string, string>;
   const grouped = GROUPS[code] ?? code;
   const known = words[`${grouped}Next`] ? grouped : 'unknown';
   const aboutModel = known === 'no_model' || known === 'model_setup';
@@ -48,12 +48,12 @@ export function Failure({ code, models }: { code: string; models: ModelHelp }) {
       <p>{words[`${known}Next`]}</p>
       {aboutModel && models.href ? (
         <Button asChild variant="outline" className="justify-self-start">
-          <a href={models.href}>{t.chat.setup.setModel}</a>
+          <a href={models.href}>{t.conversations.setup.setModel}</a>
         </Button>
       ) : null}
       {aboutModel && !models.href && models.contacts.length > 0 ? (
         <p className="text-muted-foreground [overflow-wrap:anywhere]">
-          {fill(t.chat.failure.contacts, { names: names(models.contacts) })}
+          {fill(t.conversations.failure.contacts, { names: names(models.contacts) })}
         </p>
       ) : null}
     </div>
@@ -62,8 +62,8 @@ export function Failure({ code, models }: { code: string; models: ModelHelp }) {
 
 function StepLine({ step }: { step: Step }) {
   const { t } = useI18n();
-  const words = t.chat.steps as Record<string, string>;
-  const text = words[step.name] ?? t.chat.steps.other;
+  const words = t.conversations.steps as Record<string, string>;
+  const text = words[step.name] ?? t.conversations.steps.other;
   const Icon =
     step.state === 'running' ? LoaderCircle : step.state === 'done' ? Check : TriangleAlert;
   return (
@@ -72,20 +72,22 @@ function StepLine({ step }: { step: Step }) {
         aria-hidden
         className={`mt-1 size-4 shrink-0 ${step.state === 'running' ? 'animate-spin' : ''}`}
       />
-      <span>{step.state === 'failed' ? fill(t.chat.steps.failed, { step: text }) : text}</span>
+      <span>
+        {step.state === 'failed' ? fill(t.conversations.steps.failed, { step: text }) : text}
+      </span>
     </li>
   );
 }
 
 function Running({ progress, connected }: { progress: Progress; connected: boolean }) {
   const { t } = useI18n();
-  const words = t.chat.steps;
+  const words = t.conversations.steps;
   const busy = progress.steps.some((step) => step.state === 'running');
   return (
     <div className="grid gap-2 text-muted-foreground">
       {connected ? null : (
         <Notice>
-          <p role="status">{t.chat.reconnecting}</p>
+          <p role="status">{t.conversations.reconnecting}</p>
         </Notice>
       )}
       {progress.restarted ? <p>{words.again}</p> : null}
@@ -108,14 +110,14 @@ function MadeUp() {
   const { t } = useI18n();
   return (
     <p className="justify-self-start rounded-md bg-notice px-2 py-1 text-sm text-notice-foreground">
-      {t.chat.madeUp}
+      {t.conversations.madeUp}
     </p>
   );
 }
 
 function Details({ run, queries }: { run: Run; queries: RunQuery[] }) {
   const { t, language } = useI18n();
-  const words = t.chat.details;
+  const words = t.conversations.details;
   const ran = queries.filter((query) => query.outcome === 'succeeded');
   const sources = [
     ...new Map(ran.map((query) => [query.dataSource.id, query.dataSource])).values(),
@@ -202,7 +204,7 @@ function Completed({
   const queries = loaded.data ?? [];
   return (
     <div className="grid min-w-0 gap-4">
-      {run.askedBack ? <p className="text-muted-foreground">{t.chat.asks}</p> : null}
+      {run.askedBack ? <p className="text-muted-foreground">{t.conversations.asks}</p> : null}
       {queries.some((query) => query.outcome === 'succeeded' && query.dataSource.sample) ? (
         <MadeUp />
       ) : null}
@@ -235,10 +237,10 @@ export function RunView(props: {
   return (
     <li className="grid min-w-0 gap-4">
       <div className="max-w-[85%] justify-self-end rounded-md bg-muted px-4 py-2">
-        <h2 className="sr-only">{t.chat.you}</h2>
+        <h2 className="sr-only">{t.conversations.you}</h2>
         <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{run.question}</p>
       </div>
-      <section aria-label={t.chat.answerLabel} className="grid min-w-0 gap-3">
+      <section aria-label={t.conversations.answerLabel} className="grid min-w-0 gap-3">
         {run.status === 'queued' || run.status === 'running' ? (
           <Running progress={props.progress} connected={props.connected} />
         ) : null}
@@ -249,7 +251,7 @@ export function RunView(props: {
           <Failure code={run.error?.code ?? 'unknown'} models={props.models} />
         ) : null}
         {run.status === 'cancelled' ? (
-          <p className="text-muted-foreground">{t.chat.stopped}</p>
+          <p className="text-muted-foreground">{t.conversations.stopped}</p>
         ) : null}
         {askAgain && (run.status === 'failed' || run.status === 'cancelled') ? (
           <Button
@@ -259,7 +261,7 @@ export function RunView(props: {
             onClick={askAgain}
           >
             <RotateCcw aria-hidden />
-            {t.chat.askAgain}
+            {t.conversations.askAgain}
           </Button>
         ) : null}
         <ErrorText error={again.error} />

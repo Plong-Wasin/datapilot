@@ -125,7 +125,7 @@ export function Sidebar({
               className={item}
             >
               <MessagesSquare aria-hidden className="size-5" />
-              {t.chat.title}
+              {t.conversations.title}
             </Link>
             {sourceAccess(organization.role, workspace.role).query ? (
               <Link

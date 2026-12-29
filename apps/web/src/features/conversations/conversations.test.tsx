@@ -43,12 +43,12 @@ import { startApi } from '../../test/api';
 import { dataDeps } from '../../test/data-deps';
 import { cleanup, fireEvent, render, screen, waitFor } from '../../test/dom';
 import { Failure } from './run-view';
-import { ChatLayout, NewConversation } from './screens';
+import { ConversationsLayout, NewConversation } from './screens';
 import { Start } from './start';
 import { Thread } from './thread';
 import { useFollowBottom } from './use-follow-bottom';
 
-const words = en.chat;
+const words = en.conversations;
 let api: Awaited<ReturnType<typeof startApi>>;
 let customer: Awaited<ReturnType<typeof createPostgresFixture>>;
 
@@ -454,9 +454,9 @@ test('a viewer sees no composer and is told why', async () => {
     getParentRoute: () => root,
     path: '/',
     component: () => (
-      <ChatLayout>
+      <ConversationsLayout>
         <NewConversation />
-      </ChatLayout>
+      </ConversationsLayout>
     ),
   });
   const router = createRouter({

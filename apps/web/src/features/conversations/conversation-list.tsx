@@ -15,7 +15,7 @@ export function ConversationList({
   if (loaded.error) body = <ErrorText error={loaded.error} />;
   else if (!loaded.data) body = <Loading />;
   else if (loaded.data.length === 0) {
-    body = <p className="text-muted-foreground">{t.chat.listEmpty}</p>;
+    body = <p className="text-muted-foreground">{t.conversations.listEmpty}</p>;
   } else {
     body = (
       <ul className="grid gap-1">
@@ -28,8 +28,8 @@ export function ConversationList({
     );
   }
   return (
-    <nav aria-label={t.chat.list} className="grid content-start gap-2">
-      <h2 className="text-lg font-semibold">{t.chat.list}</h2>
+    <nav aria-label={t.conversations.list} className="grid content-start gap-2">
+      <h2 className="text-lg font-semibold">{t.conversations.list}</h2>
       {body}
     </nav>
   );

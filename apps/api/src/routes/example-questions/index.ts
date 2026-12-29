@@ -1,4 +1,4 @@
-import { chatSetup, type ModelDeps } from '@datapilot/core';
+import { conversationSetup, type ModelDeps } from '@datapilot/core';
 import { Elysia } from 'elysia';
 import { type IdentityDeps, session } from '../../auth/plugin.ts';
 
@@ -8,6 +8,6 @@ export function exampleQuestionRoutes(deps: IdentityDeps & { models: ModelDeps }
   })
     .use(session(deps))
     .get('/', async ({ actorFor, params }) =>
-      chatSetup(deps.models, await actorFor(params.organizationId), params.workspaceId),
+      conversationSetup(deps.models, await actorFor(params.organizationId), params.workspaceId),
     );
 }

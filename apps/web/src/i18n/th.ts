@@ -1,4 +1,4 @@
-import { chatTh } from '../features/chat/messages.th';
+import { conversationsTh } from '../features/conversations/messages.th';
 import { dataSourceErrorsTh, dataSourcesTh } from '../features/data-sources/messages.th';
 import { modelErrorsTh, modelsTh } from '../features/models/messages.th';
 import type { Messages } from './en';
@@ -217,7 +217,7 @@ const written: Messages = {
     noToken: 'หน้านี้ต้องเปิดจากลิงก์คำเชิญ ให้เปิดลิงก์เต็มที่คุณได้รับ',
   },
   dataSources: dataSourcesTh,
-  chat: chatTh,
+  conversations: conversationsTh,
   models: modelsTh,
   errors: {
     RUN_ACTIVE: 'บทสนทนานี้กำลังตอบอยู่ รอคำตอบหรือกดหยุดก่อน',

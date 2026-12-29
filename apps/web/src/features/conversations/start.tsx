@@ -6,7 +6,7 @@ import { ErrorText, LoadFailure, Loading, Notice, Page } from '@/components/ui/s
 import { fill, useI18n } from '@/i18n';
 import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
-import { type ChatSetup, getChatSetup, type Place, startConversation } from './api';
+import { type ConversationSetup, getConversationSetup, type Place, startConversation } from './api';
 import { Composer } from './composer';
 import { type ModelHelp, names } from './run-view';
 
@@ -24,11 +24,11 @@ function ExampleQuestions({
   setup,
   onAsk,
 }: {
-  setup: ChatSetup;
+  setup: ConversationSetup;
   onAsk: (question: string) => Promise<void>;
 }) {
   const { t } = useI18n();
-  const words = t.chat.exampleQuestions;
+  const words = t.conversations.exampleQuestions;
   const action = useAction();
   if (setup.exampleQuestions.length === 0) return null;
   const sample = new Set(
@@ -55,7 +55,9 @@ function ExampleQuestions({
                 <span className="min-w-0">
                   {question}
                   {sample.has(each.dataSourceId) ? (
-                    <span className="block text-sm text-muted-foreground">{t.chat.madeUp}</span>
+                    <span className="block text-sm text-muted-foreground">
+                      {t.conversations.madeUp}
+                    </span>
                   ) : null}
                 </span>
               </Button>
@@ -78,9 +80,9 @@ export function Start(props: {
   onStarted: (conversationId: string) => void;
 }) {
   const { t } = useI18n();
-  const words = t.chat;
+  const words = t.conversations;
   const { place, models } = props;
-  const loaded = useLoad(place.workspaceId, () => getChatSetup(place));
+  const loaded = useLoad(place.workspaceId, () => getConversationSetup(place));
   if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
   const setup = loaded.data;
 

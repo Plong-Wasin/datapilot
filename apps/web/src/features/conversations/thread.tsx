@@ -31,7 +31,7 @@ function Title({
   onDelete: () => Promise<void>;
 }) {
   const { t } = useI18n();
-  const words = t.chat;
+  const words = t.conversations;
   const [editing, setEditing] = useState<string>();
   const action = useAction();
   return (

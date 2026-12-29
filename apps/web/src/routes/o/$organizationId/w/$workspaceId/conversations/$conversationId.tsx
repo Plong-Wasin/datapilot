@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { OpenConversation } from '@/features/chat/screens';
+import { OpenConversation } from '@/features/conversations/screens';
 
 export const Route = createFileRoute(
   '/o/$organizationId/w/$workspaceId/conversations/$conversationId',

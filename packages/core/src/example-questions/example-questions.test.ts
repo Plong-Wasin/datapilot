@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { modelChoices } from '@datapilot/db';
 import { createWorld } from '../data-sources/testing.ts';
 import type { ModelDeps } from '../model-settings/index.ts';
-import { chatSetup } from './index.ts';
+import { conversationSetup } from './index.ts';
 
 let world: Awaited<ReturnType<typeof createWorld>>;
 beforeAll(async () => {
@@ -23,7 +23,7 @@ function models(): ModelDeps {
 test('questions come from the allowed tables only, without any model', async () => {
   const at = await world.tenant();
   await world.source(world.deps(), at, ['customers', 'orders']);
-  const setup = await chatSetup(models(), at.analyst, at.workspaceId);
+  const setup = await conversationSetup(models(), at.analyst, at.workspaceId);
   const tables = setup.exampleQuestions.map((each) => each.table);
   expect(setup.exampleQuestions.length).toBeGreaterThan(1);
   expect(setup.exampleQuestions.length).toBeLessThanOrEqual(4);
@@ -40,13 +40,13 @@ test('questions come from the allowed tables only, without any model', async () 
 test('a table that is not allowed is never suggested, nor named by a key', async () => {
   const at = await world.tenant();
   await world.source(world.deps(), at, ['orders']);
-  const setup = await chatSetup(models(), at.analyst, at.workspaceId);
+  const setup = await conversationSetup(models(), at.analyst, at.workspaceId);
   expect(JSON.stringify(setup)).not.toContain('customers');
 });
 
 test('says whether there is a data source, a table and a model', async () => {
   const at = await world.tenant();
-  const empty = await chatSetup(models(), at.analyst, at.workspaceId);
+  const empty = await conversationSetup(models(), at.analyst, at.workspaceId);
   expect(empty).toEqual({ hasModel: false, dataSources: [], exampleQuestions: [] });
 
   const source = await world.source(world.deps(), at, []);
@@ -56,7 +56,7 @@ test('says whether there is a data source, a table and a model', async () => {
     platformProvider: 'anthropic',
     model: 'claude-sonnet-5-6',
   });
-  const set = await chatSetup(models(), at.analyst, at.workspaceId);
+  const set = await conversationSetup(models(), at.analyst, at.workspaceId);
   expect(set.hasModel).toBe(true);
   expect(set.dataSources).toEqual([
     { id: source.id, name: source.name, sample: false, allowedTables: 0 },
@@ -66,5 +66,7 @@ test('says whether there is a data source, a table and a model', async () => {
 test('a viewer gets nothing', async () => {
   const at = await world.tenant();
   const viewer = await at.person('viewer');
-  await expect(chatSetup(models(), viewer, at.workspaceId)).rejects.toMatchObject({ status: 403 });
+  await expect(conversationSetup(models(), viewer, at.workspaceId)).rejects.toMatchObject({
+    status: 403,
+  });
 });

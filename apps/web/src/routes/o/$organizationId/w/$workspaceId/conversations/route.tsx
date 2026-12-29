@@ -1,10 +1,10 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router';
-import { ChatLayout } from '@/features/chat/screens';
+import { ConversationsLayout } from '@/features/conversations/screens';
 
 export const Route = createFileRoute('/o/$organizationId/w/$workspaceId/conversations')({
   component: () => (
-    <ChatLayout>
+    <ConversationsLayout>
       <Outlet />
-    </ChatLayout>
+    </ConversationsLayout>
   ),
 });

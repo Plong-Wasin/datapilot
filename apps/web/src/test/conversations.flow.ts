@@ -1,4 +1,4 @@
-// The conversation browser flow, run by `bun run flow:chat` against the production build: an
+// The conversation browser flow, run by `bun run flow:conversations` against the production build: an
 // analyst asks, watches the steps, loses the network, reloads in the middle, reads a chart and its
 // SQL, stops, asks again and answers a clarifying question. Every state is shot in both languages
 // at phone and desktop size. The agent runs in this process on a scripted model; no provider is
@@ -40,11 +40,11 @@ import { dataDeps } from './data-deps';
 import { flowKit, SIZES, whileHeld } from './flow-kit';
 
 const root = new URL('../../', import.meta.url).pathname;
-const shots = process.env.SHOTS_DIR ?? `${root}../../.local/screenshots/14-chat`;
+const shots = process.env.SHOTS_DIR ?? `${root}../../.local/screenshots/14-conversations`;
 const WEB_PORT = 4500 + Math.floor(Math.random() * 500);
 const WEB = `http://localhost:${WEB_PORT}`;
 const PASSWORD = 'correct-horse-battery';
-const words = en.chat;
+const words = en.conversations;
 
 const { problems, shoot, person, taken } = flowKit(shots);
 rmSync(shots, { recursive: true, force: true });
@@ -471,7 +471,7 @@ try {
 
   console.log(`${taken()} screenshots in ${shots}`);
   if (problems.length > 0) throw new Error(`Flow failed:\n${problems.join('\n')}`);
-  console.log('chat flow passed');
+  console.log('conversations flow passed');
 } finally {
   await browser?.close();
   web.kill();

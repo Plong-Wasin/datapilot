@@ -15,7 +15,7 @@ import { Thread } from './thread';
 
 const Refresh = createContext<() => void>(() => {});
 
-export function useChat() {
+export function useConversations() {
   const { organization, workspace, contacts } = useWorkspace();
   const place = { organizationId: organization.id, workspaceId: workspace.id };
   // Asking takes what querying takes: an owner, a workspace admin or an analyst.
@@ -39,16 +39,16 @@ export function useChat() {
 export function Viewer() {
   const { t } = useI18n();
   return (
-    <Page title={t.chat.title}>
-      <p className="max-w-prose text-muted-foreground">{t.chat.setup.viewer}</p>
+    <Page title={t.conversations.title}>
+      <p className="max-w-prose text-muted-foreground">{t.conversations.setup.viewer}</p>
     </Page>
   );
 }
 
 /** The list beside the conversation on a wide screen. On a phone, below a new one only. */
-export function ChatLayout({ children }: { children: ReactNode }) {
+export function ConversationsLayout({ children }: { children: ReactNode }) {
   const { t } = useI18n();
-  const { place, access } = useChat();
+  const { place, access } = useConversations();
   const { conversationId } = useParams({ strict: false }) as { conversationId?: string };
   const loaded = useLoad(`${place.workspaceId}/${access.query}`, async () =>
     access.query ? listConversations(place) : [],
@@ -68,7 +68,7 @@ export function ChatLayout({ children }: { children: ReactNode }) {
           >
             <Link to="/o/$organizationId/w/$workspaceId/conversations" params={place}>
               <Plus aria-hidden />
-              {t.chat.newConversation}
+              {t.conversations.newConversation}
             </Link>
           </Button>
           <ConversationList
@@ -92,7 +92,7 @@ export function ChatLayout({ children }: { children: ReactNode }) {
               className="flex min-h-11 items-center gap-2 justify-self-start text-primary xl:hidden"
             >
               <ArrowLeft aria-hidden className="size-5" />
-              {t.chat.back}
+              {t.conversations.back}
             </Link>
           ) : null}
           {children}
@@ -105,7 +105,7 @@ export function ChatLayout({ children }: { children: ReactNode }) {
 export function NewConversation() {
   const navigate = useNavigate();
   const refresh = useContext(Refresh);
-  const { place, models, access } = useChat();
+  const { place, models, access } = useConversations();
   return (
     <Start
       place={place}
@@ -132,7 +132,7 @@ export function NewConversation() {
 export function OpenConversation({ conversationId }: { conversationId: string }) {
   const navigate = useNavigate();
   const refresh = useContext(Refresh);
-  const { place, models } = useChat();
+  const { place, models } = useConversations();
   return (
     <Thread
       // Another conversation starts anew: its draft and scroll position are its own.

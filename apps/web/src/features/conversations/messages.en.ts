@@ -1,5 +1,5 @@
 /** The source of the message shape: `messages.th.ts` must hold exactly these keys. */
-export const chatEn = {
+export const conversationsEn = {
   title: 'Conversations',
   newConversation: 'New conversation',
   help: 'Ask about your data in plain words. Each answer shows what was counted and the SQL behind it.',
@@ -105,4 +105,4 @@ export const chatEn = {
   deleteConfirm: 'Delete',
 };
 
-export type ChatMessages = typeof chatEn;
+export type ConversationMessages = typeof conversationsEn;

@@ -1,4 +1,4 @@
-import { chatEn } from '../features/chat/messages.en';
+import { conversationsEn } from '../features/conversations/messages.en';
 import { dataSourceErrorsEn, dataSourcesEn } from '../features/data-sources/messages.en';
 import { modelErrorsEn, modelsEn } from '../features/models/messages.en';
 /** The source of the message shape: `th.ts` must hold exactly these keys. */
@@ -177,7 +177,7 @@ export const en = {
     noToken: 'This page needs an invitation link. Open the full link you were sent.',
   },
   dataSources: dataSourcesEn,
-  chat: chatEn,
+  conversations: conversationsEn,
   models: modelsEn,
   errors: {
     ...dataSourceErrorsEn,

@@ -1,4 +1,4 @@
-// What the chat screen needs before a question: whether one can be answered at all, and questions
+// What the conversation screen needs before a question: whether one can be answered at all, and questions
 // worth asking. The questions are built from the allowed tables alone, with no model call; the
 // web words them in the reader's language.
 import type { SchemaObject } from '@datapilot/connectors';
@@ -75,7 +75,7 @@ async function hasModel(deps: ModelDeps, actor: Actor, workspaceId: string): Pro
   }
 }
 
-export async function chatSetup(deps: ModelDeps, actor: Actor, workspaceId: string) {
+export async function conversationSetup(deps: ModelDeps, actor: Actor, workspaceId: string) {
   const sources = await listDataSources(deps.db, actor, workspaceId);
   const withTables = await Promise.all(
     sources.map(async ({ id, name, sample }) => ({
