@@ -93,7 +93,9 @@ export function AcceptInvitation(props: {
             role: t.roles[role],
           })}
         </p>
-        <p className="text-muted-foreground">{t.roleHelp.organization[role]}</p>
+        <p className="text-muted-foreground">
+          {role === 'member' ? t.roleHelp.self.member : t.roleHelp.organization[role]}
+        </p>
         {workspace ? (
           <>
             <p>

@@ -1,6 +1,7 @@
 import { modelSharing } from '@datapilot/contracts';
-import { useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { ConfirmBox } from '@/components/ui/confirm';
 import { ErrorText, LoadFailure, Loading, Page } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import { call } from '@/lib/api';
@@ -10,17 +11,23 @@ import { type Place, type SourceDetails, sourceApi } from './api';
 import { type Connection, ConnectionFields, connectionRules } from './connection-fields';
 import { Choice } from './controls';
 
-export function EditSource(props: Place & { dataSourceId: string; onSaved: () => void }) {
+type Props = Place & { dataSourceId: string; onSaved: () => void; cancelLink: ReactNode };
+
+export function EditSource(props: Props) {
   const api = sourceApi(props, props.dataSourceId);
-  const loaded = useLoad(props.dataSourceId, () => call(api.get()));
+  const loaded = useLoad(props.dataSourceId, async () => {
+    const [source, tables] = await Promise.all([
+      call(api.get()),
+      call(api['allowed-tables'].get()),
+    ]);
+    return { source, allowed: tables.length };
+  });
   if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
   if (!loaded.data) return <Loading />;
-  return <EditForm {...props} source={loaded.data} />;
+  return <EditForm {...props} {...loaded.data} />;
 }
 
-function EditForm(
-  props: Place & { dataSourceId: string; onSaved: () => void; source: SourceDetails },
-) {
+function EditForm(props: Props & { source: SourceDetails; allowed: number }) {
   const { t } = useI18n();
   const words = t.dataSources;
   const { source } = props;
@@ -28,16 +35,35 @@ function EditForm(
   const { busy, errors, formError, submit } = useForm(connectionRules(true), {
     PASSWORD_REQUIRED: 'password',
   });
+  // Saving another database clears the allowed tables: asked at Save, then sent again.
+  const [asking, setAsking] = useState(false);
+  const confirmed = useRef(false);
+  const form = useRef<HTMLFormElement>(null);
+  const save = useRef<HTMLButtonElement>(null);
 
   return (
     <Page title={fill(words.detail.editTitle, { name: source.name })} help={words.detail.editHelp}>
       <form
+        ref={form}
         method="post"
         noValidate
         className="grid max-w-md gap-4"
         onSubmit={async (event) => {
+          let held = false;
+          // One yes answers one submission, whether or not it gets as far as sending.
+          const agreed = confirmed.current;
+          confirmed.current = false;
           const done = await submit(event, async (values) => {
             const { password, port, ...rest } = values as Connection;
+            const moved =
+              rest.host !== source.host ||
+              Number(port) !== source.port ||
+              rest.database !== source.database;
+            if (moved && props.allowed > 0 && !agreed) {
+              held = true;
+              setAsking(true);
+              return;
+            }
             await call(
               sourceApi(props, props.dataSourceId).patch({
                 ...rest,
@@ -47,7 +73,7 @@ function EditForm(
               }),
             );
           });
-          if (done) props.onSaved();
+          if (done && !held) props.onSaved();
         }}
       >
         <ConnectionFields
@@ -78,9 +104,35 @@ function EditForm(
           ))}
         </fieldset>
         <ErrorText error={formError} />
-        <Button type="submit" disabled={busy}>
-          {t.app.save}
-        </Button>
+        {asking ? (
+          <ConfirmBox
+            label={t.app.save}
+            consequence={fill(words.detail.moveConsequence, {
+              name: source.name,
+              count: String(props.allowed),
+            })}
+            cancelLabel={t.app.cancel}
+            confirmLabel={words.detail.moveConfirm}
+            disabled={busy}
+            onCancel={() => {
+              setAsking(false);
+              requestAnimationFrame(() => save.current?.focus());
+            }}
+            onConfirm={() => {
+              confirmed.current = true;
+              setAsking(false);
+              // After the box is gone, so that a refusal can focus its field.
+              requestAnimationFrame(() => form.current?.requestSubmit());
+            }}
+          />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            <Button ref={save} type="submit" disabled={busy}>
+              {t.app.save}
+            </Button>
+            {props.cancelLink}
+          </div>
+        )}
       </form>
     </Page>
   );

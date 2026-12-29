@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Empty, LoadFailure, Loading, Rows, Section } from '@/components/ui/states';
 import { useI18n } from '@/i18n';
@@ -18,7 +19,8 @@ export function SourceList(
     connectLink: ReactNode;
     /** The offer of the sample database, shown while there is no data source. */
     sample?: ReactNode;
-    sourceLink: (id: string, name: string) => ReactNode;
+    /** The whole row is this link. */
+    sourceLink: (id: string, row: ReactNode) => ReactNode;
   },
 ) {
   const { t } = useI18n();
@@ -67,10 +69,20 @@ export function SourceList(
       <>
         <Rows>
           {loaded.data.map((source) => (
-            <li key={source.id} className="flex flex-wrap items-center gap-x-3 py-2">
-              {props.sourceLink(source.id, source.name)}
-              <span className="text-muted-foreground">{words.types[source.type]}</span>
-              <StatusText status={source.status} />
+            <li key={source.id}>
+              {props.sourceLink(
+                source.id,
+                <>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium break-words">{source.name}</span>
+                    <span className="flex flex-wrap gap-x-3">
+                      <span className="text-muted-foreground">{words.types[source.type]}</span>
+                      <StatusText status={source.status} />
+                    </span>
+                  </span>
+                  <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                </>,
+              )}
             </li>
           ))}
         </Rows>

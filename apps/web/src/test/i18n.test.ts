@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { detectLanguage, LANGUAGES } from '../i18n';
+import { th } from '../i18n/th';
 
 function keys(value: object, prefix = ''): string[] {
   return Object.entries(value).flatMap(([key, each]) =>
@@ -26,4 +27,14 @@ test('Thai is the default when the browser asks for it, and a saved choice wins'
   expect(detectLanguage(null, ['th-TH', 'en'])).toBe('th');
   expect(detectLanguage(null, ['ja', 'th'])).toBe('en');
   expect(detectLanguage('en', ['th-TH'])).toBe('en');
+});
+
+test('Thai copy uses one Thai word for schema, query and model provider', () => {
+  const thai = JSON.stringify(th).replaceAll('\u2060', '');
+  for (const word of ['สคีมา', 'คิวรี', 'ซิงก์', 'ผู้ให้บริการโมเดล']) {
+    expect(thai).not.toContain(word);
+  }
+  for (const word of ['โครงสร้างตาราง', 'อัปเดตโครงสร้างตาราง', 'คำสั่ง SQL', 'ผู้ให้บริการ AI']) {
+    expect(thai).toContain(word);
+  }
 });

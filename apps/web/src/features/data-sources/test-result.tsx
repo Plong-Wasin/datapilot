@@ -1,30 +1,53 @@
 import { CircleCheck } from 'lucide-react';
+import { CopyButton } from '@/components/ui/copy-button';
 import { fill, useI18n } from '@/i18n';
 import type { SourceType, TestResult } from './api';
 import { Code, Failure } from './controls';
-import { readOnlySql } from './readonly-sql';
-import { reasonText } from './reasons';
+import { grantedSchemas, type Privilege, readOnlySql } from './readonly-sql';
+import { Reason } from './reason';
+
+type Help = {
+  type: SourceType;
+  database: string;
+  /** The schemas of the synced snapshot, when there is one. */
+  schemas?: string[];
+  findings?: Privilege[];
+};
 
 /** Why the credential can write, and the SQL that makes one which cannot. */
-export function ReadOnlyHelp({ type, database }: { type: SourceType; database: string }) {
+export function ReadOnlyHelp({ type, database, schemas, findings }: Help) {
   const { t } = useI18n();
+  const words = t.dataSources.result;
+  const granted = grantedSchemas(schemas, findings);
+  const sql = readOnlySql(type, database, granted.schemas);
   return (
     <>
-      <p>{t.dataSources.result.writableHelp}</p>
-      <Code label={t.dataSources.result.sqlLabel}>{readOnlySql(type, database)}</Code>
-      <p className="text-sm opacity-80">{t.dataSources.result.sqlHelp[type]}</p>
+      <p>{words.writableHelp}</p>
+      <Code label={words.sqlLabel}>{sql}</Code>
+      <CopyButton text={sql} label={words.copySql} />
+      <p className="text-sm break-words">{words.sqlHelp[type]}</p>
+      {type === 'postgresql' ? (
+        <p className="text-sm break-words">
+          {fill(words.sqlSchemas[granted.source], { schemas: granted.schemas.join(', ') })}
+        </p>
+      ) : null}
     </>
   );
 }
 
-export function TestOutcome(props: { result: TestResult; type: SourceType; database: string }) {
+export function TestOutcome(props: {
+  result: TestResult;
+  type: SourceType;
+  database: string;
+  schemas?: string[];
+}) {
   const { t } = useI18n();
   const words = t.dataSources.result;
   const { result } = props;
   if (!result.ok) {
     return (
       <Failure title={words.failed}>
-        <p>{reasonText(t, result.code, result.message)}</p>
+        <Reason code={result.code} message={result.message} />
       </Failure>
     );
   }
@@ -47,7 +70,12 @@ export function TestOutcome(props: { result: TestResult; type: SourceType; datab
               </li>
             ))}
           </ul>
-          <ReadOnlyHelp type={props.type} database={props.database} />
+          <ReadOnlyHelp
+            type={props.type}
+            database={props.database}
+            schemas={props.schemas}
+            findings={result.writePrivileges}
+          />
         </Failure>
       ) : null}
     </div>

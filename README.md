@@ -18,6 +18,8 @@ docker compose --profile sample up --wait      # builds and starts everything
 
 Open <http://localhost:3001> (use `localhost`, not `127.0.0.1`: sign-in is tied to that origin) and create an account. Published ports listen on 127.0.0.1 only. The sign-in cookie is marked secure, which Chromium accepts on `http://localhost`; for any other address, serve DataPilot over HTTPS and set `APP_URL`.
 
+Behind a reverse proxy, also set `REVERSE_PROXY_ADDRESSES` to the address the web container sees it at (`10.213.77.1` for a proxy on this machine), and let the proxy send `X-Forwarded-For`. Without it every visitor shares one sign-in limit.
+
 `setup.sh` never overwrites an existing `.env`. An `.env` copied from `.env.example` holds placeholders, which the images refuse. Its passwords also stay in the database volumes, so `docker compose down -v` before writing a new one (this deletes all data).
 
 ### Sample data source
@@ -42,7 +44,7 @@ The button shows when `SAMPLE_DATA_SOURCE_URL` is set, which `setup.sh` does. An
 
 `docker compose down` and `up` keep the data. `docker compose down -v` removes all of it. Keep `.env`: saved data source passwords need its `ENCRYPTION_KEY`.
 
-Data sources on private addresses are refused. To reach your own, list its address or range in `DATASOURCE_ALLOWED_ADDRESSES`; never a range that holds DataPilot's own PostgreSQL, Redis or parser. If a subnet or the port collides with yours, set `FRONTEND_SUBNET`, `FRONTEND_IP_RANGE`, `WEB_ADDRESS`, `SAMPLE_SUBNET`, `SAMPLE_IP_RANGE`, `SAMPLE_DB_ADDRESS` or `WEB_PORT`.
+Data sources on private addresses are refused. To reach your own, list its address or range in `DATASOURCE_ALLOWED_ADDRESSES`; never a range that holds DataPilot's own PostgreSQL, Redis or parser. If a subnet or the port collides with yours, set `FRONTEND_SUBNET`, `FRONTEND_IP_RANGE`, `FRONTEND_GATEWAY`, `WEB_ADDRESS`, `SAMPLE_SUBNET`, `SAMPLE_IP_RANGE`, `SAMPLE_DB_ADDRESS` or `WEB_PORT`.
 
 To check a running stack: `bun docker/smoke.ts` (creates a `smoke@datapilot.test` account, so use a throwaway stack; `--verify` after a restart) and `./docker/check-images.sh`.
 

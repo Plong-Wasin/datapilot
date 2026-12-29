@@ -60,6 +60,18 @@ test('refused, failed and successful executions are all recorded (Q8)', async ()
   });
 });
 
+test('an id written in capitals names the same workspace', async () => {
+  const { at, deps, source } = await setup();
+  const report = await executeQuery(
+    deps,
+    at.analyst,
+    at.workspaceId.toUpperCase(),
+    source.id.toUpperCase(),
+    SELECT,
+  );
+  expect(report.outcome).toBe('succeeded');
+});
+
 test('an execution whose process died is closed with a reason, and a live one is not (Q8)', async () => {
   const { at, deps, source } = await setup();
   const record = {

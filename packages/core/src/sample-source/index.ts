@@ -55,7 +55,9 @@ export async function connectSample(
 ) {
   const deadline = Date.now() + TOTAL_WAIT_MS;
   const sample = await sampleOffered(deps, actor, workspaceId);
-  const { id } = await createDataSource(deps, actor, workspaceId, settings(sample));
+  const { id } = await createDataSource(deps, actor, workspaceId, settings(sample), {
+    sample: true,
+  });
   const quick = { ...deps, limits: { ...deps.limits, testTimeoutMs: TEST_TIMEOUT_MS } };
   const tested = await testDataSource(quick, actor, workspaceId, id);
   if (!tested.ok || tested.canWrite) return { id, ready: false };

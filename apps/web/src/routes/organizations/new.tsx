@@ -21,8 +21,17 @@ function NewOrganization() {
     <AuthLayout title={t.organizations.createTitle}>
       <p className="text-muted-foreground">{t.organizations.createHelp}</p>
       <CreateOrganizationForm
-        onCreated={(organizationId) =>
-          void navigate({ to: '/o/$organizationId', params: { organizationId } })
+        onCreated={(organizationId, workspaceId) =>
+          void (workspaceId
+            ? navigate({
+                to: '/o/$organizationId/w/$workspaceId',
+                params: { organizationId, workspaceId },
+              })
+            : navigate({
+                to: '/o/$organizationId',
+                params: { organizationId },
+                search: { workspaceFailed: true },
+              }))
         }
       />
       <Link to="/" className="flex min-h-11 items-center text-primary underline">

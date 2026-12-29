@@ -8,7 +8,7 @@ import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
 import { type Place, sourceApi, syncOpen, type TestResult } from './api';
 import { Failure, Steps } from './controls';
-import { reasonText } from './reasons';
+import { Reason } from './reason';
 import { TableChooser } from './table-chooser';
 import { ReadOnlyHelp, TestOutcome } from './test-result';
 import { usePoll } from './use-poll';
@@ -80,6 +80,9 @@ export function SetupSource(
   if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
   if (!data) return <Loading />;
   const { source, schema } = data;
+  const schemas = schema?.tables.map((table) => table.schema);
+  // The sample's connection is the server's own: there is nothing for a person to edit.
+  const editLink = source.sample ? null : props.editLink;
 
   let body: ReactNode;
   if (untested) {
@@ -87,12 +90,12 @@ export function SetupSource(
   } else if (source.status === 'failed') {
     body = (
       <Failure title={t.dataSources.result.failed}>
-        <p>{reasonText(t, source.testCode)}</p>
+        <Reason code={source.testCode} />
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={action.busy} onClick={() => void test()}>
             {words.testAgain}
           </Button>
-          {props.editLink}
+          {editLink}
         </div>
       </Failure>
     );
@@ -109,12 +112,12 @@ export function SetupSource(
   } else if (!schema) {
     body = (
       <Failure title={words.syncFailed}>
-        <p>{reasonText(t, latest?.errorCode ?? null, latest?.errorMessage)}</p>
+        <Reason code={latest?.errorCode ?? null} message={latest?.errorMessage} />
         <div className="flex flex-wrap items-center gap-2">
           <Button disabled={action.busy} onClick={() => void sync()}>
             {words.retrySync}
           </Button>
-          {props.editLink}
+          {editLink}
         </div>
       </Failure>
     );
@@ -136,18 +139,23 @@ export function SetupSource(
       {source.status === 'write_capable' ? (
         <div className="grid gap-3">
           {tested.current?.ok && tested.current.canWrite ? (
-            <TestOutcome result={tested.current} type={source.type} database={source.database} />
+            <TestOutcome
+              result={tested.current}
+              type={source.type}
+              database={source.database}
+              schemas={schemas}
+            />
           ) : (
             // After a reload only the status is kept, not what the test found.
             <Failure title={t.dataSources.result.writable}>
-              <ReadOnlyHelp type={source.type} database={source.database} />
+              <ReadOnlyHelp type={source.type} database={source.database} schemas={schemas} />
             </Failure>
           )}
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" disabled={action.busy} onClick={() => void test()}>
               {words.testAgain}
             </Button>
-            {props.editLink}
+            {editLink}
           </div>
         </div>
       ) : null}

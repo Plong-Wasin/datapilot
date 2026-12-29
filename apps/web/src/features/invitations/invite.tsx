@@ -1,8 +1,9 @@
 import { type OrganizationRole, WORKSPACE_ROLES, type WorkspaceRole } from '@datapilot/contracts';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Workspace } from '@/components/shell/organization-context';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/confirm';
+import { CopyButton } from '@/components/ui/copy-button';
 import { Field, Select } from '@/components/ui/field';
 import { Empty, ErrorText, Notice, Rows } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
@@ -27,10 +28,18 @@ export function InviteForm(props: {
   const only = props.workspaces.length === 1 ? (props.workspaces[0]?.id ?? '') : '';
   const [role, setRole] = useState<OrganizationRole>('member');
   const [workspaceId, setWorkspaceId] = useState(only);
-  const [workspaceRole, setWorkspaceRole] = useState<WorkspaceRole>('viewer');
+  const [workspaceRole, setWorkspaceRole] = useState<WorkspaceRole>('analyst');
   const [made, setMade] = useState<{ email: string; link: string; replaced: boolean }>();
-  const [copied, setCopied] = useState(false);
   const form = useRef<HTMLFormElement>(null);
+  const link = useRef<HTMLDivElement>(null);
+
+  // The link is shown once and lands below the form: it is brought to the person.
+  useEffect(() => {
+    if (!made) return;
+    const field = link.current?.querySelector('input');
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: 'center' });
+  }, [made]);
 
   return (
     <div className="grid gap-4">
@@ -40,7 +49,6 @@ export function InviteForm(props: {
         noValidate
         onSubmit={async (event) => {
           setMade(undefined);
-          setCopied(false);
           const done = await submit(event, async ({ email }) => {
             const api = client.api.organizations({ organizationId: props.organizationId });
             const answer = await call(
@@ -115,33 +123,23 @@ export function InviteForm(props: {
         </Button>
       </form>
       {made ? (
-        <Notice>
-          <h3 className="font-semibold">
-            {t.invitations.linkTitle}
-            <span className="block break-all">{made.email}</span>
-          </h3>
-          {made.replaced ? <p className="font-semibold">{t.invitations.replaced}</p> : null}
-          <p>{t.invitations.linkWarning}</p>
-          <Field
-            label={t.invitations.link}
-            value={made.link}
-            readOnly
-            onFocus={(event) => event.target.select()}
-          />
-          <Button
-            variant="outline"
-            className="justify-self-start text-foreground"
-            onClick={() =>
-              // Without clipboard access the link is still there to select by hand.
-              void navigator.clipboard?.writeText(made.link).then(
-                () => setCopied(true),
-                () => setCopied(false),
-              )
-            }
-          >
-            {copied ? t.invitations.copied : t.invitations.copy}
-          </Button>
-        </Notice>
+        <div ref={link}>
+          <Notice>
+            <h3 className="font-semibold">
+              {t.invitations.linkTitle}
+              <span className="block break-all">{made.email}</span>
+            </h3>
+            {made.replaced ? <p className="font-semibold">{t.invitations.replaced}</p> : null}
+            <p>{t.invitations.linkWarning}</p>
+            <Field
+              label={t.invitations.link}
+              value={made.link}
+              readOnly
+              onFocus={(event) => event.target.select()}
+            />
+            <CopyButton text={made.link} label={t.invitations.copy} />
+          </Notice>
+        </div>
       ) : null}
     </div>
   );
@@ -192,8 +190,9 @@ export function InvitationList(props: {
               <Confirm
                 label={t.invitations.revoke}
                 name={fill(t.invitations.revokeNamed, { email: invitation.email })}
-                consequence={t.invitations.revokeHelp}
-                confirmLabel={t.invitations.revoke}
+                consequence={fill(t.invitations.revokeHelp, { email: invitation.email })}
+                cancelLabel={t.invitations.keep}
+                confirmLabel={t.invitations.revokeConfirm}
                 disabled={busy}
                 onConfirm={() =>
                   run(async () => {

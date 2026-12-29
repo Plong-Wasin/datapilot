@@ -52,6 +52,25 @@ public class ParserTests(WebApplicationFactory<Program> factory) : IClassFixture
         Assert.Equal(0, result.Errors[0].Line);
     }
 
+    [Theory]
+    [InlineData("SELECT v FROM dbo.a WHERE£--1=0 UNION ALL SELECT v FROM dbo.secret")]
+    [InlineData("SELECT 1 SELECT฿")]
+    [InlineData("SELECT\u00A01")]
+    [InlineData("SELECT 1 AS a😀")]
+    public void Refuses_characters_the_server_may_read_differently(string sql)
+    {
+        var result = Parser.Parse(sql);
+
+        Assert.Null(result.Tree);
+        Assert.True(result.Errors[0].Line > 0);
+    }
+
+    [Fact]
+    public void Keeps_other_scripts_in_names_and_any_character_in_strings_quoted_names_and_comments()
+    {
+        Assert.NotNull(Parser.Parse("SELECT ยอดขาย, N'฿ £ 😀' AS [ราคา ฿], '€' AS \"£\" FROM dbo.ร้านค้า -- ฿").Tree);
+    }
+
     public static TheoryData<string> Huge => new()
     {
         "SELECT " + new string('(', 30_000) + "1" + new string(')', 30_000),

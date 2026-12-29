@@ -8,6 +8,7 @@ export const en = {
     cancel: 'Cancel',
     save: 'Save',
     saved: 'Saved',
+    copied: 'Copied',
     skipToContent: 'Skip to content',
     openMenu: 'Open menu',
     closeMenu: 'Close menu',
@@ -53,6 +54,8 @@ export const en = {
     choose: 'Choose one.',
   },
   roleHelp: {
+    /** Said to the person themselves. */
+    self: { member: 'You see only the workspaces you are added to.' },
     organization: {
       owner:
         'Does everything, including reading data in every workspace and deleting the organization.',
@@ -61,9 +64,9 @@ export const en = {
       member: 'Sees only the workspaces they are added to.',
     },
     workspace: {
-      admin: 'Manages its members and data sources, approves knowledge and runs queries.',
-      analyst: 'Asks questions, runs queries and drafts knowledge.',
-      viewer: 'Reads the workspace’s knowledge. Cannot run queries.',
+      admin: 'Can query data. Manages members and data sources, and approves knowledge.',
+      analyst: 'Can query data, ask questions and draft knowledge.',
+      viewer: 'Cannot query data. Reads the workspace’s knowledge only.',
     },
   },
   nav: {
@@ -71,8 +74,6 @@ export const en = {
     workspace: 'Workspace',
     workspaces: 'Workspaces',
     overview: 'Overview',
-    members: 'Members',
-    settings: 'Settings',
     newOrganization: 'New organization',
     noWorkspace: 'No workspace chosen',
     main: 'Main',
@@ -82,6 +83,10 @@ export const en = {
     createHelp: 'An organization is your company or unit. It owns everything you add here.',
     name: 'Organization name',
     create: 'Create organization',
+    firstWorkspace: 'First workspace name',
+    firstWorkspaceName: 'General',
+    workspaceFailed:
+      'The organization was created, but its first workspace was not. Create it below.',
     settingsTitle: 'Organization settings',
     rename: 'Organization name',
     delete: 'Delete organization',
@@ -127,9 +132,9 @@ export const en = {
     onlyOwner: 'The only owner. Make someone else an owner to change this.',
     removeHelp: 'They lose access to everything in this organization.',
     removeWorkspaceHelp: 'They lose access to this workspace and stay in the organization.',
-    inviteMore: 'Invite a person to the organization',
-    everyoneAdded:
-      'Every member of the organization is in this workspace. Invite more people first.',
+    everyoneAdded: 'Every member of the organization is in this workspace.',
+    everyoneAddedInvite:
+      'Every member of the organization is in this workspace. Invite a colleague below.',
     emptyWorkspace: 'Nobody is in this workspace yet.',
   },
   invitations: {
@@ -140,7 +145,10 @@ export const en = {
     noWorkspace: 'No workspace yet',
     workspaceRole: 'Role in that workspace',
     inWorkspace: '{workspace}: {role}',
-    revokeHelp: 'The link stops working at once.',
+    colleague: 'Invite a colleague',
+    revokeHelp: 'Revoke the invitation for {email}? Its link stops working at once.',
+    keep: 'Keep it',
+    revokeConfirm: 'Revoke invitation',
     preview: '{inviter} invited you to {organization} as {role}.',
     previewWorkspace: 'You will also join the workspace {workspace} as {role}.',
     emailLocked: 'The invited email. An invitation works only for this address.',
@@ -157,7 +165,6 @@ export const en = {
       'No email is sent. Anyone who holds this link and the invited email address can join, so send it only to that person. It is shown once and expires in 7 days.',
     link: 'Invitation link',
     copy: 'Copy link',
-    copied: 'Copied',
     pending: 'Open invitations',
     none: 'No open invitations.',
     expires: 'Expires {date}',

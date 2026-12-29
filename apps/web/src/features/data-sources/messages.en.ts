@@ -6,10 +6,14 @@ export const dataSourcesEn = {
   emptyManage: 'No data source yet. Connect a database so that people can ask about it.',
   emptyOther: 'No data source yet. A workspace admin connects one.',
   askOwners: 'Organization owners can too:',
+  forAdministrator: 'Details for the administrator',
+  addressVariable:
+    'A private network address must be listed in the DATASOURCE_ALLOWED_ADDRESSES setting.',
   viewerNote: 'Your role does not open data sources. A workspace admin can change your role.',
   sample: {
     try: 'Try with a sample shop',
     connecting: 'Connecting the sample shop…',
+    madeUp: 'This is made-up data for trying DataPilot, not real customers or sales.',
     sharing:
       'A made-up shop to explore. Because the data is not real, its schema and result rows may reach a model provider.',
   },
@@ -52,12 +56,13 @@ export const dataSourcesEn = {
     passwordKeep: 'Leave empty to keep the saved password.',
     tls: 'Encryption (TLS)',
     tlsModes: {
-      verify: 'Encrypt and check the certificate (recommended)',
-      unverified: 'Encrypt without checking the certificate',
-      off: 'No encryption',
+      verify: 'Encrypted, verified (recommended)',
+      unverified: 'Encrypted, not verified',
+      off: 'Not encrypted',
     },
     tlsWarning: 'Someone on the network could read or change the data. This choice is recorded.',
-    ca: 'Certificate authority (optional)',
+    advanced: 'Advanced',
+    ca: 'CA certificate (optional)',
     caHint: 'Paste the PEM text if the server’s certificate is not publicly trusted.',
     test: 'Test connection',
     testing: 'Testing…',
@@ -65,7 +70,7 @@ export const dataSourcesEn = {
   },
   sharing: {
     legend: 'What may reach a model provider?',
-    help: 'A model provider is the outside AI service that writes the answers.',
+    help: 'A model provider is the outside AI service that writes the answers. A schema is your tables, columns and their types, without the rows.',
     schema_only: 'Schema only',
     schema_onlyHelp:
       'Table names, column names and comments are sent. Rows from your database are never sent.',
@@ -84,10 +89,18 @@ export const dataSourcesEn = {
     found: 'What it can do:',
     on: '{privilege} on {object}',
     sqlLabel: 'SQL for a read-only user',
+    copySql: 'Copy SQL',
     sqlHelp: {
-      postgresql:
-        'Ask your database administrator to run it. Choose your own password and repeat the schema lines for each schema.',
-      sqlserver: 'Ask your database administrator to run it. Choose your own password.',
+      postgresql: 'Ask your database administrator to run it. Choose your own password.',
+      sqlserver:
+        'Ask your database administrator to run it. Choose your own password. The user reads every schema of this database.',
+    },
+    sqlSchemas: {
+      snapshot: 'Written for these schemas: {schemas}.',
+      findings:
+        'Written for the schemas the test named: {schemas}. For every other schema, repeat the three lines with "ON SCHEMA" or "IN SCHEMA".',
+      unknown:
+        'The schemas are not known yet, so this is written for public. For every other schema, repeat the three lines with "ON SCHEMA" or "IN SCHEMA".',
     },
     privilege: {
       superuser: 'Superuser',
@@ -157,6 +170,10 @@ export const dataSourcesEn = {
     deleteConsequence:
       'The saved password, the schema and the stored results are removed. Records of past queries stay. No undo.',
     deleteConfirm: 'Delete {name}',
+    details: 'Connection details',
+    moveConsequence:
+      'Saving {name} with another host, port or database clears its allowed tables. Tables lost: {count}.',
+    moveConfirm: 'Save and clear tables',
     editTitle: 'Edit {name}',
     editHelp: 'Changing the host, port or database clears the allowed tables.',
     missing: 'This data source does not exist, or you cannot use it.',
@@ -189,7 +206,7 @@ export const dataSourcesEn = {
     failed: 'Failed',
     rows: 'Rows: {count} · {ms} ms',
     noRows: 'The query returned no rows.',
-    truncated: 'The result was cut off at the limit. Only the first rows are kept.',
+    truncated: 'The result was cut off at the limit. Rows shown: {shown}.',
     more: 'Show more rows',
     result: 'Query result',
     empty: 'NULL',
@@ -220,7 +237,7 @@ export const dataSourcesEn = {
     dialect_unavailable: 'Queries for this kind of database cannot run yet.',
     parser_unavailable: 'SQL Server queries cannot be checked right now. Try again shortly.',
     address_refused:
-      'DataPilot is not allowed to connect to this address. Check the host. For a private network address, the operator must list it in DATASOURCE_ALLOWED_ADDRESSES.',
+      'DataPilot is not allowed to connect to this address. Check the host. For a private network address, ask the system administrator to allow it.',
     unreachable:
       'The server could not be reached. Check the host, the port and that the firewall lets DataPilot in.',
     tls_failed:
