@@ -61,6 +61,10 @@ CREATE TABLE "knowledge_versions" (
 	"reviewed_at" timestamp with time zone,
 	"review_note" text,
 	"reviewer_edited" boolean DEFAULT false NOT NULL,
+	"confirmed_by_user_id" text,
+	"confirmed_at" timestamp with time zone,
+	"confirmed_missing" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "knowledge_versions_number_unique" UNIQUE("item_id","number")
 );
@@ -76,4 +80,5 @@ CREATE INDEX "knowledge_discoveries_latest_index" ON "knowledge_discoveries" USI
 CREATE INDEX "knowledge_items_scope_index" ON "knowledge_items" USING btree ("organization_id","workspace_id","type");--> statement-breakpoint
 CREATE UNIQUE INDEX "knowledge_versions_approved_unique" ON "knowledge_versions" USING btree ("item_id") WHERE "knowledge_versions"."status" = 'approved';--> statement-breakpoint
 CREATE UNIQUE INDEX "knowledge_versions_open_unique" ON "knowledge_versions" USING btree ("item_id","origin") WHERE "knowledge_versions"."status" in ('draft', 'pending');--> statement-breakpoint
-CREATE INDEX "knowledge_versions_organization_index" ON "knowledge_versions" USING btree ("organization_id","status");
+CREATE INDEX "knowledge_versions_organization_index" ON "knowledge_versions" USING btree ("organization_id","status");--> statement-breakpoint
+CREATE INDEX "knowledge_versions_agent_run_index" ON "knowledge_versions" USING btree ("agent_run_id");

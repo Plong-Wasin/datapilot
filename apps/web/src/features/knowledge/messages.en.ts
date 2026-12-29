@@ -100,6 +100,11 @@ export const knowledgeEn = {
   editTitle: 'Edit “{title}”',
   edit: 'Edit',
   startAgain: 'Start again from this',
+  moved: {
+    help: 'Someone changed this while you were writing. What you wrote is kept. Compare it with what is there now; saving again replaces that.',
+    there: 'There now',
+    mine: 'What you wrote',
+  },
   conflict: {
     title: 'There is already a definition with this name here',
     hidden: 'You cannot see it. Choose another name, or ask a workspace admin.',

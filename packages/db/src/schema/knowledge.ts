@@ -114,6 +114,13 @@ export const knowledgeVersions = pgTable(
     reviewedAt: moment('reviewed_at'),
     reviewNote: text('review_note'),
     reviewerEdited: boolean('reviewer_edited').notNull().default(false),
+    /** An approver said later that it still holds: the database had moved, or a column was gone. */
+    confirmedByUserId: text('confirmed_by_user_id'),
+    confirmedAt: moment('confirmed_at'),
+    /** The removed columns they said it holds without. */
+    confirmedMissing: jsonb('confirmed_missing').notNull().default([]),
+    /** Changes with every change of an open version, so that a save can name what it read. */
+    updatedAt: moment('updated_at').notNull().defaultNow(),
     createdAt: moment('created_at').notNull().defaultNow(),
   },
   (table) => [
@@ -131,6 +138,7 @@ export const knowledgeVersions = pgTable(
       .on(table.itemId, table.origin)
       .where(sql`${table.status} in ('draft', 'pending')`),
     index('knowledge_versions_organization_index').on(table.organizationId, table.status),
+    index('knowledge_versions_agent_run_index').on(table.agentRunId),
   ],
 );
 

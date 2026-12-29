@@ -60,8 +60,9 @@ export function draftOf(type: KnowledgeType, where: string, version: Version): D
     body: version.body,
     unit: details.unit ?? '',
     sql: details.sql ?? '',
+    // Columns found in the SQL are found again from the SQL.
     tables: version.references.filter(
-      (each) => !joined.has(`${each.schema}.${each.table}.${each.column}`),
+      (each) => !each.fromSql && !joined.has(`${each.schema}.${each.table}.${each.column}`),
     ),
     from: from ? key(from.schema, from.table) : '',
     to: to ? key(to.schema, to.table) : '',

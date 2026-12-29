@@ -8,9 +8,10 @@ import { z } from 'zod';
 import type { RunTool, ToolContext } from '../agent-runs/tools.ts';
 import type { DataDeps } from '../data-sources/index.ts';
 import { AppError } from '../errors.ts';
-import { findKnowledgeConflicts } from '../knowledge/conflicts.ts';
+import { conflictsOf } from '../knowledge/conflicts.ts';
+import { referencedSource } from '../knowledge/content.ts';
 import { proposeKnowledge, proposeKnowledgeUpdate } from '../knowledge/propose.ts';
-import { retrievableKnowledge, versionsOf } from '../knowledge/read.ts';
+import { entriesOf, type KnowledgeView, readKnowledge, retrievableOf } from '../knowledge/read.ts';
 import { TOOL_VERSION, tool, words } from './tool.ts';
 
 /** The most items one search names. */
@@ -44,24 +45,18 @@ export function knowledgeTools(
   const { db } = data;
 
   /** What an answer may rest on now, with the content of each version in use. */
-  async function inUse(context: ToolContext, dataSourceId?: string) {
-    const entries = await retrievableKnowledge(
-      db,
-      context.actor,
-      context.workspaceId,
-      dataSourceId,
-    );
-    const versions = await versionsOf(
-      db,
-      entries.map((entry) => entry.id),
-    );
-    return entries.flatMap((entry) => {
-      const version = versions.get(entry.id)?.find((each) => each.id === entry.versionId);
+  function inUse(views: KnowledgeView[], dataSourceId?: string) {
+    return retrievableOf(entriesOf(views, dataSourceId)).flatMap((entry) => {
+      const version = views
+        .find((view) => view.item.id === entry.id)
+        ?.versions.find((each) => each.id === entry.versionId);
       return version ? [{ entry, version }] : [];
     });
   }
 
-  type Found = Awaited<ReturnType<typeof inUse>>;
+  const read = (context: ToolContext) => readKnowledge(db, context.actor, context.workspaceId);
+
+  type Found = ReturnType<typeof inUse>;
 
   /** Told before the model is shown these, so that a later run can check them again. */
   async function seen(context: ToolContext, found: Found) {
@@ -84,12 +79,12 @@ export function knowledgeTools(
     title: entry.title,
     scope: entry.dataSourceId ? 'data source' : entry.workspaceId ? 'workspace' : 'organization',
     ...(entry.dataSourceId && { dataSourceId: entry.dataSourceId }),
-    ...(entry.needsReview && { note: 'A column it names was removed.' }),
+    ...(entry.overriddenFor.length > 0 && { overriddenFor: entry.overriddenFor }),
   });
 
   /** What each item disagrees with, by item id. */
-  async function disagreements(context: ToolContext) {
-    const { conflicts } = await findKnowledgeConflicts(data, context.actor, context.workspaceId);
+  async function disagreements(views: KnowledgeView[]) {
+    const { conflicts } = await conflictsOf(data, views);
     const marks = new Map<string, { itemId?: string; reason: string }[]>();
     for (const { reason, items } of conflicts) {
       for (const { itemId } of items) {
@@ -119,7 +114,11 @@ export function knowledgeTools(
 
   async function content(
     context: ToolContext,
-    { resultIds = [], ...given }: z.infer<z.ZodObject<typeof proposal>>,
+    {
+      resultIds = [],
+      ...given
+    }: Omit<z.infer<z.ZodObject<typeof proposal>>, 'references'> &
+      Partial<Pick<z.infer<z.ZodObject<typeof proposal>>, 'references'>>,
   ) {
     const queryExecutionIds: string[] = [];
     for (const id of resultIds) queryExecutionIds.push(await executionOf(context, id));
@@ -141,13 +140,17 @@ export function knowledgeTools(
       remember: forgetText,
       run: async ({ query, dataSourceId }, context) => {
         const terms = words(query);
-        const scored = (await inUse(context, dataSourceId)).map((found) => {
+        if (dataSourceId !== undefined) {
+          await referencedSource(data, context.actor, context, dataSourceId);
+        }
+        const views = await read(context);
+        const scored = inUse(views, dataSourceId).map((found) => {
           const text = `${found.entry.title} ${found.version.body}`.toLowerCase();
           return { ...found, score: terms.filter((term) => text.includes(term)).length };
         });
         const shown = scored.sort((a, b) => b.score - a.score).slice(0, ITEMS_PER_SEARCH);
         await seen(context, shown);
-        const marks = await disagreements(context);
+        const marks = await disagreements(views);
         const marked = (each: Found[number]) => ({
           ...named(each),
           ...(marks.has(each.entry.id) && { conflictsWith: marks.get(each.entry.id) }),
@@ -172,7 +175,7 @@ export function knowledgeTools(
       inputSchema: z.object({ itemIds: z.array(z.string()).min(1).max(10) }),
       remember: forgetText,
       run: async ({ itemIds }, context) => {
-        const found = (await inUse(context)).filter(({ entry }) => itemIds.includes(entry.id));
+        const found = inUse(await read(context)).filter(({ entry }) => itemIds.includes(entry.id));
         await seen(context, found);
         for (const { version } of found) await context.addKnowledgeVersion(version.id);
         return {
@@ -214,7 +217,13 @@ export function knowledgeTools(
       name: 'propose_knowledge_update',
       description:
         'Propose a new version of an approved item, from the versionId you read. Give its whole content. A person reviews it.',
-      inputSchema: z.object({ itemId: z.string(), versionId: z.string(), ...proposal }),
+      inputSchema: z.object({
+        itemId: z.string(),
+        versionId: z.string(),
+        ...proposal,
+        // Left out, those of the version it is made from are kept.
+        references: references.removeDefault().optional(),
+      }),
       run: async ({ itemId, versionId, ...given }, context) => {
         await mayPropose(context);
         const made = await proposeKnowledgeUpdate(

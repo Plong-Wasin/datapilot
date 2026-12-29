@@ -2,8 +2,8 @@
 // more than that member (R3). A tool result goes to the model; what `remember` returns is what
 // the stored transcript keeps of it, so that no row outlives its result or the access to it.
 import type { SchemaObject } from '@datapilot/connectors';
-import { agentRuns, queryExecutions, queryResults } from '@datapilot/db';
-import { and, count, eq, ne, sql } from 'drizzle-orm';
+import { agentRuns, knowledgeVersions, queryExecutions, queryResults } from '@datapilot/db';
+import { and, count, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { notFound, parseId } from '../access/errors.ts';
 import type { RunTool, ToolContext } from '../agent-runs/tools.ts';
@@ -14,6 +14,7 @@ import {
   requireDataSource,
 } from '../data-sources/index.ts';
 import { AppError } from '../errors.ts';
+import { openVersions } from '../knowledge/read.ts';
 import { executeQuery, readResult } from '../query-execution/index.ts';
 import { checkAnswer, textProgram } from './answer.ts';
 import { knowledgeTools } from './knowledge.ts';
@@ -315,9 +316,16 @@ export function analystTools(data: DataDeps): RunTool[] {
       run: async ({ program, limit }, context) => {
         if (program && !limit) {
           const [used] = await db
-            .select({ versions: agentRuns.knowledgeVersionIds })
+            .select({ versions: agentRuns.knowledgeVersionIds, question: agentRuns.question })
             .from(agentRuns)
             .where(eq(agentRuns.id, context.runId));
+          // The database may have moved since the run read them.
+          const open = await openVersions(
+            db,
+            context.actor,
+            context.workspaceId,
+            used?.versions ?? [],
+          );
           await checkAnswer(
             program,
             async (resultId) => {
@@ -330,7 +338,23 @@ export function analystTools(data: DataDeps): RunTool[] {
                 throw error;
               }
             },
-            new Set(used?.versions),
+            new Set(used?.versions.filter((id) => open.get(id)?.moved === false)),
+            {
+              question: used?.question ?? '',
+              definitions: async (versionIds) =>
+                (
+                  await db
+                    .select({
+                      title: knowledgeVersions.title,
+                      body: knowledgeVersions.body,
+                      details: knowledgeVersions.details,
+                    })
+                    .from(knowledgeVersions)
+                    .where(inArray(knowledgeVersions.id, versionIds))
+                ).map(
+                  ({ title, body, details }) => `${title}\n${body}\n${JSON.stringify(details)}`,
+                ),
+            },
           );
           context.conclude(program);
         } else if (limit && !program) {

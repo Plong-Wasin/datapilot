@@ -10,7 +10,14 @@ import {
   rejectKnowledgeVersion,
   saveKnowledgeVersion,
 } from './index.ts';
-import { createKnowledgeWorld, type KnowledgeWorld, refused, term, write } from './testing.ts';
+import {
+  createKnowledgeWorld,
+  type KnowledgeWorld,
+  readOf,
+  refused,
+  term,
+  write,
+} from './testing.ts';
 
 let database: TestDatabase;
 let world: KnowledgeWorld;
@@ -141,6 +148,7 @@ test('an update names the version it was made from, and waits beside it', async 
     title: 'Active customer',
     body: 'By a person.',
     save: 'approve',
+    read: await readOf(world.db, id),
   });
   const again = await update(next.versionId);
   await approveKnowledgeVersion(
@@ -187,4 +195,58 @@ test('a title taken by an item the writer cannot see is refused without naming i
     details: undefined,
   } as never);
   expect(await conflict(world.people.admin)).toMatchObject({ details: { itemId: id } });
+});
+
+test('a proposal left waiting after a newer approval is superseded by the next one', async () => {
+  const made = await write(world, term('Stale update'));
+  const update = (basedOn: string, body: string) =>
+    proposeKnowledgeUpdate(
+      world.deps,
+      world.people.analyst,
+      world.workspaceId,
+      made.id,
+      basedOn,
+      { title: 'Stale update', body, confidence: 'low' },
+      from(),
+    );
+  await update(made.versionId, 'ai 1');
+  const newer = await saveKnowledgeVersion(
+    world.deps,
+    world.people.admin,
+    world.workspaceId,
+    made.id,
+    {
+      title: 'Stale update',
+      body: 'person',
+      save: 'approve',
+      read: await readOf(world.db, made.id),
+    },
+  );
+  await update(newer.versionId, 'ai 2');
+  const item = await getKnowledge(world.db, world.people.admin, world.workspaceId, made.id);
+  expect(item.versions.map((each) => `${each.body}: ${each.status}`)).toEqual([
+    'ai 2: pending',
+    'person: approved',
+    'ai 1: superseded',
+    'What it means.: superseded',
+  ]);
+});
+
+test('an update that leaves references out keeps those of the base version', async () => {
+  const source = await world.source();
+  const references = [
+    { dataSourceId: source.id, schema: 'shop', table: 'orders', column: 'total' },
+  ];
+  const made = await write(world, term('Kept references', { references }));
+  const next = await proposeKnowledgeUpdate(
+    world.deps,
+    world.people.analyst,
+    world.workspaceId,
+    made.id,
+    made.versionId,
+    { title: 'Kept references', body: 'new', confidence: 'low' },
+    from(),
+  );
+  const item = await getKnowledge(world.db, world.people.admin, world.workspaceId, made.id);
+  expect(item.versions.find((each) => each.id === next.versionId)?.references).toEqual(references);
 });

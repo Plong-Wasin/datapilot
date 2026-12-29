@@ -258,6 +258,7 @@ export const dataSourcesEn = {
     queue_unavailable: 'It could not be queued. Try again shortly.',
     data_source_removed: 'The data source was removed.',
     connection_changed: 'The connection changed while the schema was read. Read it again.',
+    repointed: 'The data source was pointed to another database while the query ran. Run it again.',
     busy: 'Too many queries are running on this data source. Try again shortly.',
   },
 };

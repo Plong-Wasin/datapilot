@@ -152,6 +152,7 @@ describe('the definitions an answer used', () => {
       title: 'Net sales',
       body: 'Sales less tax.',
       save: 'approve',
+      read: { approvedVersionId: made.versionId, openVersion: null },
     });
     thread(at.place, run.conversationId);
     await see(words.changed);

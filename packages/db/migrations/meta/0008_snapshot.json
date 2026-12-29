@@ -1,5 +1,5 @@
 {
-  "id": "4f1f4c2d-b1a8-46d0-bbbe-c7f29f27e615",
+  "id": "29951020-14c4-44a3-b16e-a6c3d7b5bd09",
   "prevId": "1420f805-0f07-403b-8b8e-a9df93ad0c56",
   "version": "7",
   "dialect": "postgresql",
@@ -1649,6 +1649,32 @@
           "notNull": true,
           "default": false
         },
+        "confirmed_by_user_id": {
+          "name": "confirmed_by_user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_at": {
+          "name": "confirmed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "confirmed_missing": {
+          "name": "confirmed_missing",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1707,6 +1733,21 @@
             },
             {
               "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "knowledge_versions_agent_run_index": {
+          "name": "knowledge_versions_agent_run_index",
+          "columns": [
+            {
+              "expression": "agent_run_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

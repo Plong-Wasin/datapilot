@@ -60,8 +60,17 @@ const content = {
 };
 
 export const knowledgeContentInput = z.object(content);
-export const knowledgeVersionInput = z.object({ ...content, save: knowledgeSave });
-export const knowledgeItemInput = knowledgeVersionInput.extend({
+/** What the writer had read: a save or a restore is refused when either has moved. */
+const read = z.object({
+  approvedVersionId: z.string().nullable(),
+  /** The draft or waiting version a person made, if there is one, as it was then. */
+  openVersion: z.object({ id: z.string(), updatedAt: z.string() }).nullable(),
+});
+
+export const knowledgeVersionInput = z.object({ ...content, save: knowledgeSave, read });
+export const knowledgeItemInput = z.object({
+  ...content,
+  save: knowledgeSave,
   type: knowledgeType,
   /** Without it the item belongs to the workspace, or to the organization. */
   dataSourceId: z.string().optional(),
@@ -73,7 +82,9 @@ export const knowledgeApproveInput = z.object({
   edit: knowledgeContentInput.optional(),
 });
 export const knowledgeRejectInput = z.object({ note: note.optional() });
-export const knowledgeRestoreInput = z.object({ save: knowledgeSave.default('draft') });
+export const knowledgeRestoreInput = z.object({ save: knowledgeSave.default('draft'), read });
+/** The approved version the approver read. */
+export const knowledgeConfirmInput = z.object({ versionId: z.string() });
 export const knowledgeListInput = z.object({
   type: knowledgeType.optional(),
   /** Part of a title. */
@@ -106,6 +117,11 @@ export type KnowledgeConflicts = {
 
 export type KnowledgeType = z.infer<typeof knowledgeType>;
 export type KnowledgeSave = z.infer<typeof knowledgeSave>;
+export type KnowledgeRead = z.infer<typeof read>;
+export type KnowledgeConfirmInput = z.input<typeof knowledgeConfirmInput>;
+/** Why the approved version of an item is not used in answers. */
+export type KnowledgeNotUsed =
+  { reason: 'database_changed' } | { reason: 'column_removed'; column: string };
 export type TableReference = z.infer<typeof tableReference>;
 export type KnowledgeContentInput = z.input<typeof knowledgeContentInput>;
 export type KnowledgeItemInput = z.input<typeof knowledgeItemInput>;

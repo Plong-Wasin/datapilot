@@ -42,3 +42,15 @@ export function knowledgeAccess(
 /** The version that stands for the item: the one in use, else the newest. */
 export const currentVersion = (item: Item) =>
   item.versions.find((version) => version.id === item.approvedVersionId) ?? item.versions[0];
+
+/** What a save or a restore names, so that it is refused if the item changed meanwhile. */
+export function readOf(item: Item) {
+  const open = item.versions.find(
+    (version) =>
+      version.origin === 'person' && (version.status === 'draft' || version.status === 'pending'),
+  );
+  return {
+    approvedVersionId: item.approvedVersionId,
+    openVersion: open ? { id: open.id, updatedAt: String(open.updatedAt) } : null,
+  };
+}
