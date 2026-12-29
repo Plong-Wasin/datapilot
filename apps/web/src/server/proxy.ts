@@ -59,3 +59,9 @@ export function secured(response: Response): Response {
   const { status, statusText } = response;
   return new Response(response.body, { status, statusText, headers });
 }
+
+/** What the server answers when its own code throws: the same headers as any page. */
+export function failed(error: unknown): Response {
+  console.error(error);
+  return secured(new Response('Internal server error', { status: 500 }));
+}

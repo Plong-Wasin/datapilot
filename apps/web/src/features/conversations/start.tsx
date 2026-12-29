@@ -2,10 +2,10 @@
 // answered yet, what is missing and who can fix it.
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { ErrorText, LoadFailure, Loading, Notice, Page } from '@/components/ui/states';
+import { LoadFailure, Loading, Notice, Page } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import { useLoad } from '@/lib/use-load';
-import { type ConversationSetup, getConversationSetup, type Place, startConversation } from './api';
+import { getConversationSetup, type Place, startConversation } from './api';
 import { Composer } from './composer';
 import { ExampleQuestions } from './example-questions';
 import { type ModelHelp, names } from './run-view';

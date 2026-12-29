@@ -19,20 +19,42 @@ export type ExampleQuestion = {
 
 export const MAX_EXAMPLE_QUESTIONS = 4;
 
+/** A comment longer than this is a description, not a name. */
+const NAME_LENGTH = 40;
+
+/** What a table or a column is called in a question: its comment when that is short. */
+function named({ name, comment }: { name: string; comment: string | null }): string {
+  const own = comment?.trim();
+  return own && own.length <= NAME_LENGTH && !/[\r\n]/.test(own) ? own : name.replaceAll('_', ' ');
+}
+
 const DATE = /^(date|datetime|datetime2|smalldatetime|datetimeoffset|timestamp)\b/i;
 const NUMBER = /^(numeric|decimal|money|smallmoney|real|double|float)\b/i;
 
 /** Every question this table can carry, the most telling first. */
-function questions(table: SchemaObject): Omit<ExampleQuestion, 'dataSourceId' | 'table'>[] {
+function questions(
+  table: SchemaObject,
+  tables: SchemaObject[],
+): Omit<ExampleQuestion, 'dataSourceId' | 'table'>[] {
   const keys = new Set([...table.primaryKey, ...table.foreignKeys.flatMap((key) => key.columns)]);
   const amount = table.columns.find((each) => NUMBER.test(each.dataType) && !keys.has(each.name));
   const parent = table.foreignKeys.find((key) => key.referencedTable !== table.name);
+  const referenced = tables.find(
+    (each) => each.schema === parent?.referencedSchema && each.name === parent.referencedTable,
+  );
   return [
     ...(table.columns.some((each) => DATE.test(each.dataType))
       ? [{ kind: 'monthly' as const }]
       : []),
-    ...(amount ? [{ kind: 'total' as const, column: amount.name }] : []),
-    ...(parent ? [{ kind: 'top' as const, by: parent.referencedTable }] : []),
+    ...(amount ? [{ kind: 'total' as const, column: named(amount) }] : []),
+    ...(parent
+      ? [
+          {
+            kind: 'top' as const,
+            by: named(referenced ?? { name: parent.referencedTable, comment: null }),
+          },
+        ]
+      : []),
     { kind: 'count' as const },
   ];
 }
@@ -42,10 +64,10 @@ function choose(sources: { id: string; tables: SchemaObject[] }[]): ExampleQuest
   const lists = sources
     .flatMap((source) =>
       source.tables.map((table) =>
-        questions(table).map((question) => ({
+        questions(table, source.tables).map((question) => ({
           ...question,
           dataSourceId: source.id,
-          table: table.name,
+          table: named(table),
         })),
       ),
     )

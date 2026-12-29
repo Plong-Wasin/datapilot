@@ -35,6 +35,7 @@ export function ExampleQuestions({
             by: each.by ?? '',
           });
           return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: two tables may carry the same name.
             <li key={`${at} ${each.dataSourceId} ${each.kind} ${each.table}`}>
               <Button
                 variant="outline"

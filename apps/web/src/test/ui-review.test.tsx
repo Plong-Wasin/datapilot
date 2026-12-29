@@ -248,8 +248,18 @@ describe('editing a data source', () => {
     const { one, password, saved } = await edit();
     type(words.form.host, 'localhost');
     type(words.form.password, password);
+    // A button drawn disabled for a moment loses the press made on it: it is never drawn so.
+    const disabled: boolean[] = [];
+    const watch = new MutationObserver(() => {
+      const found = screen.queryByRole('button', { name: words.detail.moveConfirm });
+      if (found) disabled.push((found as HTMLButtonElement).disabled);
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true });
     press(en.app.save);
     await see(question);
+    watch.disconnect();
+    expect(disabled.length).toBeGreaterThan(0);
+    expect(disabled).not.toContain(true);
     expect(document.activeElement?.textContent).toBe(en.app.cancel);
     press(en.app.cancel);
     expect((await call(one['allowed-tables'].get())).length).toBe(1);

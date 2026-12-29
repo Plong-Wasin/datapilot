@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { modelChoices } from '@datapilot/db';
+import { setAllowedTables } from '../data-sources/index.ts';
 import { createWorld } from '../data-sources/testing.ts';
 import type { ModelDeps } from '../model-settings/index.ts';
 import { conversationSetup } from './index.ts';
@@ -28,7 +29,8 @@ test('questions come from the allowed tables only, without any model', async () 
   expect(setup.exampleQuestions.length).toBeGreaterThan(1);
   expect(setup.exampleQuestions.length).toBeLessThanOrEqual(4);
   expect(tables).toContain('orders');
-  expect(tables.every((table) => ['customers', 'orders'].includes(table))).toBe(true);
+  // The customers table is called by its comment.
+  expect(tables.every((table) => ['People who buy', 'orders'].includes(table))).toBe(true);
   expect(setup.exampleQuestions).toContainEqual(
     expect.objectContaining({ kind: 'monthly', table: 'orders' }),
   );
@@ -69,4 +71,29 @@ test('a viewer gets nothing', async () => {
   await expect(conversationSetup(models(), viewer, at.workspaceId)).rejects.toMatchObject({
     status: 403,
   });
+});
+
+test('a short comment names a table or a column, and otherwise its name does', async () => {
+  const at = await world.tenant();
+  const source = await world.source(world.deps(), at, []);
+  await world.customer.admin.query(`
+    create table shop.money_back (id int primary key, net_amount numeric, paid_amount numeric,
+      customer_id int references shop.customers (id));
+    grant select on shop.money_back to public;
+    comment on table shop.money_back is 'Refunds';
+    comment on column shop.money_back.net_amount is 'A very long description of what this column holds';
+  `);
+  await world.sync(world.deps(), at, source.id);
+  await setAllowedTables(world.database.db, at.admin, at.workspaceId, source.id, [
+    { schema: 'shop', name: 'customers' },
+    { schema: 'shop', name: 'money_back' },
+  ]);
+  const { exampleQuestions } = await conversationSetup(models(), at.analyst, at.workspaceId);
+  expect(exampleQuestions).toContainEqual(
+    expect.objectContaining({ kind: 'total', table: 'Refunds', column: 'net amount' }),
+  );
+  // The customers table carries the comment "People who buy".
+  expect(exampleQuestions).toContainEqual(
+    expect.objectContaining({ kind: 'top', table: 'Refunds', by: 'People who buy' }),
+  );
 });
