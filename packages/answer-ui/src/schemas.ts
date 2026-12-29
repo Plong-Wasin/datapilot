@@ -55,7 +55,7 @@ export const COMPONENTS = {
   }),
   InsightCard: z.object({ title: label, text: name, resultIds: names }),
   SqlPreview: z.object({ resultId: name }),
-  KnowledgeCard: z.object({ knowledgeId: name }),
+  KnowledgeCard: z.object({ versionId: name }),
 };
 
 export type ComponentName = keyof typeof COMPONENTS;

@@ -163,6 +163,7 @@ const knowledge = (
 const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ...knowledge(ORG),
   ...knowledge(WS),
+  ['GET', `${WS}/knowledge/versions/:versionId`],
   ['GET', ORG],
   ['GET', `${ORG}/me`],
   ['PATCH', ORG, () => ({ name: 'Taken' })],
@@ -453,6 +454,26 @@ describe('knowledge over HTTP', () => {
       body: { type: 'term', title: 'Mine', body: '', save: 'draft' },
     });
     expect(write.status).toBe(403);
+  });
+
+  test('a version an answer cites is read by its id, once it may be read', async () => {
+    const { base, ids, owner, colleague } = await tenant();
+    const workspace = `${base}/workspaces/${ids.workspaceId}`;
+    const cited = `${workspace}/knowledge/versions/${ids.versionId}`;
+    // Not approved yet: a viewer does not see it.
+    expect((await api.send('GET', cited, { cookie: colleague.cookie })).status).toBe(404);
+    await json(
+      await api.send(
+        'POST',
+        `${workspace}/knowledge/${ids.itemId}/versions/${ids.versionId}/approve`,
+        { cookie: owner.cookie, body: { approvedVersionId: null } },
+      ),
+    );
+    expect(await json(await api.send('GET', cited, { cookie: colleague.cookie }))).toMatchObject({
+      itemId: ids.itemId,
+      current: true,
+      approvedAt: expect.any(String),
+    });
   });
 });
 

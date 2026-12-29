@@ -324,3 +324,57 @@ export async function retrievableKnowledge(
       : [],
   );
 }
+
+/**
+ * Those of these versions that are not hidden from the actor now (K9): of the organization or of
+ * this workspace, readable by them, and about no closed table or gone data source. `current` is
+ * false once another version is in use or the item was deprecated.
+ */
+export async function openVersions(
+  db: Executor,
+  actor: Actor,
+  workspaceId: string,
+  versionIds: string[],
+) {
+  type Open = { itemId: string; title: string; approvedAt: Date | null; current: boolean };
+  const open = new Map<string, Open>();
+  if (versionIds.length === 0) return open;
+  const rows = await db
+    .select({ item: knowledgeItems })
+    .from(knowledgeVersions)
+    .innerJoin(knowledgeItems, eq(knowledgeItems.id, knowledgeVersions.itemId))
+    .where(
+      and(
+        inArray(knowledgeVersions.id, versionIds),
+        eq(knowledgeItems.organizationId, actor.organizationId),
+        or(isNull(knowledgeItems.workspaceId), eq(knowledgeItems.workspaceId, workspaceId)),
+      ),
+    );
+  const items = [...new Map(rows.map(({ item }) => [item.id, item])).values()];
+  for (const { item, versions, hidden } of await presentAll(db, actor, items)) {
+    if (hidden) continue;
+    for (const version of versions) {
+      if (version.hidden || !versionIds.includes(version.id)) continue;
+      open.set(version.id, {
+        itemId: item.id,
+        title: version.title,
+        approvedAt: wasApproved(version) ? version.reviewedAt : null,
+        current: item.state === 'active' && item.approvedVersionId === version.id,
+      });
+    }
+  }
+  return open;
+}
+
+/** One version as an answer cites it: what it is called and since when it was approved. */
+export async function getKnowledgeVersion(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  versionId: string,
+) {
+  await requireScope(db, actor, workspaceId, 'knowledge.view');
+  const found = (await openVersions(db, actor, workspaceId, [parseId(versionId)])).get(versionId);
+  if (!found) throw notFound();
+  return found;
+}

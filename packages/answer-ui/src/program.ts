@@ -22,8 +22,8 @@ export interface CitedResult {
 export interface Citations {
   /** The query results the agent run cites, by result id. */
   results: ReadonlyMap<string, CitedResult>;
-  /** The knowledge items the agent run used. */
-  knowledgeIds?: ReadonlySet<string>;
+  /** The knowledge versions the agent run used, by version id. */
+  knowledgeVersionIds?: ReadonlySet<string>;
 }
 
 export type Validation = { ok: true; root: Element } | { ok: false; refusals: Refusal[] };
@@ -193,9 +193,9 @@ function checkCitations(name: ComponentName, props: unknown, citations: Citation
   } else if (name === 'SqlPreview') {
     result((props as Props<'SqlPreview'>).resultId);
   } else if (name === 'KnowledgeCard') {
-    const { knowledgeId } = props as Props<'KnowledgeCard'>;
-    if (!citations.knowledgeIds?.has(knowledgeId)) {
-      refuse('unknown_knowledge', `${knowledgeId} is not knowledge this answer used`);
+    const { versionId } = props as Props<'KnowledgeCard'>;
+    if (!citations.knowledgeVersionIds?.has(versionId)) {
+      refuse('unknown_knowledge', `${versionId} is not knowledge this answer used`);
     }
   }
 }

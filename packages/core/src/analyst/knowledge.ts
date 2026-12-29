@@ -1,0 +1,208 @@
+// The analyst's knowledge tools. It reads what is approved (K8) and may propose (K2): nothing
+// here makes a version the one in use. Text of an item goes to the model under `data` (K6), and
+// the stored transcript keeps only the ids of it.
+import { knowledgeContentInput, knowledgeType } from '@datapilot/contracts';
+import { knowledgeVersions } from '@datapilot/db';
+import { count, eq } from 'drizzle-orm';
+import { z } from 'zod';
+import type { RunTool, ToolContext } from '../agent-runs/tools.ts';
+import type { DataDeps } from '../data-sources/index.ts';
+import { AppError } from '../errors.ts';
+import { proposeKnowledge, proposeKnowledgeUpdate } from '../knowledge/propose.ts';
+import { retrievableKnowledge, versionsOf } from '../knowledge/read.ts';
+import { TOOL_VERSION, tool, words } from './tool.ts';
+
+/** The most items one search names. */
+const ITEMS_PER_SEARCH = 200;
+const EXCERPT_CHARS = 200;
+const MAX_PROPOSALS = 3;
+
+const forgetText = (output: object) => ({
+  v: TOOL_VERSION,
+  omitted: 'Call again to read the current knowledge.',
+  versionIds: (output as { versionIds: string[] }).versionIds,
+});
+
+const { details, references } = knowledgeContentInput.shape;
+const proposal = {
+  title: z.string().min(1).max(200),
+  body: z.string().max(20_000).describe('Markdown without links or images'),
+  details: details.describe('metric: sql, unit. query: sql. relationship: from, to'),
+  references: references.describe('Tables and columns it speaks about'),
+  resultIds: z.array(z.string()).max(20).optional().describe('Query results it rests on'),
+  reason: z.string().max(2000).optional().describe('Why it should be kept'),
+  impact: z.string().max(2000).optional().describe('What it changes in answers'),
+  confidence: z.enum(['low', 'medium', 'high']),
+};
+
+export function knowledgeTools(
+  data: DataDeps,
+  /** The execution behind a result of this conversation that the actor can read. */
+  executionOf: (context: ToolContext, resultId: string) => Promise<string>,
+): RunTool[] {
+  const { db } = data;
+
+  /** What an answer may rest on now, with the content of each version in use. */
+  async function inUse(context: ToolContext, dataSourceId?: string) {
+    const entries = await retrievableKnowledge(
+      db,
+      context.actor,
+      context.workspaceId,
+      dataSourceId,
+    );
+    const versions = await versionsOf(
+      db,
+      entries.map((entry) => entry.id),
+    );
+    return entries.flatMap((entry) => {
+      const version = versions.get(entry.id)?.find((each) => each.id === entry.versionId);
+      return version ? [{ entry, version }] : [];
+    });
+  }
+
+  type Found = Awaited<ReturnType<typeof inUse>>;
+
+  /** Told before the model is shown these, so that a later run can check them again. */
+  async function seen(context: ToolContext, found: Found) {
+    await context.addSeenTables(
+      found.flatMap(({ version }) =>
+        version.references.map(({ dataSourceId, schema, table }) => ({
+          dataSourceId,
+          schema,
+          name: table,
+        })),
+      ),
+    );
+    await context.addSeenKnowledge(found.map(({ version }) => version.id));
+  }
+
+  const named = ({ entry, version }: Found[number]) => ({
+    itemId: entry.id,
+    versionId: version.id,
+    type: entry.type,
+    title: entry.title,
+    scope: entry.dataSourceId ? 'data source' : entry.workspaceId ? 'workspace' : 'organization',
+    ...(entry.dataSourceId && { dataSourceId: entry.dataSourceId }),
+    ...(entry.needsReview && { note: 'A column it names was removed.' }),
+  });
+
+  /** A run proposes a few times at most: a person has to read each one. */
+  async function mayPropose(context: ToolContext) {
+    const [made] = await db
+      .select({ proposals: count() })
+      .from(knowledgeVersions)
+      .where(eq(knowledgeVersions.agentRunId, context.runId));
+    if ((made?.proposals ?? 0) >= MAX_PROPOSALS) {
+      throw new AppError(429, 'PROPOSAL_LIMIT', `This run has made ${MAX_PROPOSALS} proposals.`);
+    }
+  }
+
+  async function content(
+    context: ToolContext,
+    { resultIds = [], ...given }: z.infer<z.ZodObject<typeof proposal>>,
+  ) {
+    const queryExecutionIds: string[] = [];
+    for (const id of resultIds) queryExecutionIds.push(await executionOf(context, id));
+    return { ...given, evidence: { queryExecutionIds } };
+  }
+
+  const sent = (made: { id: string; versionId: string }) => ({
+    itemId: made.id,
+    versionId: made.versionId,
+    note: 'It waits for a person to review it. Do not use it as approved.',
+  });
+
+  return [
+    tool({
+      name: 'search_knowledge',
+      description:
+        'Find approved definitions, metrics, rules and known queries. Returns those that match, and the titles of all others.',
+      inputSchema: z.object({ query: z.string().max(1000), dataSourceId: z.string().optional() }),
+      remember: forgetText,
+      run: async ({ query, dataSourceId }, context) => {
+        const terms = words(query);
+        const scored = (await inUse(context, dataSourceId)).map((found) => {
+          const text = `${found.entry.title} ${found.version.body}`.toLowerCase();
+          return { ...found, score: terms.filter((term) => text.includes(term)).length };
+        });
+        const shown = scored.sort((a, b) => b.score - a.score).slice(0, ITEMS_PER_SEARCH);
+        await seen(context, shown);
+        return {
+          versionIds: shown.map(({ version }) => version.id),
+          data: {
+            matching: shown
+              .filter((each) => each.score > 0)
+              .map((each) => ({
+                ...named(each),
+                excerpt: each.version.body.slice(0, EXCERPT_CHARS),
+              })),
+            others: shown.filter((each) => each.score === 0).map(named),
+          },
+        };
+      },
+    }),
+    tool({
+      name: 'get_knowledge',
+      description: 'The full text of knowledge items, by itemId. Read one before you use it.',
+      inputSchema: z.object({ itemIds: z.array(z.string()).min(1).max(10) }),
+      remember: forgetText,
+      run: async ({ itemIds }, context) => {
+        const found = (await inUse(context)).filter(({ entry }) => itemIds.includes(entry.id));
+        await seen(context, found);
+        for (const { version } of found) await context.addKnowledgeVersion(version.id);
+        return {
+          versionIds: found.map(({ version }) => version.id),
+          data: {
+            items: found.map((each) => ({
+              ...named(each),
+              body: each.version.body,
+              details: each.version.details,
+              references: each.version.references,
+            })),
+            notAvailable: itemIds.filter((id) => !found.some(({ entry }) => entry.id === id)),
+          },
+        };
+      },
+    }),
+    tool({
+      name: 'propose_knowledge',
+      description:
+        'Propose a new knowledge item for this workspace, or for one data source. A person reviews it.',
+      inputSchema: z.object({
+        type: knowledgeType,
+        dataSourceId: z.string().optional(),
+        ...proposal,
+      }),
+      run: async ({ type, dataSourceId, ...given }, context) => {
+        await mayPropose(context);
+        const made = await proposeKnowledge(
+          data,
+          context.actor,
+          context.workspaceId,
+          { type, dataSourceId, ...(await content(context, given)) },
+          { agentRunId: context.runId },
+        );
+        return sent(made);
+      },
+    }),
+    tool({
+      name: 'propose_knowledge_update',
+      description:
+        'Propose a new version of an approved item, from the versionId you read. Give its whole content. A person reviews it.',
+      inputSchema: z.object({ itemId: z.string(), versionId: z.string(), ...proposal }),
+      run: async ({ itemId, versionId, ...given }, context) => {
+        await mayPropose(context);
+        const made = await proposeKnowledgeUpdate(
+          data,
+          context.actor,
+          context.workspaceId,
+          itemId,
+          versionId,
+          await content(context, given),
+          { agentRunId: context.runId },
+        );
+        return sent(made);
+      },
+    }),
+  ];
+}

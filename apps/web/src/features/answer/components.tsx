@@ -17,8 +17,8 @@ import { useMessages } from './messages';
 import {
   type ResultData,
   useAnswerTimeZone,
+  useKnowledge,
   useResult,
-  useSources,
   Waiting,
   WithResult,
   WithResults,
@@ -183,15 +183,29 @@ function SqlPreview({ resultId }: Props<'SqlPreview'>) {
   );
 }
 
-function KnowledgeCard({ knowledgeId }: Props<'KnowledgeCard'>) {
+function KnowledgeCard({ versionId }: Props<'KnowledgeCard'>) {
   const t = useMessages();
-  const title = useSources().sources.knowledge?.get(knowledgeId);
+  const { language } = useI18n();
+  const timeZone = useAnswerTimeZone();
+  const found = useKnowledge(versionId);
+  if (found === 'loading') return <Waiting label={t.loading} />;
+  const known = found === 'missing' ? undefined : found;
   return (
     <div className="flex gap-3 rounded-md border border-border p-4">
       <BookOpen aria-hidden className="mt-1 size-5 shrink-0 text-primary" />
       <div className="grid min-w-0">
         <p className="text-sm text-muted-foreground">{t.knowledge}</p>
-        <p className="break-words">{title ?? t.knowledgeMissing}</p>
+        <p className="break-words">{known?.title ?? t.knowledgeMissing}</p>
+        {known?.approvedAt ? (
+          <p className="text-sm text-muted-foreground">
+            {fill(t.knowledgeApproved, {
+              date: new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone }).format(
+                new Date(known.approvedAt),
+              ),
+            })}
+          </p>
+        ) : null}
+        {known && !known.current ? <p className="text-sm">{t.knowledgeChanged}</p> : null}
       </div>
     </div>
   );

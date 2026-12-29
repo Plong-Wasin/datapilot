@@ -75,7 +75,11 @@ createRoot(document.getElementById('root') as HTMLElement).render(
         {...states[query.get('state') ?? 'components']}
         loadResult={load}
         onRunAgain={() => {}}
-        knowledge={new Map([['net-sales', 'ยอดขายสุทธิ: ยอดขายหลังหักส่วนลดและคืนเงิน']])}
+        loadKnowledge={async () => ({
+          title: 'ยอดขายสุทธิ: ยอดขายหลังหักส่วนลดและคืนเงิน',
+          approvedAt: '2026-07-01T03:00:00.000Z',
+          current: false,
+        })}
       />
     </main>
   </I18nProvider>,
