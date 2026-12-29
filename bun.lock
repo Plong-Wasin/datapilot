@@ -52,6 +52,7 @@
         "tailwind-merge": "3.7.3",
       },
       "devDependencies": {
+        "@datapilot/ai": "workspace:*",
         "@datapilot/connectors": "workspace:*",
         "@datapilot/core": "workspace:*",
         "@datapilot/db": "workspace:*",
@@ -62,6 +63,7 @@
         "@types/react": "19.3.4",
         "@types/react-dom": "19.3.0",
         "@vitejs/plugin-react": "6.4.0",
+        "drizzle-orm": "0.45.4",
         "playwright-core": "1.66.1",
         "tailwindcss": "4.3.5",
         "tw-animate-css": "1.5.0",

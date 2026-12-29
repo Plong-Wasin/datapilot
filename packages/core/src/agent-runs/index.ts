@@ -1,6 +1,13 @@
 import type { StoredRunEvent } from '@datapilot/contracts';
-import { agentRuns, conversations, runEvents } from '@datapilot/db';
-import { and, asc, eq, gt } from 'drizzle-orm';
+import {
+  agentRuns,
+  conversations,
+  dataSources,
+  queryExecutions,
+  queryResults,
+  runEvents,
+} from '@datapilot/db';
+import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { notFound, parseId } from '../access/errors.ts';
 import { type Db, loadActor, requireWorkspace } from '../access/load.ts';
@@ -14,6 +21,14 @@ export * from './recover.ts';
 export { type AgentRun, endRun } from './store.ts';
 export * from './tools.ts';
 
+/** Whether the run ended with a question back to the member (the `ask_person` tool). */
+function askedBack({ status, transcript }: AgentRun): boolean {
+  if (status !== 'completed' || !transcript) return false;
+  const messages = JSON.parse(transcript) as { toolCalls?: { function: { name: string } }[] }[];
+  const last = messages.findLast((message) => message.toolCalls?.length);
+  return last?.toolCalls?.at(-1)?.function.name === 'ask_person';
+}
+
 /** What the member sees of a run. */
 export const runDetails = (run: AgentRun) => ({
   id: run.id,
@@ -21,6 +36,7 @@ export const runDetails = (run: AgentRun) => ({
   status: run.status,
   question: run.question,
   answer: run.answer,
+  askedBack: askedBack(run),
   error: run.errorCode ? { code: run.errorCode, message: run.errorMessage ?? '' } : null,
   provider: run.provider,
   model: run.model,
@@ -53,6 +69,35 @@ async function requireRun(db: Db, actor: Actor, workspaceId: string, runId: stri
 
 export async function getRun(db: Db, actor: Actor, workspaceId: string, runId: string) {
   return runDetails(await requireRun(db, actor, workspaceId, runId));
+}
+
+/**
+ * The statements a run sent, with the data source each went to. SQL is shown to the author while
+ * they may query (Q8); `resultId` is null once the rows are gone.
+ */
+export async function listRunQueries(db: Db, actor: Actor, workspaceId: string, runId: string) {
+  const run = await requireRun(db, actor, workspaceId, runId);
+  if (run.queryExecutionIds.length === 0) return [];
+  const found = await db
+    .select({
+      executionId: queryExecutions.id,
+      sql: queryExecutions.sql,
+      tables: queryExecutions.tables,
+      outcome: queryExecutions.outcome,
+      resultId: queryResults.id,
+      dataSource: { id: dataSources.id, name: dataSources.name, sample: dataSources.sample },
+    })
+    .from(queryExecutions)
+    .innerJoin(dataSources, eq(dataSources.id, queryExecutions.dataSourceId))
+    .leftJoin(queryResults, eq(queryResults.executionId, queryExecutions.id))
+    .where(
+      and(
+        inArray(queryExecutions.id, run.queryExecutionIds),
+        eq(queryExecutions.workspaceId, run.workspaceId),
+      ),
+    )
+    .orderBy(asc(queryExecutions.createdAt));
+  return found;
 }
 
 /** Ends the run at once. Its worker sees that at its next report and stops what it runs (R5). */

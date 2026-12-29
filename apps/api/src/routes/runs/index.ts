@@ -1,5 +1,5 @@
 import type { StoredRunEvent } from '@datapilot/contracts';
-import { type Announcer, cancelRun, followRun, getRun } from '@datapilot/core';
+import { type Announcer, cancelRun, followRun, getRun, listRunQueries } from '@datapilot/core';
 import { Elysia } from 'elysia';
 import { type IdentityDeps, session } from '../../auth/plugin.ts';
 
@@ -52,6 +52,9 @@ export function runRoutes(deps: RunRouteDeps) {
     .use(session(deps))
     .get('/:runId', async ({ actorFor, params }) =>
       getRun(db, await actorFor(params.organizationId), params.workspaceId, params.runId),
+    )
+    .get('/:runId/queries', async ({ actorFor, params }) =>
+      listRunQueries(db, await actorFor(params.organizationId), params.workspaceId, params.runId),
     )
     .post('/:runId/cancel', async ({ actorFor, params }) =>
       cancelRun(deps, await actorFor(params.organizationId), params.workspaceId, params.runId),

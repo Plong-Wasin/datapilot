@@ -1,0 +1,70 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { modelChoices } from '@datapilot/db';
+import { createWorld } from '../data-sources/testing.ts';
+import type { ModelDeps } from '../model-settings/index.ts';
+import { chatSetup } from './index.ts';
+
+let world: Awaited<ReturnType<typeof createWorld>>;
+beforeAll(async () => {
+  world = await createWorld();
+}, 60_000);
+afterAll(() => world?.drop(), 60_000);
+
+function models(): ModelDeps {
+  const data = world.deps();
+  return {
+    db: data.db,
+    keyring: data.keyring,
+    network: data.network,
+    platform: { anthropic: { apiKey: 'never-used' } },
+  };
+}
+
+test('questions come from the allowed tables only, without any model', async () => {
+  const at = await world.tenant();
+  await world.source(world.deps(), at, ['customers', 'orders']);
+  const setup = await chatSetup(models(), at.analyst, at.workspaceId);
+  const tables = setup.suggestions.map((each) => each.table);
+  expect(setup.suggestions.length).toBeGreaterThan(1);
+  expect(setup.suggestions.length).toBeLessThanOrEqual(4);
+  expect(tables).toContain('orders');
+  expect(tables.every((table) => ['customers', 'orders'].includes(table))).toBe(true);
+  expect(setup.suggestions).toContainEqual(
+    expect.objectContaining({ kind: 'monthly', table: 'orders' }),
+  );
+  expect(setup.suggestions).toContainEqual(
+    expect.objectContaining({ kind: 'total', table: 'orders', column: 'total' }),
+  );
+});
+
+test('a table that is not allowed is never suggested, nor named by a key', async () => {
+  const at = await world.tenant();
+  await world.source(world.deps(), at, ['orders']);
+  const setup = await chatSetup(models(), at.analyst, at.workspaceId);
+  expect(JSON.stringify(setup)).not.toContain('customers');
+});
+
+test('says whether there is a data source, a table and a model', async () => {
+  const at = await world.tenant();
+  const empty = await chatSetup(models(), at.analyst, at.workspaceId);
+  expect(empty).toEqual({ hasModel: false, dataSources: [], suggestions: [] });
+
+  const source = await world.source(world.deps(), at, []);
+  await world.database.db.insert(modelChoices).values({
+    organizationId: at.organization.id,
+    position: 0,
+    platformProvider: 'anthropic',
+    model: 'claude-sonnet-5-6',
+  });
+  const set = await chatSetup(models(), at.analyst, at.workspaceId);
+  expect(set.hasModel).toBe(true);
+  expect(set.dataSources).toEqual([
+    { id: source.id, name: source.name, sample: false, allowedTables: 0 },
+  ]);
+});
+
+test('a viewer gets nothing', async () => {
+  const at = await world.tenant();
+  const viewer = await at.person('viewer');
+  await expect(chatSetup(models(), viewer, at.workspaceId)).rejects.toMatchObject({ status: 403 });
+});

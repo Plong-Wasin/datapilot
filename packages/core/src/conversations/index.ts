@@ -1,11 +1,12 @@
 import { agentRuns, conversations } from '@datapilot/db';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { notFound, parseId } from '../access/errors.ts';
 import { type Db, requireWorkspace } from '../access/load.ts';
+import type { Announcer } from '../agent-runs/announce.ts';
 import { runDetails } from '../agent-runs/index.ts';
 import type { Enqueue } from '../agent-runs/recover.ts';
-import { cleanText } from '../agent-runs/store.ts';
+import { cleanText, endRun } from '../agent-runs/store.ts';
 import { AppError } from '../errors.ts';
 
 export type ConversationDeps = { db: Db; enqueue: Enqueue };
@@ -134,4 +135,44 @@ export async function getConversation(db: Db, actor: Actor, workspaceId: string,
     .where(eq(agentRuns.conversationId, conversation.id))
     .orderBy(asc(agentRuns.createdAt));
   return { ...summary(conversation), runs: runs.map(runDetails) };
+}
+
+export async function renameConversation(
+  db: Db,
+  actor: Actor,
+  workspaceId: string,
+  conversationId: string,
+  title: string,
+) {
+  const { id } = await requireConversation(db, actor, workspaceId, conversationId);
+  const [renamed] = await db
+    .update(conversations)
+    .set({ title: cleanText(title.slice(0, TITLE_LENGTH)) })
+    .where(eq(conversations.id, id))
+    .returning();
+  if (!renamed) throw notFound();
+  return summary(renamed);
+}
+
+/**
+ * Removes a conversation with its runs, events and transcripts. A run still working is cancelled
+ * first, so that its worker stops. The query executions stay (Q8).
+ */
+export async function deleteConversation(
+  deps: { db: Db; announcer: Announcer },
+  actor: Actor,
+  workspaceId: string,
+  conversationId: string,
+) {
+  const { id } = await requireConversation(deps.db, actor, workspaceId, conversationId);
+  const active = await deps.db
+    .select({ id: agentRuns.id })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.conversationId, id), inArray(agentRuns.status, ['queued', 'running'])));
+  for (const run of active) {
+    if (await endRun(deps.db, run.id, { status: 'cancelled' })) {
+      await deps.announcer.publish(run.id);
+    }
+  }
+  await deps.db.delete(conversations).where(eq(conversations.id, id));
 }

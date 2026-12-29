@@ -5,6 +5,8 @@ export type AgentRunStatus = z.infer<typeof agentRunStatus>;
 
 export const questionInput = z.object({ question: z.string().trim().min(1).max(8000) });
 
+export const conversationTitleInput = z.object({ title: z.string().trim().min(1).max(80) });
+
 /**
  * One recorded step of an agent run. A new `attempt.started` replaces what an earlier attempt
  * streamed. Events never carry tool input or output: rows are read by result id (ADR 0004).

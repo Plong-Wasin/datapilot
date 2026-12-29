@@ -19,8 +19,11 @@ import { Route as OOrganizationIdIndexRouteImport } from './routes/o/$organizati
 import { Route as OOrganizationIdMembersRouteImport } from './routes/o/$organizationId/members'
 import { Route as OOrganizationIdSettingsRouteImport } from './routes/o/$organizationId/settings'
 import { Route as OOrganizationIdWWorkspaceIdIndexRouteImport } from './routes/o/$organizationId/w/$workspaceId/index'
+import { Route as OOrganizationIdWWorkspaceIdConversationsRouteRouteImport } from './routes/o/$organizationId/w/$workspaceId/conversations/route'
 import { Route as OOrganizationIdWWorkspaceIdMembersRouteImport } from './routes/o/$organizationId/w/$workspaceId/members'
 import { Route as OOrganizationIdWWorkspaceIdSettingsRouteImport } from './routes/o/$organizationId/w/$workspaceId/settings'
+import { Route as OOrganizationIdWWorkspaceIdConversationsIndexRouteImport } from './routes/o/$organizationId/w/$workspaceId/conversations/index'
+import { Route as OOrganizationIdWWorkspaceIdConversationsConversationIdRouteImport } from './routes/o/$organizationId/w/$workspaceId/conversations/$conversationId'
 import { Route as OOrganizationIdWWorkspaceIdDataSourcesIndexRouteImport } from './routes/o/$organizationId/w/$workspaceId/data-sources/index'
 import { Route as OOrganizationIdWWorkspaceIdDataSourcesNewRouteImport } from './routes/o/$organizationId/w/$workspaceId/data-sources/new'
 import { Route as OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRouteImport } from './routes/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/index'
@@ -78,6 +81,12 @@ const OOrganizationIdWWorkspaceIdIndexRoute =
     path: '/w/$workspaceId/',
     getParentRoute: () => OOrganizationIdRouteRoute,
   } as any)
+const OOrganizationIdWWorkspaceIdConversationsRouteRoute =
+  OOrganizationIdWWorkspaceIdConversationsRouteRouteImport.update({
+    id: '/w/$workspaceId/conversations',
+    path: '/w/$workspaceId/conversations',
+    getParentRoute: () => OOrganizationIdRouteRoute,
+  } as any)
 const OOrganizationIdWWorkspaceIdMembersRoute =
   OOrganizationIdWWorkspaceIdMembersRouteImport.update({
     id: '/w/$workspaceId/members',
@@ -89,6 +98,18 @@ const OOrganizationIdWWorkspaceIdSettingsRoute =
     id: '/w/$workspaceId/settings',
     path: '/w/$workspaceId/settings',
     getParentRoute: () => OOrganizationIdRouteRoute,
+  } as any)
+const OOrganizationIdWWorkspaceIdConversationsIndexRoute =
+  OOrganizationIdWWorkspaceIdConversationsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => OOrganizationIdWWorkspaceIdConversationsRouteRoute,
+  } as any)
+const OOrganizationIdWWorkspaceIdConversationsConversationIdRoute =
+  OOrganizationIdWWorkspaceIdConversationsConversationIdRouteImport.update({
+    id: '/$conversationId',
+    path: '/$conversationId',
+    getParentRoute: () => OOrganizationIdWWorkspaceIdConversationsRouteRoute,
   } as any)
 const OOrganizationIdWWorkspaceIdDataSourcesIndexRoute =
   OOrganizationIdWWorkspaceIdDataSourcesIndexRouteImport.update({
@@ -131,10 +152,13 @@ export interface FileRoutesByFullPath {
   '/o/$organizationId/members': typeof OOrganizationIdMembersRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
   '/o/$organizationId/': typeof OOrganizationIdIndexRoute
+  '/o/$organizationId/w/$workspaceId/conversations': typeof OOrganizationIdWWorkspaceIdConversationsRouteRouteWithChildren
   '/o/$organizationId/w/$workspaceId/members': typeof OOrganizationIdWWorkspaceIdMembersRoute
   '/o/$organizationId/w/$workspaceId/settings': typeof OOrganizationIdWWorkspaceIdSettingsRoute
   '/o/$organizationId/w/$workspaceId/': typeof OOrganizationIdWWorkspaceIdIndexRoute
+  '/o/$organizationId/w/$workspaceId/conversations/$conversationId': typeof OOrganizationIdWWorkspaceIdConversationsConversationIdRoute
   '/o/$organizationId/w/$workspaceId/data-sources/new': typeof OOrganizationIdWWorkspaceIdDataSourcesNewRoute
+  '/o/$organizationId/w/$workspaceId/conversations/': typeof OOrganizationIdWWorkspaceIdConversationsIndexRoute
   '/o/$organizationId/w/$workspaceId/data-sources/': typeof OOrganizationIdWWorkspaceIdDataSourcesIndexRoute
   '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRoute
   '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRoute
@@ -152,7 +176,9 @@ export interface FileRoutesByTo {
   '/o/$organizationId/w/$workspaceId/members': typeof OOrganizationIdWWorkspaceIdMembersRoute
   '/o/$organizationId/w/$workspaceId/settings': typeof OOrganizationIdWWorkspaceIdSettingsRoute
   '/o/$organizationId/w/$workspaceId': typeof OOrganizationIdWWorkspaceIdIndexRoute
+  '/o/$organizationId/w/$workspaceId/conversations/$conversationId': typeof OOrganizationIdWWorkspaceIdConversationsConversationIdRoute
   '/o/$organizationId/w/$workspaceId/data-sources/new': typeof OOrganizationIdWWorkspaceIdDataSourcesNewRoute
+  '/o/$organizationId/w/$workspaceId/conversations': typeof OOrganizationIdWWorkspaceIdConversationsIndexRoute
   '/o/$organizationId/w/$workspaceId/data-sources': typeof OOrganizationIdWWorkspaceIdDataSourcesIndexRoute
   '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRoute
   '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRoute
@@ -169,10 +195,13 @@ export interface FileRoutesById {
   '/o/$organizationId/members': typeof OOrganizationIdMembersRoute
   '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
   '/o/$organizationId/': typeof OOrganizationIdIndexRoute
+  '/o/$organizationId/w/$workspaceId/conversations': typeof OOrganizationIdWWorkspaceIdConversationsRouteRouteWithChildren
   '/o/$organizationId/w/$workspaceId/members': typeof OOrganizationIdWWorkspaceIdMembersRoute
   '/o/$organizationId/w/$workspaceId/settings': typeof OOrganizationIdWWorkspaceIdSettingsRoute
   '/o/$organizationId/w/$workspaceId/': typeof OOrganizationIdWWorkspaceIdIndexRoute
+  '/o/$organizationId/w/$workspaceId/conversations/$conversationId': typeof OOrganizationIdWWorkspaceIdConversationsConversationIdRoute
   '/o/$organizationId/w/$workspaceId/data-sources/new': typeof OOrganizationIdWWorkspaceIdDataSourcesNewRoute
+  '/o/$organizationId/w/$workspaceId/conversations/': typeof OOrganizationIdWWorkspaceIdConversationsIndexRoute
   '/o/$organizationId/w/$workspaceId/data-sources/': typeof OOrganizationIdWWorkspaceIdDataSourcesIndexRoute
   '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRoute
   '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRoute
@@ -190,10 +219,13 @@ export interface FileRouteTypes {
     | '/o/$organizationId/members'
     | '/o/$organizationId/settings'
     | '/o/$organizationId/'
+    | '/o/$organizationId/w/$workspaceId/conversations'
     | '/o/$organizationId/w/$workspaceId/members'
     | '/o/$organizationId/w/$workspaceId/settings'
     | '/o/$organizationId/w/$workspaceId/'
+    | '/o/$organizationId/w/$workspaceId/conversations/$conversationId'
     | '/o/$organizationId/w/$workspaceId/data-sources/new'
+    | '/o/$organizationId/w/$workspaceId/conversations/'
     | '/o/$organizationId/w/$workspaceId/data-sources/'
     | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit'
     | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup'
@@ -211,7 +243,9 @@ export interface FileRouteTypes {
     | '/o/$organizationId/w/$workspaceId/members'
     | '/o/$organizationId/w/$workspaceId/settings'
     | '/o/$organizationId/w/$workspaceId'
+    | '/o/$organizationId/w/$workspaceId/conversations/$conversationId'
     | '/o/$organizationId/w/$workspaceId/data-sources/new'
+    | '/o/$organizationId/w/$workspaceId/conversations'
     | '/o/$organizationId/w/$workspaceId/data-sources'
     | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit'
     | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup'
@@ -227,10 +261,13 @@ export interface FileRouteTypes {
     | '/o/$organizationId/members'
     | '/o/$organizationId/settings'
     | '/o/$organizationId/'
+    | '/o/$organizationId/w/$workspaceId/conversations'
     | '/o/$organizationId/w/$workspaceId/members'
     | '/o/$organizationId/w/$workspaceId/settings'
     | '/o/$organizationId/w/$workspaceId/'
+    | '/o/$organizationId/w/$workspaceId/conversations/$conversationId'
     | '/o/$organizationId/w/$workspaceId/data-sources/new'
+    | '/o/$organizationId/w/$workspaceId/conversations/'
     | '/o/$organizationId/w/$workspaceId/data-sources/'
     | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit'
     | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup'
@@ -318,6 +355,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OOrganizationIdWWorkspaceIdIndexRouteImport
       parentRoute: typeof OOrganizationIdRouteRoute
     }
+    '/o/$organizationId/w/$workspaceId/conversations': {
+      id: '/o/$organizationId/w/$workspaceId/conversations'
+      path: '/w/$workspaceId/conversations'
+      fullPath: '/o/$organizationId/w/$workspaceId/conversations'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdConversationsRouteRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
     '/o/$organizationId/w/$workspaceId/members': {
       id: '/o/$organizationId/w/$workspaceId/members'
       path: '/w/$workspaceId/members'
@@ -331,6 +375,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/o/$organizationId/w/$workspaceId/settings'
       preLoaderRoute: typeof OOrganizationIdWWorkspaceIdSettingsRouteImport
       parentRoute: typeof OOrganizationIdRouteRoute
+    }
+    '/o/$organizationId/w/$workspaceId/conversations/': {
+      id: '/o/$organizationId/w/$workspaceId/conversations/'
+      path: '/'
+      fullPath: '/o/$organizationId/w/$workspaceId/conversations/'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdConversationsIndexRouteImport
+      parentRoute: typeof OOrganizationIdWWorkspaceIdConversationsRouteRoute
+    }
+    '/o/$organizationId/w/$workspaceId/conversations/$conversationId': {
+      id: '/o/$organizationId/w/$workspaceId/conversations/$conversationId'
+      path: '/$conversationId'
+      fullPath: '/o/$organizationId/w/$workspaceId/conversations/$conversationId'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdConversationsConversationIdRouteImport
+      parentRoute: typeof OOrganizationIdWWorkspaceIdConversationsRouteRoute
     }
     '/o/$organizationId/w/$workspaceId/data-sources/': {
       id: '/o/$organizationId/w/$workspaceId/data-sources/'
@@ -370,10 +428,29 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface OOrganizationIdWWorkspaceIdConversationsRouteRouteChildren {
+  OOrganizationIdWWorkspaceIdConversationsConversationIdRoute: typeof OOrganizationIdWWorkspaceIdConversationsConversationIdRoute
+  OOrganizationIdWWorkspaceIdConversationsIndexRoute: typeof OOrganizationIdWWorkspaceIdConversationsIndexRoute
+}
+
+const OOrganizationIdWWorkspaceIdConversationsRouteRouteChildren: OOrganizationIdWWorkspaceIdConversationsRouteRouteChildren =
+  {
+    OOrganizationIdWWorkspaceIdConversationsConversationIdRoute:
+      OOrganizationIdWWorkspaceIdConversationsConversationIdRoute,
+    OOrganizationIdWWorkspaceIdConversationsIndexRoute:
+      OOrganizationIdWWorkspaceIdConversationsIndexRoute,
+  }
+
+const OOrganizationIdWWorkspaceIdConversationsRouteRouteWithChildren =
+  OOrganizationIdWWorkspaceIdConversationsRouteRoute._addFileChildren(
+    OOrganizationIdWWorkspaceIdConversationsRouteRouteChildren,
+  )
+
 interface OOrganizationIdRouteRouteChildren {
   OOrganizationIdMembersRoute: typeof OOrganizationIdMembersRoute
   OOrganizationIdSettingsRoute: typeof OOrganizationIdSettingsRoute
   OOrganizationIdIndexRoute: typeof OOrganizationIdIndexRoute
+  OOrganizationIdWWorkspaceIdConversationsRouteRoute: typeof OOrganizationIdWWorkspaceIdConversationsRouteRouteWithChildren
   OOrganizationIdWWorkspaceIdMembersRoute: typeof OOrganizationIdWWorkspaceIdMembersRoute
   OOrganizationIdWWorkspaceIdSettingsRoute: typeof OOrganizationIdWWorkspaceIdSettingsRoute
   OOrganizationIdWWorkspaceIdIndexRoute: typeof OOrganizationIdWWorkspaceIdIndexRoute
@@ -388,6 +465,8 @@ const OOrganizationIdRouteRouteChildren: OOrganizationIdRouteRouteChildren = {
   OOrganizationIdMembersRoute: OOrganizationIdMembersRoute,
   OOrganizationIdSettingsRoute: OOrganizationIdSettingsRoute,
   OOrganizationIdIndexRoute: OOrganizationIdIndexRoute,
+  OOrganizationIdWWorkspaceIdConversationsRouteRoute:
+    OOrganizationIdWWorkspaceIdConversationsRouteRouteWithChildren,
   OOrganizationIdWWorkspaceIdMembersRoute:
     OOrganizationIdWWorkspaceIdMembersRoute,
   OOrganizationIdWWorkspaceIdSettingsRoute:

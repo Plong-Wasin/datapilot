@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router';
-import { Database, LayoutGrid, LogOut, Plus, Settings, Users } from 'lucide-react';
+import { Database, LayoutGrid, LogOut, MessagesSquare, Plus, Settings, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Preferences } from '@/components/preferences';
 import { Button } from '@/components/ui/button';
@@ -108,6 +108,15 @@ export function Sidebar({
             >
               <LayoutGrid aria-hidden className="size-5" />
               {t.nav.overview}
+            </Link>
+            {/* A viewer keeps the link: the screen says why they cannot ask. */}
+            <Link
+              to="/o/$organizationId/w/$workspaceId/conversations"
+              params={{ organizationId, workspaceId: workspace.id }}
+              className={item}
+            >
+              <MessagesSquare aria-hidden className="size-5" />
+              {t.chat.title}
             </Link>
             {sourceAccess(organization.role, workspace.role).query ? (
               <Link

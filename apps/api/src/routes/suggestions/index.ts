@@ -1,0 +1,13 @@
+import { chatSetup, type ModelDeps } from '@datapilot/core';
+import { Elysia } from 'elysia';
+import { type IdentityDeps, session } from '../../auth/plugin.ts';
+
+export function suggestionRoutes(deps: IdentityDeps & { models: ModelDeps }) {
+  return new Elysia({
+    prefix: '/api/organizations/:organizationId/workspaces/:workspaceId/suggestions',
+  })
+    .use(session(deps))
+    .get('/', async ({ actorFor, params }) =>
+      chatSetup(deps.models, await actorFor(params.organizationId), params.workspaceId),
+    );
+}
