@@ -41,7 +41,7 @@ test('refused, failed and successful executions are all recorded (Q8)', async ()
     { status: 403 },
   );
 
-  const records = await listExecutions(deps.db, at.analyst, at.workspaceId, source.id);
+  const records = await listExecutions(deps, at.analyst, at.workspaceId, source.id);
   expect(records.map((r) => [r.outcome, r.errorCode, r.rowCount]).reverse()).toEqual([
     ['succeeded', null, 2],
     ['refused', 'not_select', null],
@@ -55,9 +55,29 @@ test('refused, failed and successful executions are all recorded (Q8)', async ()
     tables: [{ schema: 'shop', name: 'customers' }],
   });
   expect(first?.durationMs).toBeGreaterThanOrEqual(0);
-  await expect(listExecutions(deps.db, viewer, at.workspaceId, source.id)).rejects.toMatchObject({
+  await expect(listExecutions(deps, viewer, at.workspaceId, source.id)).rejects.toMatchObject({
     status: 403,
   });
+});
+
+test('an execution whose process died is closed with a reason, and a live one is not (Q8)', async () => {
+  const { at, deps, source } = await setup();
+  const record = {
+    organizationId: at.analyst.organizationId,
+    workspaceId: source.workspaceId,
+    dataSourceId: source.id,
+    actorUserId: at.analyst.userId,
+    sql: SELECT,
+  };
+  await deps.db.insert(queryExecutions).values([
+    { ...record, createdAt: new Date(Date.now() - 3_600_000) },
+    { ...record, createdAt: new Date() },
+  ]);
+  const records = await listExecutions(deps, at.analyst, at.workspaceId, source.id);
+  expect(records.map((r) => [r.outcome, r.errorCode])).toEqual([
+    ['running', null],
+    ['failed', 'abandoned'],
+  ]);
 });
 
 test('a result is paged, belongs to its actor and expires while the record stays', async () => {

@@ -23,7 +23,7 @@ export function queryRoutes(deps: DataRouteDeps) {
     )
     .get('/data-sources/:dataSourceId/queries', async ({ actorFor, params }) =>
       listExecutions(
-        db,
+        data,
         await actorFor(params.organizationId),
         params.workspaceId,
         params.dataSourceId,

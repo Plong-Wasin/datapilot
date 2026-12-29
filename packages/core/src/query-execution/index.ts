@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { guard, type ResultColumn, type TableName, type Value } from '@datapilot/connectors';
 import { allowedTables, dataSources, queryExecutions, queryResults } from '@datapilot/db';
-import { and, desc, eq, gt, isNull, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lt, lte, sql } from 'drizzle-orm';
 import { type Actor, can } from '../access/access.ts';
 import { forbidden, notFound, parseId } from '../access/errors.ts';
 import { type Db, requireWorkspace } from '../access/load.ts';
@@ -219,14 +219,38 @@ export async function readResult(
   };
 }
 
+/** Spare time after the longest a query may wait and run, before its process is taken for dead. */
+const ABANDONED_MARGIN_MS = 60_000;
+
+/** Closes executions whose process died, so that none reads as running for ever (Q8). */
+async function closeAbandoned({ db, limits }: Pick<DataDeps, 'db' | 'limits'>, sourceId: string) {
+  const longest = limits.slotWaitMs + limits.queryTimeoutMs + ABANDONED_MARGIN_MS;
+  await db
+    .update(queryExecutions)
+    .set({
+      outcome: 'failed',
+      errorCode: 'abandoned',
+      errorMessage: 'The query stopped before it finished. Run it again.',
+    })
+    .where(
+      and(
+        eq(queryExecutions.dataSourceId, sourceId),
+        eq(queryExecutions.outcome, 'running'),
+        lt(queryExecutions.createdAt, sql`now() - ${longest} * interval '1 millisecond'`),
+      ),
+    );
+}
+
 /** Newest first. SQL text is shown only to people who may query the data source (Q8). */
 export async function listExecutions(
-  db: Db,
+  deps: Pick<DataDeps, 'db' | 'limits'>,
   actor: Actor,
   workspaceId: string,
   dataSourceId: string,
 ) {
+  const { db } = deps;
   const source = await requireDataSource(db, actor, workspaceId, dataSourceId, 'query.run');
+  await closeAbandoned(deps, source.id);
   return db
     .select({
       id: queryExecutions.id,
