@@ -34,7 +34,7 @@ import {
 
 export { findKnowledgeConflicts } from './conflicts.ts';
 export type { Reference } from './content.ts';
-export { getAnswerKnowledge } from './correct.ts';
+export { getAnswerKnowledge, keepExample } from './correct.ts';
 export {
   type ProposalContent,
   type ProposalSource,
@@ -174,6 +174,8 @@ export async function createKnowledge(
   actor: Actor,
   workspaceId: string | undefined,
   input: KnowledgeItemInput,
+  /** The run of the answer a person kept it from. */
+  from?: { agentRunId: string },
 ) {
   const { type, dataSourceId, save, ...content } = parse(knowledgeItemInput, input);
   // Checked before anything is read: a refusal must not describe a schema the actor cannot see.
@@ -196,6 +198,7 @@ export async function createKnowledge(
     if (!item) throw new Error('knowledge item was not inserted');
     const version = await insertVersion(tx, item, 1, {
       ...stored,
+      ...from,
       origin: 'person',
       authorUserId: current.userId,
       status: statusOf[save],

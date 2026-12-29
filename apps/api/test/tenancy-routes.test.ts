@@ -167,6 +167,11 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['GET', `${WS}/knowledge/versions/:versionId`],
   ['GET', `${WS}/knowledge/conflicts`],
   ['GET', `${WS}/runs/:runId/knowledge`],
+  [
+    'POST',
+    `${WS}/runs/:runId/examples`,
+    () => ({ type: 'query', title: 'Planted', body: 'Planted', save: 'submit' }),
+  ],
   ['GET', `${WS}/runs/:runId/feedback`],
   ['PUT', `${WS}/runs/:runId/feedback`, () => ({ verdict: 'right' })],
   ['GET', `${WS}/answer-feedback`],

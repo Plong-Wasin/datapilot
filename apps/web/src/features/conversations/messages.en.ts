@@ -138,6 +138,22 @@ export const conversationsEn = {
     sent: 'Sent for review. Answers use it after it is approved.',
     askNew: 'Ask again with the new definition',
     proposals: 'Proposed by DataPilot from this question',
+    proposed: 'DataPilot proposed a definition: {title}',
+    review: 'Review it',
+    waiting:
+      'A change by {name} to this definition already waits for review. Only its author can replace it.',
+  },
+  example: {
+    title: 'Keep this question as an example',
+    help: 'After approval, DataPilot looks at it when a similar question comes. Once sent, those who write knowledge here can read it; once approved, everyone in this workspace can.',
+    which: 'Which query',
+    numbered: 'Query {number}: {tables}',
+    literals:
+      'The SQL holds text in quotes. Whoever can read this example can read it, so take out names, phone numbers and the like.',
+    kept: 'Kept as an example',
+    sent: 'Sent for review',
+    other: 'Kept from this answer',
+    open: 'Open the example',
   },
   feedback: {
     question: 'Was this right?',
@@ -151,6 +167,7 @@ export const conversationsEn = {
       other: 'Other',
     },
     note: 'Note (optional)',
+    send: 'Send feedback',
     shared:
       'Your question and this note are shown to the people who approve knowledge in this workspace.',
     said: 'You said: {reason}.',

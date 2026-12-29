@@ -62,6 +62,8 @@ export function KnowledgeForm(props: {
   choose?: boolean;
   actions: Action[];
   help?: string;
+  /** Stands between the fields and the buttons. */
+  beforeActions?: ReactNode;
   send: (draft: Draft, save: KnowledgeSave) => Promise<void>;
   /** What to show in place of a refusal that has an answer of its own. */
   refusal?: (error: ApiError, draft: Draft, save: KnowledgeSave, close: () => void) => ReactNode;
@@ -223,6 +225,7 @@ export function KnowledgeForm(props: {
           onChange={(tables) => change({ tables })}
         />
       ) : null}
+      {props.beforeActions}
       {answered ?? (
         <div className="grid gap-1">
           <ErrorText error={error} />
