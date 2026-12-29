@@ -5,6 +5,18 @@ const ADMIN_URL = process.env.TEST_MSSQL_URL ?? 'mssql://sa:Datapilot_Dev_Only1@
 
 const unique = () => `dpc_${process.pid}_${Math.random().toString(36).slice(2, 10)}`;
 
+/** Test files run side by side, and SQL Server picks a victim when their DDL deadlocks. */
+async function retried<T>(work: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await work();
+    } catch (error) {
+      if ((error as { number?: number }).number !== 1205 || attempt === 5) throw error;
+      await Bun.sleep(100 * attempt);
+    }
+  }
+}
+
 /** A throwaway SQL Server database with its own logins. `drop` removes both. */
 export async function createSqlServerFixture() {
   const url = new URL(ADMIN_URL);
@@ -30,9 +42,10 @@ export async function createSqlServerFixture() {
     return pool.connect();
   };
   const server = await open('master');
-  await server.request().batch(`create database ${name}`);
+  const onServer = (text: string) => retried(() => server.request().batch(text));
+  await onServer(`create database ${name}`);
   const admin = await open(name);
-  const run = (text: string) => admin.request().batch(text);
+  const run = (text: string) => retried(() => admin.request().batch(text));
   const logins: string[] = [];
 
   /**
@@ -46,7 +59,7 @@ export async function createSqlServerFixture() {
     await run(`create user ${user} for login ${user}`);
     for (const grant of grants) {
       const statement = grant.replaceAll('{user}', user);
-      if (statement.startsWith('server: ')) await server.request().batch(statement.slice(8));
+      if (statement.startsWith('server: ')) await onServer(statement.slice(8));
       else await run(statement);
     }
     return { ...settings, user, password: 'Reader_pass1' };
@@ -54,6 +67,8 @@ export async function createSqlServerFixture() {
 
   await run('create schema shop');
   await run(`
+    set xact_abort on;
+    begin transaction;
     create table shop.customers (id int primary key, name nvarchar(100) not null);
     create table shop.orders (
       id bigint primary key,
@@ -69,13 +84,15 @@ export async function createSqlServerFixture() {
     exec sp_addextendedproperty 'MS_Description', 'People who buy',
       'schema', 'shop', 'table', 'customers';
     exec sp_addextendedproperty 'MS_Description', 'Full name',
-      'schema', 'shop', 'table', 'customers', 'column', 'name';`);
+      'schema', 'shop', 'table', 'customers', 'column', 'name';
+    commit;`);
   await run('create view shop.big_orders as select id from shop.orders where total > 100');
 
   return {
     name,
     settings,
     run,
+    onServer,
     login,
     reader: () => login(['grant select on schema::shop to {user}']),
     async running(): Promise<number> {
@@ -87,11 +104,9 @@ export async function createSqlServerFixture() {
     },
     async drop() {
       await admin.close();
-      await server
-        .request()
-        .batch(`alter database ${name} set single_user with rollback immediate`);
-      await server.request().batch(`drop database ${name}`);
-      for (const user of logins) await server.request().batch(`drop login ${user}`);
+      await onServer(`alter database ${name} set single_user with rollback immediate`);
+      await onServer(`drop database ${name}`);
+      for (const user of logins) await onServer(`drop login ${user}`);
       await server.close();
     },
   };

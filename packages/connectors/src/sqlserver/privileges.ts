@@ -75,9 +75,13 @@ select distinct kind, privilege, min(object) as object from (
   union all select 'impersonate', N'IMPERSONATE', name from sys.database_principals
     where type in ('S', 'U') and name <> user_name()
       and has_perms_by_name(name, 'USER', 'IMPERSONATE') = 1
-  union all select 'impersonate', N'IMPERSONATE', name from sys.server_principals
-    where type in ('S', 'U') and name <> suser_sname()
-      and has_perms_by_name(name, 'LOGIN', 'IMPERSONATE') = 1
+  -- Read from the login's own grants. Asking about every login on the server takes locks that
+  -- deadlock with another session's DROP LOGIN.
+  union all select 'impersonate', permission_name collate database_default, suser_name(major_id)
+    from sys.server_permissions
+    where class = 101 and state in ('G', 'W')
+      and permission_name in ('IMPERSONATE', 'CONTROL', 'ALTER')
+      and grantee_principal_id in (select principal_id from sys.login_token union all select 2)
 ) found
 group by kind, privilege
 order by kind, privilege`;

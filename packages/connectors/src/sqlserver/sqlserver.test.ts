@@ -136,13 +136,35 @@ describe('write privileges', () => {
 
   test.each(indirect)(
     'finds %s',
-    async (name, statements, expected) => {
+    async (_, statements, expected) => {
       if (expected.object) await table(expected.object.slice('shop.'.length));
       const settings = await fixture.login();
       for (const statement of statements(settings.user)) await fixture.run(statement);
       const report = await connect(settings).testConnection();
       expect(report.canWrite).toBe(true);
       expect(report.writePrivileges).toContainEqual(expect.objectContaining(expected));
+    },
+    30_000,
+  );
+
+  test.each(['impersonate', 'control', 'alter'])(
+    'finds %s on another server login',
+    async (permission) => {
+      const settings = await fixture.login();
+      const other = `${settings.user}_other`;
+      await fixture.onServer(`create login ${other} with password = 'Reader_pass1'`);
+      try {
+        await fixture.onServer(`grant ${permission} on login::${other} to ${settings.user}`);
+        const report = await connect(settings).testConnection();
+        expect(report.writePrivileges).toContainEqual({
+          kind: 'impersonate',
+          privilege: permission.toUpperCase(),
+          object: other,
+        });
+      } finally {
+        await fixture.onServer(`revoke ${permission} on login::${other} to ${settings.user}`);
+        await fixture.onServer(`drop login ${other}`);
+      }
     },
     30_000,
   );
