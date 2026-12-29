@@ -1,0 +1,74 @@
+import { AppError, type Logger } from '@datapilot/core';
+import { Elysia } from 'elysia';
+
+export type AppDeps = {
+  logger: Logger;
+  /** Each rejects when its service cannot be reached. */
+  checkDatabase: () => Promise<void>;
+  checkRedis: () => Promise<void>;
+  healthTimeoutMs?: number;
+};
+
+type ErrorBody = { error: { code: string; message: string } };
+
+const errorBody = (code: string, message: string): ErrorBody => ({ error: { code, message } });
+
+// A caller's id is kept only when it is safe to write into a header and a log line.
+const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
+
+async function state(check: () => Promise<void>, timeoutMs: number): Promise<'up' | 'down'> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
+  });
+  try {
+    await Promise.race([check(), timeout]);
+    return 'up';
+  } catch {
+    return 'down';
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function createApp(deps: AppDeps) {
+  const { logger, healthTimeoutMs = 2_000 } = deps;
+
+  return new Elysia()
+    .derive({ as: 'global' }, ({ request, set }) => {
+      const given = request.headers.get('x-request-id');
+      const requestId = given && REQUEST_ID.test(given) ? given : crypto.randomUUID();
+      set.headers['x-request-id'] = requestId;
+      return { requestId };
+    })
+    .onError({ as: 'global' }, ({ code, error, set, request }) => {
+      // Errors raised before `derive` ran, such as an unknown route, still get an id.
+      set.headers['x-request-id'] ??= crypto.randomUUID();
+      const answer = (status: number, errorCode: string, message: string) => {
+        set.status = status;
+        return errorBody(errorCode, message);
+      };
+      if (error instanceof AppError) return answer(error.status, error.code, error.message);
+      if (code === 'NOT_FOUND') return answer(404, 'NOT_FOUND', 'Not found');
+      if (code === 'VALIDATION') return answer(422, 'VALIDATION', 'The request is not valid');
+      if (code === 'PARSE') return answer(400, 'BAD_REQUEST', 'The request body cannot be read');
+      logger.error('request failed', {
+        requestId: set.headers['x-request-id'],
+        method: request.method,
+        path: new URL(request.url).pathname,
+        error,
+      });
+      return answer(500, 'INTERNAL', 'Something went wrong');
+    })
+    .get('/health', async ({ set }) => {
+      const [database, redis] = await Promise.all([
+        state(deps.checkDatabase, healthTimeoutMs),
+        state(deps.checkRedis, healthTimeoutMs),
+      ]);
+      const healthy = database === 'up' && redis === 'up';
+      if (!healthy) set.status = 503;
+      return { status: healthy ? 'ok' : 'degraded', database, redis } as const;
+    });
+}
+
+export type App = ReturnType<typeof createApp>;

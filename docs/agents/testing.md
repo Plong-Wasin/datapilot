@@ -1,0 +1,41 @@
+# Testing
+
+`bun run test` runs `bun test --parallel=4`. Tests sit in `test/` beside the code they cover, or next to the file.
+
+## Services
+
+Tests use servers that are already running and never start containers.
+
+| Variable | Default (matches `compose.yaml`) |
+|---|---|
+| `TEST_DATABASE_URL` | `postgres://datapilot:datapilot-dev-only@127.0.0.1:5442/postgres` |
+| `TEST_REDIS_URL` | `redis://127.0.0.1:6389` |
+
+The database user needs `CREATEDB`. Bun reads `.env` from the repo root.
+
+## Database
+
+```ts
+import { createTestDatabase } from '@datapilot/db/testing';
+
+beforeAll(async () => {
+  database = await createTestDatabase(); // { db, pool, url, name, ping, drop }
+});
+afterAll(() => database?.drop());
+```
+
+Every call makes a new database from a migrated template, so test files never see each other's rows. The template is named after a hash of `packages/db/migrations`: a new migration makes a new one. Old templates (`datapilot_template_*`) stay on the server until you drop them.
+
+## Redis
+
+The server is shared. Give every test its own key or queue prefix: `unique('label')`.
+
+## Factories
+
+Add them in `packages/db/src/testing/`, one per table. Each test builds its own data.
+
+## Rules
+
+- Test behaviour through public interfaces.
+- Never call a paid API. No test or CI job has a model API key.
+- `packages/db/test/isolation-*.test.ts` run as a pair and need `--parallel`.

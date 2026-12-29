@@ -1,0 +1,36 @@
+{
+  "name": "@datapilot/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "bun serve.ts"
+  },
+  "dependencies": {
+    "@datapilot/api": "workspace:*",
+    "@elysiajs/eden": "1.4.9",
+    "@openuidev/react-lang": "1.4.3",
+    "@tanstack/react-router": "1.172.1",
+    "@tanstack/react-start": "1.170.3",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "elysia": "1.4.34",
+    "lucide-react": "1.96.0",
+    "radix-ui": "1.10.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "tailwindcss": "4.3.5",
+    "tw-animate-css": "1.5.0",
+    "vite": "8.4.6"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "@datapilot/connectors",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@datapilot/contracts": "workspace:*",
+    "libpg-query": "18.3.0",
+    "mssql": "12.8.9",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1"
+  }
+}

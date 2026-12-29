@@ -1,2 +1,32 @@
 /.scratch/
 /.local/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+.output/
+.tanstack/
+.nitro/
+.vinxi/
+*.tsbuildinfo
+bin/
+obj/
+
+# Test output
+coverage/
+test-results/
+playwright-report/
+junit*.xml
+
+# Logs, editor and OS files
+*.log
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
