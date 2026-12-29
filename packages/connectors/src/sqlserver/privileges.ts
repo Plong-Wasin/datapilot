@@ -3,6 +3,11 @@ import type { WritePrivilege } from '../types.ts';
 
 const WRITES = `'INSERT', 'UPDATE', 'DELETE', 'ALTER', 'CONTROL', 'TAKE OWNERSHIP'`;
 
+const USER_OBJECT = `o.type in ('U', 'V', 'SN') and o.is_ms_shipped = 0`;
+
+// The user, `public` and every role the user is in, however deeply.
+const PRINCIPALS = `select principal_id from sys.user_token union all select 0`;
+
 const list = (...names: string[]) => names.map((name) => `(N'${name}')`).join(', ');
 
 const SERVER_ROLES = list(
@@ -55,10 +60,18 @@ select distinct kind, privilege, min(object) as object from (
       -- Each fixed role owns an empty schema of its own name, which its members then "control".
       and not (s.schema_id between 16384 and 16399
                and not exists (select 1 from sys.objects o where o.schema_id = s.schema_id))
-  union all select 'table_grant', p.permission_name, s.name + N'.' + o.name
+  -- Tables are read from the catalog in one pass: asking about each in turn costs seconds on a
+  -- large database. DENY is not subtracted, so a finding can only be reported, never missed.
+  union all select 'table_grant', p.permission_name collate database_default,
+      s.name + N'.' + o.name
+    from sys.database_permissions p
+    join sys.objects o on o.object_id = p.major_id
+    join sys.schemas s on s.schema_id = o.schema_id
+    where p.class = 1 and p.state in ('G', 'W') and p.permission_name in (${WRITES})
+      and ${USER_OBJECT} and p.grantee_principal_id in (${PRINCIPALS})
+  union all select 'table_grant', N'OWNER', s.name + N'.' + o.name
     from sys.objects o join sys.schemas s on s.schema_id = o.schema_id
-    cross apply fn_my_permissions(quotename(s.name) + N'.' + quotename(o.name), 'OBJECT') p
-    where o.type in ('U', 'V', 'SN') and o.is_ms_shipped = 0 and p.permission_name in (${WRITES})
+    where ${USER_OBJECT} and coalesce(o.principal_id, s.principal_id) in (${PRINCIPALS})
   union all select 'impersonate', N'IMPERSONATE', name from sys.database_principals
     where type in ('S', 'U') and name <> user_name()
       and has_perms_by_name(name, 'USER', 'IMPERSONATE') = 1

@@ -83,6 +83,84 @@ describe('write privileges', () => {
     ],
   ];
 
+  /** A new table per case, so that no case sees what another granted. */
+  const table = async (name: string) => {
+    await fixture.run(`create table shop.${name} (id int, note nvarchar(20))`);
+    return `shop.${name}`;
+  };
+
+  const indirect: [string, (user: string) => string[], Partial<WritePrivilege>][] = [
+    [
+      'a grant to a user-defined role',
+      (user) => [
+        `create role writers_${user}`,
+        `alter role writers_${user} add member ${user}`,
+        `grant insert on shop.via_role to writers_${user}`,
+      ],
+      { kind: 'table_grant', privilege: 'INSERT', object: 'shop.via_role' },
+    ],
+    [
+      'a column grant to a role inside a role, with grant option',
+      (user) => [
+        `create role outer_${user}`,
+        `create role inner_${user}`,
+        `alter role inner_${user} add member outer_${user}`,
+        `alter role outer_${user} add member ${user}`,
+        `grant update on shop.via_nested (note) to inner_${user} with grant option`,
+      ],
+      { kind: 'table_grant', privilege: 'UPDATE', object: 'shop.via_nested' },
+    ],
+    [
+      'ownership of a table',
+      (user) => [`alter authorization on shop.owned to ${user}`],
+      { kind: 'table_grant', object: 'shop.owned' },
+    ],
+    [
+      'ownership of a table through a role',
+      (user) => [
+        `create role owners_${user}`,
+        `alter role owners_${user} add member ${user}`,
+        `alter authorization on shop.role_owned to owners_${user}`,
+      ],
+      { kind: 'table_grant', object: 'shop.role_owned' },
+    ],
+    [
+      'ownership of a schema',
+      (user) => [
+        `exec('create schema own_${user} authorization ${user}')`,
+        `create table own_${user}.t (id int)`,
+      ],
+      { kind: 'table_grant' },
+    ],
+  ];
+
+  test.each(indirect)(
+    'finds %s',
+    async (name, statements, expected) => {
+      if (expected.object) await table(expected.object.slice('shop.'.length));
+      const settings = await fixture.login();
+      for (const statement of statements(settings.user)) await fixture.run(statement);
+      const report = await connect(settings).testConnection();
+      expect(report.canWrite).toBe(true);
+      expect(report.writePrivileges).toContainEqual(expect.objectContaining(expected));
+    },
+    30_000,
+  );
+
+  test('finds a grant to public', async () => {
+    const name = await table('open_to_all');
+    const settings = await fixture.reader();
+    await fixture.run(`grant delete on ${name} to public`);
+    try {
+      const report = await connect(settings).testConnection();
+      expect(report.writePrivileges).toEqual([
+        { kind: 'table_grant', privilege: 'DELETE', object: name },
+      ]);
+    } finally {
+      await fixture.run(`drop table ${name}`);
+    }
+  });
+
   test.each(cases)(
     'finds %s',
     async (_, grants, expected) => {
