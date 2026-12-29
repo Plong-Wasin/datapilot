@@ -1,7 +1,8 @@
 // What stands under an answer: the definitions it used, the proposals the run made, a way to put
-// a definition right, and whether the answer was right.
+// a definition right, whether the answer was right, and a right one's query kept as an example.
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Select } from '@/components/ui/field';
 import { LoadFailure } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import { call } from '@/lib/api';
@@ -9,16 +10,15 @@ import { useLoad } from '@/lib/use-load';
 import type { Access, Place as KnowledgePlace } from '../knowledge/api';
 import type { Nav } from '../knowledge/nav';
 import { Flag, useTrust } from '../knowledge/parts';
-import { Proposals } from '../knowledge/review';
 import { conversationsApi, type Place, type Run } from './api';
-import { Correct, type Saved } from './correct';
+import { Correct, type Example, type Saved } from './correct';
 import { Feedback } from './feedback';
 
 /** Where definitions lead, and what the reader may do with them in this workspace. */
 export type Knowledge = { nav: Nav; access: Access };
 
 /** What is being written: a version of an item, or a new one. */
-type Open = { itemId: string; at: KnowledgePlace; access: Access } | 'new';
+type Open = { itemId: string; at: KnowledgePlace; access: Access } | { example: Example } | 'new';
 
 export function UnderAnswer({
   place,
@@ -42,6 +42,8 @@ export function UnderAnswer({
   const [open, setOpen] = useState<Open>();
   const [saved, setSaved] = useState<Saved>();
   const list = useRef<HTMLUListElement>(null);
+  const [picked, setPicked] = useState<string>();
+  const examples = t.conversations.example;
   const found = loaded.data;
 
   // What applies to the whole organization is written where its owners and admins write.
@@ -75,13 +77,74 @@ export function UnderAnswer({
     found?.proposals.some((each) => each.status === 'approved');
   // An answer's words come from this workspace's data. They go along only to an item that stays
   // in it: a new one may still be written for the whole organization.
-  const inWorkspace = open && open !== 'new' && 'workspaceId' in open.at;
+  const editing = open && open !== 'new' && 'itemId' in open ? open : undefined;
+  const keeping = open && open !== 'new' && 'example' in open ? open.example : undefined;
+  const inWorkspace = keeping || (editing && 'workspaceId' in editing.at);
   const evidence = [
     fill(words.evidenceQuestion, { question: run.question }),
     ...(inWorkspace && found?.statement
       ? [fill(words.evidenceAnswer, { statement: found.statement })]
       : []),
   ].join('\n');
+
+  const queries = found && !found.example && access.write ? found.queries : [];
+  const chosen = queries.find((each) => each.executionId === picked) ?? queries[0];
+  const step =
+    chosen && !keeping ? (
+      <div className="grid min-w-0 justify-items-start gap-2">
+        {queries.length > 1 ? (
+          <Select
+            className="w-full max-w-md"
+            label={examples.which}
+            value={chosen.executionId}
+            onChange={(event) => setPicked(event.target.value)}
+          >
+            {queries.map((each, index) => (
+              <option key={each.executionId} value={each.executionId}>
+                {each.title ??
+                  fill(examples.numbered, {
+                    number: String(index + 1),
+                    tables: each.tables.map((at) => `${at.schema}.${at.table}`).join(', '),
+                  })}
+              </option>
+            ))}
+          </Select>
+        ) : null}
+        <Button
+          variant="outline"
+          aria-describedby={`example-${run.id}`}
+          onClick={() => {
+            setSaved(undefined);
+            const { title, ...query } = chosen;
+            setOpen({ example: { ...query, runId: run.id, question: run.question } });
+          }}
+        >
+          {examples.title}
+        </Button>
+        <p id={`example-${run.id}`} className="max-w-prose text-sm text-muted-foreground">
+          {examples.help}
+        </p>
+      </div>
+    ) : null;
+
+  const form = open ? (
+    <Correct
+      key={editing?.itemId ?? keeping?.executionId ?? 'new'}
+      place={editing?.at ?? place}
+      itemId={editing?.itemId}
+      example={keeping}
+      access={editing?.access ?? access}
+      nav={nav}
+      evidence={evidence}
+      onCancel={() => setOpen(undefined)}
+      onSaved={(result) => {
+        setOpen(undefined);
+        // A kept example is said by what the run now holds.
+        if (!keeping) setSaved(result);
+        void loaded.reload();
+      }}
+    />
+  ) : null;
 
   return (
     <div className="grid min-w-0 gap-4 border-t border-border pt-4">
@@ -95,24 +158,24 @@ export function UnderAnswer({
               <h3 className="font-semibold">{words.title}</h3>
               <ul ref={list} className="grid gap-3">
                 {found.used.map((each) => (
-                  <li key={each.versionId} className="grid min-w-0 justify-items-start gap-1">
-                    <span className="[overflow-wrap:anywhere]">
-                      {nav.link(
-                        {
-                          screen: 'item',
-                          place: scopeOf(each).at,
-                          itemId: each.itemId,
-                        },
-                        each.title,
-                      )}
-                    </span>
-                    <p className="text-sm text-muted-foreground">
-                      {k.types[each.type]} ·{' '}
-                      {trust(each.approvedByName, each.approvedAt as unknown as string | null)}
-                    </p>
-                    {each.changed ? (
-                      <Flag>{each.deprecated ? words.deprecated : words.changed}</Flag>
-                    ) : null}
+                  <li
+                    key={each.versionId}
+                    className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1"
+                  >
+                    <div className="grid min-w-0 flex-1 basis-48">
+                      <span className="[overflow-wrap:anywhere]">
+                        {nav.link(
+                          { screen: 'item', place: scopeOf(each).at, itemId: each.itemId },
+                          each.title,
+                        )}
+                      </span>
+                      <p className="text-sm text-muted-foreground">
+                        {trust(each.approvedByName, each.approvedAt as unknown as string | null)}
+                      </p>
+                      {each.changed ? (
+                        <Flag>{each.deprecated ? words.deprecated : words.changed}</Flag>
+                      ) : null}
+                    </div>
                     {each.deprecated ? null : scopeOf(each).access.write ? (
                       <Button variant="outline" onClick={() => correct(each)}>
                         {words.correct}
@@ -143,49 +206,29 @@ export function UnderAnswer({
           ) : null}
         </section>
       ) : null}
-      {open ? (
-        <Correct
-          key={open === 'new' ? 'new' : open.itemId}
-          place={open === 'new' ? place : open.at}
-          itemId={open === 'new' ? undefined : open.itemId}
-          access={open === 'new' ? access : open.access}
-          nav={nav}
-          evidence={evidence}
-          onCancel={() => setOpen(undefined)}
-          onSaved={(result) => {
-            setOpen(undefined);
-            setSaved(result);
-            void loaded.reload();
-          }}
-        />
-      ) : null}
+      {open && !keeping ? form : null}
       {saved ? (
         <p role="status" className="font-medium">
           {saved === 'approved' ? words.approved : words.sent}
         </p>
       ) : null}
       {found && found.proposals.length > 0 ? (
-        <section aria-label={words.proposals} className="grid min-w-0 gap-3">
-          <h3 className="font-semibold">{words.proposals}</h3>
-          {found.proposals.map((each) =>
-            each.status === 'pending' ? (
-              <Proposals
-                key={each.versionId}
-                place={place}
-                access={access}
-                itemId={each.itemId}
-                versionId={each.versionId}
-                onDecided={loaded.reload}
-                // The reader stays at the answer they were reading.
-                afterDecision={() => {}}
-              />
-            ) : (
-              <p key={each.versionId} className="[overflow-wrap:anywhere]">
-                {nav.link({ screen: 'item', place, itemId: each.itemId }, each.title)}{' '}
-                <span className="text-muted-foreground">{k.states[each.status]}</span>
-              </p>
-            ),
-          )}
+        <section aria-label={words.proposals} className="grid min-w-0 gap-1">
+          {found.proposals.map((each) => (
+            <p key={each.versionId} className="[overflow-wrap:anywhere]">
+              {fill(words.proposed, { title: each.title })}{' '}
+              {each.status !== 'pending' ? (
+                <>
+                  <span className="text-muted-foreground">{k.states[each.status]}</span>{' '}
+                  {nav.link({ screen: 'item', place, itemId: each.itemId }, k.pendingOpen)}
+                </>
+              ) : access.approve ? (
+                nav.link({ screen: 'review', place }, words.review)
+              ) : (
+                <span className="text-muted-foreground">{k.review.waits}</span>
+              )}
+            </p>
+          ))}
         </section>
       ) : null}
       {newer && onAskAgain ? (
@@ -194,8 +237,21 @@ export function UnderAnswer({
         </Button>
       ) : null}
       {run.askedBack ? null : (
-        <Feedback place={place} runId={run.id} onWrongDefinition={fromFeedback} />
+        <Feedback place={place} runId={run.id} onWrongDefinition={fromFeedback} whenRight={step} />
       )}
+      {found?.example ? (
+        <div className="grid justify-items-start gap-1">
+          <p role="status" className="font-medium">
+            {found.example.status === 'pending'
+              ? examples.sent
+              : found.example.status === 'approved' || found.example.status === 'superseded'
+                ? examples.kept
+                : `${examples.other}: ${k.states[found.example.status]}`}
+          </p>
+          {nav.link({ screen: 'item', place, itemId: found.example.itemId }, examples.open)}
+        </div>
+      ) : null}
+      {keeping ? form : null}
     </div>
   );
 }

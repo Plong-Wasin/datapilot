@@ -11,7 +11,16 @@ import {
   saveKnowledgeVersion,
   startConversation,
 } from '@datapilot/core';
-import { agentRuns, organizationMembers, workspaceMembers } from '@datapilot/db';
+import {
+  agentRuns,
+  allowedTables,
+  organizationMembers,
+  queryExecutions,
+  queryResults,
+  schemaSnapshots,
+  workspaceMembers,
+} from '@datapilot/db';
+import { createDataSource } from '@datapilot/db/testing';
 import { eq } from 'drizzle-orm';
 import type { ReactNode } from 'react';
 import { fill, I18nProvider } from '../../i18n';
@@ -105,7 +114,72 @@ async function world() {
     return { conversationId: conversation.id, runId: run.id };
   }
 
-  return { db, place, owner, actor, deps, analyst, define, answered };
+  /** A finished answer citing one query for each of these statements. */
+  async function queried(who: typeof actor, ...queries: { sql: string; title?: string }[]) {
+    const source = await createDataSource(db, { organizationId, workspaceId });
+    const at = { organizationId, workspaceId, dataSourceId: source.id };
+    await db.insert(schemaSnapshots).values({
+      ...at,
+      difference: {},
+      objects: [
+        {
+          schema: 'shop',
+          name: 'orders',
+          kind: 'table',
+          comment: null,
+          rowEstimate: null,
+          columns: [{ name: 'total', dataType: 'integer', nullable: true, comment: null }],
+          primaryKey: [],
+          foreignKeys: [],
+        },
+      ],
+    });
+    await db.insert(allowedTables).values({ ...at, schema: 'shop', name: 'orders', kind: 'table' });
+    const run = await answered(who);
+    const tables = [{ schema: 'shop', name: 'orders' }];
+    const ids: string[] = [];
+    const lines: string[] = [];
+    for (const [index, query] of queries.entries()) {
+      const [execution] = await db
+        .insert(queryExecutions)
+        .values({
+          ...at,
+          actorUserId: who.userId,
+          sql: query.sql,
+          tables,
+          outcome: 'succeeded',
+        })
+        .returning();
+      const executionId = execution?.id as string;
+      ids.push(executionId);
+      const [result] = await db
+        .insert(queryResults)
+        .values({
+          ...at,
+          executionId,
+          actorUserId: who.userId,
+          tables,
+          columns: '[]',
+          rows: '[]',
+          truncated: false,
+          expiresAt: new Date(Date.now() + 3_600_000),
+        })
+        .returning();
+      const title = query.title ? `, null, ${JSON.stringify(query.title)}` : '';
+      lines.push(`t${index} = DataTable("${result?.id}"${title})`);
+    }
+    const names = lines.map((line) => line.split(' ')[0]).join(', ');
+    await db
+      .update(agentRuns)
+      .set({
+        answer: [`root = Stack([${names}])`, ...lines].join('\n'),
+        queryExecutionIds: ids,
+      })
+      .where(eq(agentRuns.id, run.runId));
+    return { ...run, source };
+  }
+
+  return { db, place, owner, actor, deps, analyst, define, answered, queried };
 }
 
 const thread = (
@@ -228,16 +302,16 @@ describe('the proposals the run made', () => {
       { agentRunId: runId },
     );
 
-  test('are reviewed under the answer by those who may approve', async () => {
+  test('are one line, with a way to review it for those who may approve', async () => {
     const at = await world();
     const run = await at.answered();
     await propose(at, run.runId);
     thread(at.place, run.conversationId);
-    await see(words.proposals);
-    await press(k.review.approve);
-    await see(k.states.approved);
-    await found(words.askNew);
+    await see(fill(words.proposed, { title: 'Repeat customer' }));
+    expect(screen.getByRole('link', { name: words.review }).getAttribute('href')).toBe('/review/');
     absent(k.review.approve);
+    absent(k.review.reject);
+    expect(screen.queryByText('Two orders.')).toBeNull();
   });
 
   test('wait for an approver when the reader may not approve', async () => {
@@ -246,9 +320,152 @@ describe('the proposals the run made', () => {
     const run = await at.answered(ann.actor);
     await propose(at, run.runId);
     thread(at.place, run.conversationId, 'writer');
-    await see('Repeat customer');
+    await see(fill(words.proposed, { title: 'Repeat customer' }));
     await see(k.review.waits);
-    absent(k.review.approve);
+    expect(screen.queryByRole('link', { name: words.review })).toBeNull();
+  });
+});
+
+describe('a correction', () => {
+  test('starts with the meaning, and says what it is based on last', async () => {
+    const at = await world();
+    const made = await at.define('Net sales');
+    const run = await at.answered(at.actor, [made.versionId]);
+    thread(at.place, run.conversationId);
+    await press(words.correct);
+    const body = await screen.findByLabelText(k.body, {}, { timeout: 5000 });
+    const basis = screen.getByLabelText(words.evidence);
+    expect(body.compareDocumentPosition(basis) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('says on opening that a change already waits', async () => {
+    const at = await world();
+    const made = await at.define('Net sales');
+    await saveKnowledgeVersion(at.deps, at.actor, at.place.workspaceId, made.id, {
+      title: 'Net sales',
+      body: 'Sales less tax.',
+      save: 'submit',
+      read: { approvedVersionId: made.versionId, openVersion: null },
+    });
+    const run = await at.answered(at.actor, [made.versionId]);
+    thread(at.place, run.conversationId);
+    await press(words.correct);
+    await see(fill(words.waiting, { name: 'Olivia Owner' }));
+    screen.getByRole('link', { name: k.pendingOpen });
+  });
+});
+
+describe('a right answer kept as an example', () => {
+  const example = en.conversations.example;
+  const sql = 'select sum(total) from shop.orders';
+  const right = async () => press(feedback.right);
+  const open = async () => {
+    await press(example.title);
+    await screen.findByLabelText(k.sql, {}, { timeout: 5000 });
+  };
+
+  test('by an approver: offered after “Right”, filled in, approved, not offered again', async () => {
+    const at = await world();
+    const run = await at.queried(at.actor, { sql });
+    thread(at.place, run.conversationId);
+    await found(feedback.right);
+    absent(example.title);
+    await right();
+    await see(example.help);
+    await open();
+    expect(value(k.name)).toBe('How much were net sales?');
+    expect(value(k.sql)).toBe(sql);
+    expect(value(words.evidence)).toContain('How much were net sales?');
+    expect(screen.queryByText(example.literals)).toBeNull();
+    await press(k.saveApprove);
+    await see(example.kept);
+    absent(example.title);
+    const [item] = await call(knowledgeApi(at.place).get({ query: {} }));
+    expect(item).toMatchObject({ type: 'query', dataSourceId: run.source.id });
+    cleanup();
+    thread(at.place, run.conversationId);
+    await see(example.kept);
+    absent(example.title);
+  });
+
+  test('by an analyst: sent for review, and not offered again', async () => {
+    const at = await world();
+    const ann = await at.analyst();
+    const run = await at.queried(ann.actor, { sql });
+    thread(at.place, run.conversationId, 'writer');
+    await right();
+    await open();
+    absent(k.saveApprove);
+    await press(k.submit);
+    await see(example.sent);
+    cleanup();
+    thread(at.place, run.conversationId, 'writer');
+    await see(example.sent);
+    absent(example.title);
+  });
+
+  test('one of several queries, the first chosen beforehand', async () => {
+    const at = await world();
+    const run = await at.queried(
+      at.actor,
+      { sql, title: 'Net sales' },
+      { sql: 'select count(*) from shop.orders' },
+    );
+    thread(at.place, run.conversationId);
+    await right();
+    const choose = (await screen.findByLabelText(example.which)) as HTMLSelectElement;
+    expect([...choose.options].map((each) => each.textContent)).toEqual([
+      'Net sales',
+      fill(example.numbered, { number: '2', tables: 'shop.orders' }),
+    ]);
+    expect(choose.selectedIndex).toBe(0);
+    fireEvent.change(choose, { target: { value: choose.options[1]?.value } });
+    await open();
+    expect(value(k.sql)).toBe('select count(*) from shop.orders');
+  });
+
+  test('is not offered for an answer without a query', async () => {
+    const at = await world();
+    const run = await at.answered();
+    thread(at.place, run.conversationId);
+    await right();
+    await see(feedback.saved);
+    absent(example.title);
+  });
+
+  test('a title that exists is said, with a link to it', async () => {
+    const at = await world();
+    const run = await at.queried(at.actor, { sql });
+    await createKnowledge(at.deps, at.actor, at.place.workspaceId, {
+      type: 'query',
+      title: 'How much were net sales?',
+      body: 'Sales.',
+      dataSourceId: run.source.id,
+      details: { sql },
+      save: 'approve',
+    });
+    thread(at.place, run.conversationId);
+    await right();
+    await open();
+    await press(k.saveApprove);
+    await see(k.conflict.title);
+    await screen.findByRole('link', { name: k.conflict.open }, { timeout: 5000 });
+  });
+
+  test('text values in the SQL are warned about, as long as they are there', async () => {
+    const at = await world();
+    const run = await at.queried(at.actor, {
+      sql: "select total from shop.orders where customer = 'Somchai'",
+    });
+    thread(at.place, run.conversationId);
+    await right();
+    await open();
+    await see(example.literals);
+    type(
+      k.sql,
+      `select "it's", date_trunc('month', placed at time zone 'Asia/Bangkok') from shop.orders`,
+    );
+    expect(screen.queryByText(example.literals)).toBeNull();
   });
 });
 
@@ -264,6 +481,7 @@ describe('“Was this right?”', () => {
     await see(feedback.shared);
     type(feedback.note, 'The tax is in it.');
     await press(feedback.reasons.table_filter);
+    await press(feedback.send);
     await waitFor(() =>
       expect(
         screen.getByRole('button', { name: feedback.wrong }).getAttribute('aria-pressed'),
@@ -281,7 +499,13 @@ describe('“Was this right?”', () => {
     thread(at.place, run.conversationId);
     await press(feedback.wrong);
     await press(feedback.reasons.definition);
+    // Choosing alone sends nothing: the note and Send come after.
+    expect(screen.queryByLabelText(k.body)).toBeNull();
+    await press(feedback.send);
     await screen.findByLabelText(k.body, {}, { timeout: 5000 });
+    expect(document.activeElement?.textContent).toBe(
+      fill(words.correctTitle, { title: 'Net sales' }),
+    );
   });
 
   test('approvers read it beside the review queue, with a way to a new definition', async () => {
@@ -290,8 +514,9 @@ describe('“Was this right?”', () => {
     const run = await at.answered(ann.actor);
     thread(at.place, run.conversationId, 'writer');
     await press(feedback.wrong);
-    type(feedback.note, 'Refunds are missing.');
     await press(feedback.reasons.missing);
+    type(feedback.note, 'Refunds are missing.');
+    await press(feedback.send);
     await see(feedback.saved);
     cleanup();
 

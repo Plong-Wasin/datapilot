@@ -63,6 +63,8 @@ export function KnowledgeForm(props: {
   choose?: boolean;
   actions: Action[];
   help?: string;
+  /** Stands between the fields and the buttons. */
+  beforeActions?: ReactNode;
   send: (draft: Draft, save: KnowledgeSave) => Promise<void>;
   /** Leaving without saving. */
   onCancel?: () => void;
@@ -254,6 +256,7 @@ export function KnowledgeForm(props: {
           </div>
         </details>
       ) : null}
+      {props.beforeActions}
       {answered ?? (
         <div className="grid gap-1">
           {refused && withSql && source ? null : <ErrorText error={error} />}

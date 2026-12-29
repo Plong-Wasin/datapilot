@@ -467,6 +467,48 @@ test('two metrics in conflict lead to a question to the member', async () => {
   expect(run.knowledgeVersionIds).toEqual([]);
 });
 
+test('an approved example is found by its title, read and used; a pending one is not', async () => {
+  const { source, ask, write } = await setup();
+  const sql = 'select count(*) from shop.customers';
+  const example = (title: string, save: 'approve' | 'submit') =>
+    write(title, {
+      type: 'query',
+      dataSourceId: source.id,
+      body: title,
+      details: { sql },
+      save,
+    });
+  const english = await example('How many customers do we have?', 'approve');
+  const thai = await example('ลูกค้ามีกี่คน', 'approve');
+  const waiting = await example('How many customers left this month?', 'submit');
+  const { run, model } = await ask(
+    'ลูกค้ามีกี่คน — how many customers do we have?',
+    turns(
+      search('ลูกค้ามีกี่คน'),
+      search('how many customers'),
+      get(english.id, waiting.id),
+      call('answer', { program: card(english.versionId) }),
+    ),
+  );
+  const [inThai, inEnglish, read] = results(model).map((content) => JSON.parse(content));
+  expect(inThai.data.matching).toMatchObject([{ itemId: thai.id, type: 'query' }]);
+  expect(inEnglish.data.matching).toMatchObject([{ itemId: english.id, type: 'query' }]);
+  expect(JSON.stringify([inThai, inEnglish])).not.toContain(waiting.id);
+  expect(read.data).toMatchObject({
+    items: [{ versionId: english.versionId, details: { sql } }],
+    notAvailable: [waiting.id],
+  });
+  expect(run.knowledgeVersionIds).toEqual([english.versionId]);
+});
+
+test('the analyst is told what a query example is and not to copy its dates', async () => {
+  const { ask } = await setup();
+  const { model } = await ask('What is churn?', turns(limit()));
+  const system = JSON.stringify(model.calls[0]?.systemPrompts);
+  expect(system).toContain('`query` is a query people checked');
+  expect(system).toContain('never copy a date written in it');
+});
+
 test('after a move the old definition is not seen, and after the confirmation it is', async () => {
   const at = await setup();
   const item = await at.write('moved_term', {

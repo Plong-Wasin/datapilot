@@ -1,9 +1,11 @@
 // What a reader finds under an answer, to correct the definitions behind it.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { agentRuns, dataSources, queryExecutions, queryResults } from '@datapilot/db';
 import { createTestDatabase, type TestDatabase } from '@datapilot/db/testing';
+import { eq } from 'drizzle-orm';
 import { answeredRun } from '../answer-feedback/testing.ts';
-import { getAnswerKnowledge } from './correct.ts';
-import { deprecateKnowledge, saveKnowledgeVersion } from './index.ts';
+import { getAnswerKnowledge, keepExample } from './correct.ts';
+import { approveKnowledgeVersion, deprecateKnowledge, saveKnowledgeVersion } from './index.ts';
 import { proposeKnowledge } from './propose.ts';
 import { createKnowledgeWorld, readOf, refused, term, write } from './testing.ts';
 
@@ -118,5 +120,172 @@ describe('who reads it', () => {
       await refused(getAnswerKnowledge(world.db, other.people.admin, world.workspaceId, runId)),
     ).toBe('404 NOT_FOUND');
     expect(await refused(read(other, runId, other.people.admin))).toBe('404 NOT_FOUND');
+  });
+});
+
+type World = Awaited<ReturnType<typeof createKnowledgeWorld>>;
+
+/** A finished run with queries, written directly. `cited` ones are named by the answer. */
+async function queried(
+  world: World,
+  queries: {
+    sql?: string;
+    table?: string;
+    outcome?: 'succeeded' | 'failed';
+    cited?: boolean;
+    title?: string;
+  }[],
+  actor = world.people.analyst,
+) {
+  const source = await world.source();
+  const at = {
+    organizationId: world.organization.id,
+    workspaceId: world.workspaceId,
+    dataSourceId: source.id,
+  };
+  const executionIds: string[] = [];
+  const lines: string[] = [];
+  for (const [index, query] of queries.entries()) {
+    const tables = [{ schema: 'shop', name: query.table ?? 'orders' }];
+    const [execution] = await world.db
+      .insert(queryExecutions)
+      .values({
+        ...at,
+        actorUserId: actor.userId,
+        sql: query.sql ?? `select ${index} from shop.orders`,
+        tables,
+        outcome: query.outcome ?? 'succeeded',
+      })
+      .returning();
+    const executionId = execution?.id as string;
+    executionIds.push(executionId);
+    if ((query.outcome ?? 'succeeded') !== 'succeeded') continue;
+    const [result] = await world.db
+      .insert(queryResults)
+      .values({
+        ...at,
+        executionId,
+        actorUserId: actor.userId,
+        tables,
+        columns: '[]',
+        rows: '[]',
+        truncated: false,
+        expiresAt: new Date(Date.now() + 60_000),
+      })
+      .returning();
+    if (query.cited !== false) {
+      const title = query.title ? `, null, ${JSON.stringify(query.title)}` : '';
+      lines.push(`t${index} = DataTable("${result?.id}"${title})`);
+    }
+  }
+  const names = lines.map((line) => line.split(' ')[0]).join(', ');
+  const runId = await answeredRun(world, actor, {
+    answer: [`root = Stack([${names}])`, ...lines].join('\n'),
+  });
+  await world.db
+    .update(agentRuns)
+    .set({ queryExecutionIds: executionIds })
+    .where(eq(agentRuns.id, runId));
+  return { runId, source, executionIds };
+}
+
+const example = (
+  sourceId: string,
+  executionId: string,
+  save: 'approve' | 'submit' = 'approve',
+) => ({
+  type: 'query' as const,
+  dataSourceId: sourceId,
+  title: 'How much were net sales?',
+  body: 'How much were net sales?',
+  details: { sql: 'select total from shop.orders' },
+  references: [{ schema: 'shop', table: 'orders' }],
+  evidence: { queryExecutionIds: [executionId] },
+  save,
+});
+
+describe('the queries an answer offers to keep as an example', () => {
+  test('cited, succeeded and readable now, named as the answer names them', async () => {
+    const world = await createKnowledgeWorld(database);
+    const { runId, source, executionIds } = await queried(world, [
+      { title: 'Net sales by month' },
+      { outcome: 'failed' },
+      { cited: false },
+      {},
+      { table: 'secrets' },
+    ]);
+    const found = await read(world, runId);
+    expect(found.queries).toMatchObject([
+      {
+        executionId: executionIds[0],
+        dataSourceId: source.id,
+        sql: 'select 0 from shop.orders',
+        tables: [{ schema: 'shop', table: 'orders' }],
+        title: 'Net sales by month',
+      },
+      { executionId: executionIds[3], title: null },
+    ]);
+    expect(found.queries).toHaveLength(2);
+    expect(found.example).toBeNull();
+  });
+
+  test('none once the data source is repointed or deleted', async () => {
+    const world = await createKnowledgeWorld(database);
+    const { runId, source } = await queried(world, [{}]);
+    const set = (values: Partial<typeof dataSources.$inferInsert>) =>
+      world.db.update(dataSources).set(values).where(eq(dataSources.id, source.id));
+    await set({ repointedAt: new Date(Date.now() + 1000) });
+    expect((await read(world, runId)).queries).toEqual([]);
+    await set({ repointedAt: null, deletedAt: new Date() });
+    expect((await read(world, runId)).queries).toEqual([]);
+  });
+
+  test('not to another member, and another organization finds nothing', async () => {
+    const world = await createKnowledgeWorld(database);
+    const other = await createKnowledgeWorld(database);
+    const { runId, source, executionIds } = await queried(world, [{}]);
+    const input = example(source.id, executionIds[0] as string);
+    const keep = (actor: World['people']['admin']) =>
+      refused(keepExample(world.deps, actor, world.workspaceId, runId, input));
+    expect(await refused(read(world, runId, world.people.admin))).toBe('404 NOT_FOUND');
+    expect(await keep(world.people.admin)).toBe('404 NOT_FOUND');
+    expect(await keep(other.people.admin)).toBe('404 NOT_FOUND');
+  });
+
+  test('kept: the item knows its run, and it is not a proposal of the AI', async () => {
+    const world = await createKnowledgeWorld(database);
+    const { analyst, admin } = world.people;
+    const { runId, source, executionIds } = await queried(world, [{}]);
+    const made = await keepExample(
+      world.deps,
+      analyst,
+      world.workspaceId,
+      runId,
+      example(source.id, executionIds[0] as string, 'submit'),
+    );
+    const found = await read(world, runId);
+    expect(found.example).toEqual({ itemId: made.id, status: 'pending' });
+    expect(found.proposals).toEqual([]);
+    await approveKnowledgeVersion(world.deps, admin, world.workspaceId, made.id, made.versionId, {
+      approvedVersionId: null,
+    });
+    expect((await read(world, runId)).example).toEqual({ itemId: made.id, status: 'approved' });
+  });
+
+  test('only a query the answer offers, as a query of its data source', async () => {
+    const world = await createKnowledgeWorld(database);
+    const { analyst } = world.people;
+    const { runId, source, executionIds } = await queried(world, [{}, { cited: false }]);
+    const keep = (input: Parameters<typeof keepExample>[4]) =>
+      refused(keepExample(world.deps, analyst, world.workspaceId, runId, input));
+    expect(await keep(example(source.id, executionIds[1] as string, 'submit'))).toBe(
+      '404 NOT_FOUND',
+    );
+    expect(
+      await keep({ ...example(source.id, executionIds[0] as string, 'submit'), type: 'term' }),
+    ).toBe('404 NOT_FOUND');
+    expect(await keep(example(source.id, executionIds[0] as string, 'approve'))).toBe(
+      '403 FORBIDDEN',
+    );
   });
 });

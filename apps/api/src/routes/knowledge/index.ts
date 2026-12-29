@@ -18,6 +18,7 @@ import {
   getAnswerKnowledge,
   getKnowledge,
   getKnowledgeVersion,
+  keepExample,
   listKnowledge,
   reactivateKnowledge,
   rejectKnowledgeVersion,
@@ -153,6 +154,14 @@ export function knowledgeRoutes(deps: DataRouteDeps) {
         const { organizationId, workspaceId, runId } = params;
         return getAnswerKnowledge(db, await actorFor(organizationId), workspaceId, runId);
       },
+    )
+    .post(
+      '/api/organizations/:organizationId/workspaces/:workspaceId/runs/:runId/examples',
+      async ({ actorFor, body, params }) => {
+        const { organizationId, workspaceId, runId } = params;
+        return keepExample(data, await actorFor(organizationId), workspaceId, runId, body);
+      },
+      { body: knowledgeItemInput },
     )
     .post(
       '/api/organizations/:organizationId/workspaces/:workspaceId/data-sources/:dataSourceId/knowledge/confirm',
