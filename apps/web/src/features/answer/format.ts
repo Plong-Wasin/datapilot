@@ -1,0 +1,77 @@
+// Numbers arrive as strings when a float would lose digits. They are formatted and compared as
+// text and integers; a float is made only to place a mark on a chart.
+import { NUMERIC_TYPES } from '@datapilot/answer-ui';
+
+export type Value = string | number | boolean | null;
+export interface Column {
+  name: string;
+  type: string;
+}
+
+export const isNumeric = (type: string) => NUMERIC_TYPES.includes(type);
+
+const PLAIN_NUMBER = /^(-?)(\d+)(\.\d+)?$/;
+/** Numbers that name something, such as an id or a year, are not grouped. */
+const NAMING_COLUMN = /(^|_)(id|no|code|year|ปี)$/i;
+
+/** Groups the whole part in threes and keeps every digit. */
+export function formatNumber(value: string | number): string {
+  const text = String(value);
+  const match = PLAIN_NUMBER.exec(text);
+  if (!match) return text;
+  const [, sign, whole = '', fraction = ''] = match;
+  return `${sign}${whole.replace(/\B(?=(\d{3})+$)/g, ',')}${fraction}`;
+}
+
+/** A value as the reader sees it; `null` when there is none. */
+export function formatValue(value: Value, column: Column): string | null {
+  if (value === null) return null;
+  if (isNumeric(column.type) && !NAMING_COLUMN.test(column.name) && typeof value !== 'boolean') {
+    return formatNumber(value);
+  }
+  return String(value);
+}
+
+/** An exact decimal: `units` divided by ten to the power of `scale`. */
+interface Decimal {
+  units: bigint;
+  scale: number;
+}
+
+function decimal(value: Value): Decimal | null {
+  const match = PLAIN_NUMBER.exec(String(value));
+  if (!match) return null;
+  const [, sign = '', whole = '', fraction = '.'] = match;
+  return { units: BigInt(`${sign}${whole}${fraction.slice(1)}`), scale: fraction.slice(1).length };
+}
+
+function text({ units, scale }: Decimal): string {
+  const digits = String(units < 0n ? -units : units).padStart(scale + 1, '0');
+  const whole = digits.slice(0, digits.length - scale);
+  return `${units < 0n ? '-' : ''}${whole}${scale ? `.${digits.slice(-scale)}` : ''}`;
+}
+
+/**
+ * The exact difference of two values and, when the base is not zero, the change in percent to
+ * one decimal. `null` when either is missing or not a plain number.
+ */
+export function compare(current: Value, base: Value) {
+  const [a, b] = [decimal(current), decimal(base)];
+  if (!a || !b) return null;
+  const scale = Math.max(a.scale, b.scale);
+  const left = a.units * 10n ** BigInt(scale - a.scale);
+  const right = b.units * 10n ** BigInt(scale - b.scale);
+  const units = left - right;
+  let percent: string | null = null;
+  if (right !== 0n) {
+    const size = right < 0n ? -right : right;
+    const scaled = (units < 0n ? -units : units) * 1000n;
+    const tenths = (scaled + size / 2n) / size;
+    percent = text({ units: units < 0n ? -tenths : tenths, scale: 1 });
+  }
+  return {
+    difference: text({ units, scale }),
+    percent,
+    direction: units > 0n ? ('up' as const) : units < 0n ? ('down' as const) : ('same' as const),
+  };
+}

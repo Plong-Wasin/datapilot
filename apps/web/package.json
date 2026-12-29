@@ -11,6 +11,7 @@
     "start": "bun serve.ts"
   },
   "dependencies": {
+    "@datapilot/answer-ui": "workspace:*",
     "@datapilot/api": "workspace:*",
     "@datapilot/contracts": "workspace:*",
     "@elysiajs/eden": "1.4.9",
