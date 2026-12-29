@@ -19,6 +19,8 @@ type Ids = {
   memberId: string;
   invitationId: string;
   connectionId: string;
+  conversationId: string;
+  runId: string;
 } & DataIds;
 
 async function json<T>(response: Response): Promise<T> {
@@ -97,7 +99,15 @@ async function tenant() {
       body: { name: 'Models', provider: 'anthropic', apiKey: 'a-key-only-for-tests' },
     }),
   );
+  const asked = await json<{ conversation: { id: string }; run: { id: string } }>(
+    await api.send('POST', `${base}/workspaces/${workspace.id}/conversations`, {
+      cookie,
+      body: { question: 'How many?' },
+    }),
+  );
   const ids: Ids = {
+    conversationId: asked.conversation.id,
+    runId: asked.run.id,
     connectionId: connection.id,
     dataSourceId: source.id,
     resultId: crypto.randomUUID(),
@@ -150,6 +160,13 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['POST', `${SOURCE}/queries`, () => ({ sql: 'select 1' })],
   ['GET', `${SOURCE}/queries`],
   ['GET', `${WS}/query-results/:resultId`],
+  ['GET', `${WS}/conversations`],
+  ['POST', `${WS}/conversations`, () => ({ question: 'Planted' })],
+  ['GET', `${WS}/conversations/:conversationId`],
+  ['POST', `${WS}/conversations/:conversationId/messages`, () => ({ question: 'Planted' })],
+  ['GET', `${WS}/runs/:runId`],
+  ['GET', `${WS}/runs/:runId/events`],
+  ['POST', `${WS}/runs/:runId/cancel`],
   ['GET', `${ORG}/provider-connections`],
   [
     'POST',

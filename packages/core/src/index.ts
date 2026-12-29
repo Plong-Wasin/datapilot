@@ -1,5 +1,7 @@
 export * from './access/index.ts';
+export * from './agent-runs/index.ts';
 export * from './audit/index.ts';
+export * from './conversations/index.ts';
 export * from './data-sources/index.ts';
 export * from './errors.ts';
 export * from './invitations/index.ts';

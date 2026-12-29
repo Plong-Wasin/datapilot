@@ -1,6 +1,17 @@
-import { SCHEMA_SYNC_JOB_OPTIONS, SCHEMA_SYNC_QUEUE } from '@datapilot/contracts';
+import {
+  AGENT_RUN_JOB_OPTIONS,
+  AGENT_RUN_QUEUE,
+  agentRunJobId,
+  SCHEMA_SYNC_JOB_OPTIONS,
+  SCHEMA_SYNC_QUEUE,
+} from '@datapilot/contracts';
 import { parseEnv } from '@datapilot/contracts/env';
-import { createDataDeps, createLogger, createModelDeps } from '@datapilot/core';
+import {
+  createDataDeps,
+  createLogger,
+  createModelDeps,
+  createRedisAnnouncer,
+} from '@datapilot/core';
 import { createDb } from '@datapilot/db';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
@@ -18,6 +29,12 @@ const syncs = new Queue(SCHEMA_SYNC_QUEUE, {
   connection: { url: env.REDIS_URL, enableOfflineQueue: false, maxRetriesPerRequest: 1 },
 });
 syncs.on('error', (error) => logger.warn('schema sync queue error', { error }));
+
+const runQueue = new Queue(AGENT_RUN_QUEUE, {
+  connection: { url: env.REDIS_URL, enableOfflineQueue: false, maxRetriesPerRequest: 1 },
+});
+runQueue.on('error', (error) => logger.warn('agent run queue error', { error }));
+const announcer = createRedisAnnouncer(env.REDIS_URL, { logger });
 
 const auth = createAuth({
   db: database.db,
@@ -38,6 +55,16 @@ const app = createApi({
       await syncs.add(SCHEMA_SYNC_QUEUE, { syncId }, SCHEMA_SYNC_JOB_OPTIONS);
     },
   },
+  runs: {
+    announcer,
+    enqueue: async (runId, attempts) => {
+      await runQueue.add(
+        AGENT_RUN_QUEUE,
+        { runId },
+        { ...AGENT_RUN_JOB_OPTIONS, jobId: agentRunJobId(runId, attempts) },
+      );
+    },
+  },
   auth,
   appUrl: env.APP_URL,
   behindProxy: env.TRUSTED_PROXIES.length > 0,
@@ -54,8 +81,10 @@ async function shutdown() {
   if (stopping) return;
   stopping = true;
   logger.info('api stopping');
-  await app.stop();
+  await app.stop(true);
   await syncs.close();
+  await runQueue.close();
+  announcer.close();
   redis.disconnect();
   await database.close();
   process.exit(0);
