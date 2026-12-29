@@ -1,5 +1,5 @@
 import { LoaderCircle } from 'lucide-react';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorText, LoadFailure, Loading, Page } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
@@ -45,21 +45,31 @@ export function SetupSource(
   const running = syncOpen(latest);
   const untested = data?.source.status === 'untested';
   // A snapshot is cleared when the database changes, though older syncs stay listed.
-  const waiting =
+  const needsSync =
     data !== undefined &&
     !untested &&
     data.source.status !== 'failed' &&
-    (running || (!data.schema && latest?.status !== 'failed'));
-  const needsSync = waiting && !running;
+    !data.schema &&
+    !running &&
+    latest?.status !== 'failed';
+  // The server took this sync; the reload that shows it may have failed.
+  const [taken, setTaken] = useState<string>();
+  const coming = taken !== undefined && !data?.syncs.some((sync) => sync.id === taken);
 
+  /** What was asked for last, to ask for it again when it was refused. */
+  const last = useRef(() => {});
+  const attempt = (work: () => Promise<void>) => {
+    last.current = () => void action.run(work);
+    return action.run(work);
+  };
   const test = () =>
-    action.run(async () => {
+    attempt(async () => {
       tested.current = await call(api.test.post());
       await loaded.reload();
     });
   const sync = () =>
-    action.run(async () => {
-      await call(api.syncs.post());
+    attempt(async () => {
+      setTaken((await call(api.syncs.post())).id);
       await loaded.reload();
     });
 
@@ -74,9 +84,7 @@ export function SetupSource(
     started.current = true;
     void sync();
   }, [needsSync]);
-  // Also before the sync is seen to run: the reload that would show it may have failed. A sync
-  // that was refused is not on its way, and its refusal stays until someone tries again.
-  usePoll(running || (needsSync && !action.error), loaded.reload, props.pollMs);
+  usePoll(running || coming, loaded.reload, props.pollMs);
 
   if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
   if (!data) return <Loading />;
@@ -100,7 +108,7 @@ export function SetupSource(
         </div>
       </Failure>
     );
-  } else if (waiting) {
+  } else if (running || coming || needsSync) {
     body = (
       <div role="status" className="grid gap-1">
         <p className="flex items-center gap-2 font-medium">
@@ -162,11 +170,7 @@ export function SetupSource(
       ) : null}
       <ErrorText error={action.error} />
       {action.error ? (
-        <Button
-          variant="outline"
-          className="justify-self-start"
-          onClick={() => void (untested ? test() : needsSync ? sync() : loaded.reload())}
-        >
+        <Button variant="outline" className="justify-self-start" onClick={() => last.current()}>
           {t.app.retry}
         </Button>
       ) : null}

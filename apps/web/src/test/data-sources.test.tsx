@@ -30,8 +30,8 @@ let customer: Awaited<ReturnType<typeof createPostgresFixture>>;
 let held = Promise.resolve();
 /** What the worker finds when it runs a sync: a test turns this off to make one fail. */
 let reachable = true;
-/** A test turns this off to have the queue refuse a sync. */
-let queueing = true;
+/** What the queue does with a sync before it takes it: a test has it refuse one. */
+let queue = async () => {};
 let sampleUrl: string | undefined;
 
 beforeAll(async () => {
@@ -40,7 +40,7 @@ beforeAll(async () => {
     allow: ['127.0.0.1/32'],
     limits: { maxRows: 1 },
     enqueue: async (syncId, data) => {
-      if (!queueing) throw new Error('no queue');
+      await queue();
       const network = reachable ? data.network : async () => ({ allow: [] });
       const run = () => runSync({ ...data, network }, syncId, { lastAttempt: true });
       void held.then(run);
@@ -51,7 +51,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   reachable = true;
-  queueing = true;
+  queue = async () => {};
   held = Promise.resolve();
   sampleUrl = undefined;
 });
@@ -105,6 +105,49 @@ async function source(place: Place, settings?: ConnectorSettings) {
   await waitFor(async () => expect((await call(one.syncs.get()))[0]?.status).toBe('succeeded'));
   await call(one['allowed-tables'].put({ tables: [{ schema: 'shop', name: 'customers' }] }));
   return id;
+}
+
+/** A saved data source whose schema was never read. */
+async function unsynced() {
+  const { place } = await workspace();
+  const { tls, ca, ...connection } = await customer.reader();
+  const { id } = await call(
+    sourcesApi(place)['data-sources'].post({
+      ...connection,
+      type: 'postgresql',
+      tls: 'off',
+      name: 'Shop',
+      modelSharing: 'schema_only',
+    }),
+  );
+  return { place, id };
+}
+
+/** Lets one reload of the syncs fail, counted from the next sync that is asked for. */
+function failReload(failing: number) {
+  const fetch = globalThis.fetch;
+  let asked = false;
+  let reloads = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+    if (url.endsWith('/syncs') && method === 'POST') {
+      const answer = await fetch(input, init);
+      asked = true;
+      return answer;
+    }
+    if (asked && url.endsWith('/syncs')) {
+      reloads += 1;
+      if (reloads === failing) throw new TypeError('network blip');
+    }
+    return fetch(input, init);
+  }) as typeof globalThis.fetch;
+  return {
+    reloads: () => reloads,
+    restore: () => {
+      globalThis.fetch = fetch;
+    },
+  };
 }
 
 async function enterDetails(settings: ConnectorSettings) {
@@ -431,26 +474,37 @@ describe('the sample shop', () => {
 });
 
 test('a sync the server refused stays refused on screen, and trying again asks for a new one', async () => {
-  const { place } = await workspace();
-  const { tls, ca, ...connection } = await customer.reader();
-  const { id } = await call(
-    sourcesApi(place)['data-sources'].post({
-      ...connection,
-      type: 'postgresql',
-      tls: 'off',
-      name: 'Shop',
-      modelSharing: 'schema_only',
-    }),
-  );
-  queueing = false;
+  const { place, id } = await unsynced();
+  // Slower than several turns of the poll: the screen may not learn of the refusal from it.
+  queue = () => new Promise((_, reject) => setTimeout(() => reject(new Error('no queue')), 300));
   show(setup(place, id, () => {}));
   await screen.findByRole('button', { name: en.app.retry }, { timeout: 5000 });
-  // Several turns of a poll, had there been one.
-  await new Promise((resolve) => setTimeout(resolve, 300));
   expect(screen.queryByText(words.setup.syncFailed)).toBeNull();
-  queueing = true;
+  queue = async () => {};
   press(en.app.retry);
   await see(words.tables.legend);
+});
+
+test('a failed sync is read again, though that is refused and then its first reload fails', async () => {
+  const { place, id } = await unsynced();
+  reachable = false;
+  show(setup(place, id, () => {}));
+  await see(words.setup.syncFailed);
+  reachable = true;
+  queue = async () => {
+    throw new Error('no queue');
+  };
+  press(words.setup.retrySync);
+  await screen.findByRole('button', { name: en.app.retry }, { timeout: 5000 });
+  queue = async () => {};
+  const { reloads, restore } = failReload(1);
+  try {
+    press(en.app.retry);
+    await see(words.tables.legend);
+    expect(reloads()).toBeGreaterThan(1);
+  } finally {
+    restore();
+  }
 });
 
 // The reload that fails is the first one after the sync was asked for, or one of the poll's.
@@ -460,48 +514,22 @@ test.each([
 ])(
   'a sync being watched survives one failure: %s',
   async (_, failing) => {
-    const { place } = await workspace();
-    const { tls, ca, ...connection } = await customer.reader();
-    const { id } = await call(
-      sourcesApi(place)['data-sources'].post({
-        ...connection,
-        type: 'postgresql',
-        tls: 'off',
-        name: 'Shop',
-        modelSharing: 'schema_only',
-      }),
-    );
+    const { place, id } = await unsynced();
     let release = () => {};
     held = new Promise((resolve) => {
       release = resolve;
     });
-    const fetch = globalThis.fetch;
-    let asked = false;
-    let reloads = 0;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input instanceof Request ? input.url : input);
-      const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
-      if (url.endsWith('/syncs') && method === 'POST') {
-        const answer = await fetch(input, init);
-        asked = true;
-        return answer;
-      }
-      if (asked && url.endsWith('/syncs')) {
-        reloads += 1;
-        if (reloads === failing) throw new TypeError('network blip');
-      }
-      return fetch(input, init);
-    }) as typeof globalThis.fetch;
+    const { reloads, restore } = failReload(failing);
     try {
       show(setup(place, id, () => {}));
       // The poll carries on after the failure.
-      await waitFor(() => expect(reloads).toBeGreaterThan(failing), { timeout: 5000 });
+      await waitFor(() => expect(reloads()).toBeGreaterThan(failing), { timeout: 5000 });
       expect(screen.queryByText(en.errors.network)).toBeNull();
       await see(words.setup.syncing);
       release();
       await see(words.tables.legend);
     } finally {
-      globalThis.fetch = fetch;
+      restore();
     }
   },
   20_000,
