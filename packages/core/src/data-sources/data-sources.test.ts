@@ -198,7 +198,7 @@ test('analysts see name, kind and status only, and manage nothing', async () => 
   const deps = world.deps();
   const created = await world.source(deps, at);
   expect(await listDataSources(deps.db, at.analyst, at.workspaceId)).toEqual([
-    { id: created.id, name: created.name, type: 'postgresql', status: 'untested' },
+    { id: created.id, name: created.name, type: 'postgresql', status: 'untested', sample: false },
   ]);
   const viewer = await at.person('viewer');
   await expect(listDataSources(deps.db, viewer, at.workspaceId)).rejects.toMatchObject({

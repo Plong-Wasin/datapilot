@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
+  boolean,
   foreignKey,
   index,
   integer,
@@ -50,6 +51,8 @@ export const dataSources = pgTable(
     passwordCiphertext: text('password_ciphertext').notNull(),
     tls: tlsModeEnum('tls').notNull(),
     ca: text('ca'),
+    /** Made from the bundled sample: screens say the data is made up. It decides nothing else. */
+    sample: boolean('sample').notNull().default(false),
     modelSharing: modelSharingEnum('model_sharing').notNull(),
     status: dataSourceStatusEnum('status').notNull().default('untested'),
     testedAt: moment('tested_at'),

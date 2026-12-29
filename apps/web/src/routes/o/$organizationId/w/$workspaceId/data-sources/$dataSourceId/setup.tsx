@@ -3,6 +3,7 @@ import { NoPermission } from '@/components/ui/states';
 import { SetupDone } from '@/features/data-sources/done';
 import { SourceLink, useSources } from '@/features/data-sources/screens';
 import { SetupSource } from '@/features/data-sources/setup';
+import { InviteColleague } from '@/features/invitations/invite-colleague';
 import { useI18n } from '@/i18n';
 
 export const Route = createFileRoute(
@@ -30,6 +31,7 @@ function Setup() {
             {t.dataSources.setup.open}
           </SourceLink>
         }
+        invite={<InviteColleague />}
       />
     );
   }

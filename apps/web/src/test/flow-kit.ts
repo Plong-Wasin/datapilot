@@ -16,6 +16,42 @@ export async function signOutInView(page: Page) {
   }
 }
 
+/** Nothing of the sidebar, long names included, reaches past it or off the screen. */
+export async function sidebarHolds(page: Page, container: 'aside' | '[role="dialog"]') {
+  const out = await page.locator(container).evaluate((frame) => {
+    const { left, right } = frame.getBoundingClientRect();
+    return [...frame.querySelectorAll('select, button, nav a, p, p span')]
+      .map((el) => ({ box: el.getBoundingClientRect(), html: el.outerHTML.slice(0, 80) }))
+      .filter(({ box }) => box.width > 1 && (box.left < left - 0.5 || box.right > right + 0.5))
+      .map(({ html }) => html);
+  });
+  if (out.length > 0) throw new Error(`Flow failed: outside the sidebar: ${out.join('\n')}`);
+}
+
+/** Holds the requests that match while `look` sees the screen waiting for them. */
+export async function whileHeld(
+  page: Page,
+  url: string,
+  method: string,
+  act: () => Promise<unknown>,
+  look: () => Promise<unknown>,
+) {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(url, async (route) => {
+    if (route.request().method() === method) await held;
+    await route.continue();
+  });
+  await act();
+  await look();
+  const answered = page.waitForResponse((response) => response.request().method() === method);
+  release();
+  await answered;
+  await page.unroute(url);
+}
+
 export function flowKit(shots: string) {
   const problems: string[] = [];
   let count = 0;

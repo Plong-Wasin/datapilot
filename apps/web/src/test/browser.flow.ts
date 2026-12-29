@@ -12,13 +12,14 @@ import { createAuth } from '../../../api/src/auth/index.ts';
 import { en } from '../i18n/en';
 import { th } from '../i18n/th';
 import { dataDeps } from './data-deps';
-import { flowKit, SIZES, signOutInView } from './flow-kit';
+import { flowKit, SIZES, sidebarHolds, signOutInView } from './flow-kit';
 
 const root = new URL('../../', import.meta.url).pathname;
 const shots = process.env.SHOTS_DIR ?? `${root}../../.local/screenshots/06-web-shell`;
 const WEB_PORT = 3000 + Math.floor(Math.random() * 1000) + 500;
 const WEB = `http://localhost:${WEB_PORT}`;
 const PASSWORD = 'correct-horse-battery';
+const LONG_WORKSPACE = 'ฝ่ายขายและการตลาดภาคตะวันออกเฉียงเหนือ';
 
 const check = (condition: unknown, what: string) => {
   if (!condition) throw new Error(`Flow failed: ${what}`);
@@ -120,6 +121,9 @@ try {
   await owner.waitForURL('**/sign-in');
   await heading(owner, en.auth.signInTitle);
   await shoot(owner, '01-sign-in');
+  await owner.emulateMedia({ colorScheme: 'dark' });
+  await shoot(owner, '43-sign-in-dark');
+  await owner.emulateMedia({ colorScheme: 'light' });
   await owner.getByLabel(en.auth.email).fill('nobody@test.local');
   await owner.getByLabel(en.auth.password).fill(PASSWORD);
   await button(owner, en.auth.signIn).click();
@@ -152,14 +156,32 @@ try {
   await see(guest, en.errors.USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL);
   await shoot(guest, '06-sign-up-email-used');
 
+  // The organization and its first workspace come from one form.
+  const firstWorkspace = owner.getByLabel(en.organizations.firstWorkspace);
+  check((await firstWorkspace.inputValue()) === 'General', 'the workspace name is not prefilled');
   await owner.getByLabel(en.organizations.name).fill('Siam Post Analytics');
+  // The second step fails: the organization stays, and its list says how to go on.
+  await owner.route('**/api/organizations/*/workspaces', (route) =>
+    route.request().method() === 'POST' ? route.abort() : route.continue(),
+  );
   await button(owner, en.organizations.create).click();
-  await see(owner, en.workspaces.emptyAdmin);
+  await see(owner, en.organizations.workspaceFailed);
   await shoot(owner, '07-workspaces-empty');
+  await owner.unroute('**/api/organizations/*/workspaces');
   const organizationUrl = new URL(owner.url()).pathname;
-  await owner.getByLabel(en.workspaces.name).fill('ฝ่ายขายและการตลาดภาคตะวันออกเฉียงเหนือ');
+  await owner.getByLabel(en.workspaces.name).fill(LONG_WORKSPACE);
   await button(owner, en.workspaces.create).click();
   await see(owner, en.workspaces.overviewManage);
+
+  // When both succeed, the person lands in the workspace.
+  const founder = await newPerson();
+  await founder.goto('/sign-up');
+  await fillSignUp(founder, 'Fon Founder', 'fon@test.local', forgetAttempts);
+  await founder.getByLabel(en.organizations.name).fill('Fon Trading');
+  await button(founder, en.organizations.create).click();
+  await founder.waitForURL('**/o/*/w/*');
+  await heading(founder, 'General');
+  await shoot(founder, '44-first-workspace');
   // An owner reads data everywhere, so is not told otherwise.
   check(
     (await owner.getByText(en.workspaces.notJoinedTitle).count()) === 0,
@@ -183,7 +205,7 @@ try {
   await shoot(owner, '10-workspaces');
 
   // Invite a second person into the only workspace.
-  await navLink(owner, en.nav.members).click();
+  await navLink(owner, en.members.title).click();
   await heading(owner, en.members.title);
   await focusedHeading(owner, en.members.title);
   await titled(owner, en.members.title);
@@ -196,19 +218,40 @@ try {
     await button(owner, en.invitations.send).click();
   };
   const linkField = owner.getByLabel(en.invitations.link, { exact: true });
+  const workspaceRole = owner.getByLabel(en.invitations.workspaceRole);
+  check((await workspaceRole.inputValue()) === 'analyst', 'Analyst is not preselected');
+  await workspaceRole.selectOption('viewer');
+  // On a phone the link is below the fold: it takes the focus and is scrolled to.
+  await owner.setViewportSize(SIZES.phone);
+  await invite('phone.guest@test.local');
+  await see(owner, en.invitations.linkWarning);
+  await owner.waitForFunction(() => {
+    const at = document.activeElement;
+    if (!(at instanceof HTMLInputElement) || !at.readOnly) return false;
+    const box = at.getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= window.innerHeight;
+  });
+  await owner.screenshot({ path: `${shots}/45-link-in-view.en.phone.png` });
+  await owner.setViewportSize(SIZES.desktop);
+  await button(owner, 'Revoke the invitation for phone.guest@test.local').click();
+  await button(owner, en.invitations.revokeConfirm).click();
+  await see(owner, en.invitations.none);
+  await owner.reload();
+  await heading(owner, en.members.title);
+  await workspaceRole.selectOption('viewer');
   await invite('somchai.viewer@test.local');
   await see(owner, en.invitations.linkWarning);
   const oldLink = await linkField.inputValue();
   await shoot(owner, '12-invitation-link');
   await button(owner, en.invitations.copy).click();
-  await button(owner, en.invitations.copied).waitFor();
+  await button(owner, en.app.copied).waitFor();
   await shoot(owner, '13-link-copied');
   await invite('somchai.viewer@test.local');
   await see(owner, en.invitations.replaced);
   const link = await linkField.inputValue();
   await shoot(owner, '14-duplicate-invitation');
   await button(owner, 'Revoke the invitation for somchai.viewer@test.local').click();
-  await focusedButton(owner, en.app.cancel);
+  await focusedButton(owner, en.invitations.keep);
   await shoot(owner, '15-revoke-confirm');
   await owner.keyboard.press('Escape');
   await focusedButton(owner, 'Revoke the invitation for somchai.viewer@test.local');
@@ -242,6 +285,9 @@ try {
   check((await invited.inputValue()) === 'somchai.viewer@test.local', 'email is not filled in');
   check(!(await invited.isEditable()), 'email can be changed');
   await shoot(guest, '20-accept-signed-out');
+  await guest.emulateMedia({ colorScheme: 'dark' });
+  await shoot(guest, '46-invitation-dark');
+  await guest.emulateMedia({ colorScheme: 'light' });
   await guest.getByLabel(en.auth.name).fill('Somchai Viewer');
   await guest.getByLabel(en.auth.password).fill(PASSWORD);
   await forgetAttempts();
@@ -253,7 +299,7 @@ try {
   await see(guest, en.workspaces.overviewMember);
   await see(guest, en.roleHelp.workspace.viewer);
   await shoot(guest, '22-workspace-overview-viewer');
-  check((await navLink(guest, en.nav.members).count()) === 0, 'a viewer sees Members');
+  check((await navLink(guest, en.members.workspaceTitle).count()) === 0, 'a viewer sees Members');
   await guest.goto(`${workspaceUrl}/members`);
   await see(guest, en.errors.noPermissionTitle);
   await guest.goto(`${organizationUrl}/members`);
@@ -285,6 +331,20 @@ try {
   await see(nida, en.workspaces.emptyMember);
   await see(nida, 'ada@test.local');
   await shoot(nida, '26-member-no-workspace');
+  // A long name and email stay inside the sidebar, and are readable in full.
+  await sidebarHolds(nida, 'aside');
+  await signOutInView(nida);
+  for (const text of [longName, longEmail]) {
+    check((await nida.locator('aside').getByTitle(text).textContent()) === text, `${text} is lost`);
+  }
+  await nida.setViewportSize(SIZES.phone);
+  await button(nida, en.app.openMenu).click();
+  await nida.getByRole('dialog').waitFor();
+  await sidebarHolds(nida, '[role="dialog"]');
+  await nida.screenshot({ path: `${shots}/47-drawer-long-name.en.phone.png` });
+  await inspect(nida, '47-drawer-long-name.en.phone');
+  await nida.keyboard.press('Escape');
+  await nida.setViewportSize(SIZES.desktop);
   await nida.goto(workspaceUrl);
   await see(nida, en.errors.notFoundTitle);
   await shoot(nida, '27-not-found');
@@ -300,8 +360,13 @@ try {
   await owner.getByLabel(en.members.person).selectOption({ label: `${longName} (${longEmail})` });
   await shoot(owner, '29-add-member');
   await button(owner, en.members.add).click();
-  await see(owner, en.members.everyoneAdded);
-  await owner.getByRole('link', { name: en.members.inviteMore }).waitFor();
+  await see(owner, en.members.everyoneAddedInvite);
+  // Inviting is offered right here, with this workspace chosen.
+  const here = owner.getByLabel(en.invitations.workspace);
+  check(
+    (await here.locator('option:checked').textContent()) === LONG_WORKSPACE,
+    'this workspace is not preselected',
+  );
   await shoot(owner, '30-workspace-members');
   await button(owner, 'Remove Somchai Viewer').click();
   await focusedButton(owner, en.app.cancel);
@@ -312,22 +377,29 @@ try {
   await owner.goto(`${workspaceUrl}/settings`);
   await heading(owner, en.workspaces.settingsTitle);
   await shoot(owner, '32-workspace-settings');
+  await button(owner, en.app.save).click();
+  await see(owner, en.app.saved);
+  await shoot(owner, '48-settings-saved');
 
   // Organization members and settings, in both themes.
   await owner.goto(`${organizationUrl}/members`);
   await heading(owner, en.members.title);
   await see(owner, longName);
   await shoot(owner, '33-organization-members-long-name');
+  await button(owner, `Remove ${longName}`).click();
+  await focusedButton(owner, en.app.cancel);
+  await shoot(owner, '49-remove-organization-member');
+  await owner.keyboard.press('Escape');
   await owner.getByLabel(en.preferences.theme).selectOption('dark');
   await shoot(owner, '34-members-dark');
-  await navLink(owner, en.nav.settings).click();
+  await navLink(owner, en.organizations.settingsTitle).click();
   await heading(owner, en.organizations.settingsTitle);
   await shoot(owner, '35-settings-dark');
   await navLink(owner, en.nav.workspaces).click();
   await heading(owner, en.workspaces.title);
   await shoot(owner, '36-workspaces-dark');
   await owner.getByLabel(en.preferences.theme).selectOption('system');
-  await navLink(owner, en.nav.settings).click();
+  await navLink(owner, en.organizations.settingsTitle).click();
   await heading(owner, en.organizations.settingsTitle);
   await shoot(owner, '37-organization-settings');
 
@@ -371,7 +443,10 @@ try {
   }
   // Choosing a page in the drawer moves the focus to it.
   await button(owner, en.app.openMenu).click();
-  await owner.getByRole('dialog').getByRole('link', { name: en.nav.members, exact: true }).click();
+  await owner
+    .getByRole('dialog')
+    .getByRole('link', { name: en.members.title, exact: true })
+    .click();
   await heading(owner, en.members.title);
   await focusedHeading(owner, en.members.title);
   await owner.setViewportSize(SIZES.desktop);
@@ -386,7 +461,7 @@ try {
     await route.abort();
   });
   await owner.goto(`${organizationUrl}/members`);
-  await navLink(owner, en.nav.members).waitFor();
+  await navLink(owner, en.members.title).waitFor();
   await see(owner, en.app.loading);
   // No reload while the request is held: the language is changed in place.
   await shoot(owner, '40-loading');

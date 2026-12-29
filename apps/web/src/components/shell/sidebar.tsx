@@ -37,11 +37,11 @@ export function Sidebar({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="grid shrink-0 gap-4 p-4">
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] gap-4 p-4">
         <p className="px-3 text-xl font-semibold">DataPilot</p>
 
         {/* Where you are, drawn as a child joined to its parent. */}
-        <div className="grid gap-2 text-foreground">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 text-foreground">
           <Select
             label={t.nav.organization}
             hideLabel
@@ -127,7 +127,7 @@ export function Sidebar({
                   className={item}
                 >
                   <Users aria-hidden className="size-5" />
-                  {t.nav.members}
+                  {t.members.workspaceTitle}
                 </Link>
                 <Link
                   to="/o/$organizationId/w/$workspaceId/settings"
@@ -135,7 +135,7 @@ export function Sidebar({
                   className={item}
                 >
                   <Settings aria-hidden className="size-5" />
-                  {t.nav.settings}
+                  {t.workspaces.settingsTitle}
                 </Link>
               </>
             ) : null}
@@ -154,12 +154,12 @@ export function Sidebar({
           {admin ? (
             <Link to="/o/$organizationId/members" params={{ organizationId }} className={item}>
               <Users aria-hidden className="size-5" />
-              {t.nav.members}
+              {t.members.title}
             </Link>
           ) : null}
           <Link to="/o/$organizationId/settings" params={{ organizationId }} className={item}>
             <Settings aria-hidden className="size-5" />
-            {t.nav.settings}
+            {t.organizations.settingsTitle}
           </Link>
           <Link to="/organizations/new" className={item}>
             <Plus aria-hidden className="size-5" />
@@ -168,11 +168,16 @@ export function Sidebar({
         </Group>
       </nav>
 
-      <div className="grid shrink-0 gap-2 border-t border-sidebar-border px-4 py-3">
+      <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] gap-2 border-t border-sidebar-border px-4 py-3">
         <div className="flex items-center gap-2">
-          <p className="min-w-0 flex-1 px-3 text-sm text-sidebar-muted" title={user.email}>
-            <span className="block truncate">{user.name}</span>
-            <span className="block truncate">{user.email}</span>
+          <p className="min-w-0 flex-1 px-3 text-sm text-sidebar-muted">
+            {/* Cut off when long: the whole text is in the tooltip and read in full. */}
+            <span className="block truncate" title={user.name}>
+              {user.name}
+            </span>
+            <span className="block truncate" title={user.email}>
+              {user.email}
+            </span>
           </p>
           <Button
             variant="ghost"

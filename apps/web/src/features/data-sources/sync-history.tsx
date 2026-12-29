@@ -1,7 +1,7 @@
 import { Rows, Section } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import type { Schema, Sync } from './api';
-import { reasonText } from './reasons';
+import { Reason } from './reason';
 
 type Name = { schema: string; name: string };
 type Difference = {
@@ -76,9 +76,9 @@ export function SyncHistory({ syncs, schema }: { syncs: Sync[]; schema: Schema |
                 </span>
               </p>
               {sync.status === 'failed' ? (
-                <p className="text-destructive">
-                  {reasonText(t, sync.errorCode, sync.errorMessage)}
-                </p>
+                <div className="text-destructive">
+                  <Reason code={sync.errorCode} message={sync.errorMessage} />
+                </div>
               ) : null}
             </li>
           ))}

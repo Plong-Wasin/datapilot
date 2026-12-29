@@ -75,10 +75,14 @@ export function WorkspaceSources() {
           </Link>
         </Button>
       }
-      sourceLink={(dataSourceId, name) => (
-        <SourceLink to="view" dataSourceId={dataSourceId} variant="link">
-          {name}
-        </SourceLink>
+      sourceLink={(dataSourceId, row) => (
+        <Link
+          to="/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId"
+          params={{ ...place, dataSourceId }}
+          className="flex min-h-14 items-center gap-3 px-1 py-2 hover:bg-muted"
+        >
+          {row}
+        </Link>
       )}
     />
   );

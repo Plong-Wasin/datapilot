@@ -5,7 +5,9 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { createApi } from '@datapilot/api';
 import { createPostgresFixture } from '@datapilot/connectors/testing/postgres';
+import { createSqlServerFixture } from '@datapilot/connectors/testing/sqlserver';
 import {
+  createDataSource,
   createLogger,
   createOrganization,
   createWorkspace,
@@ -18,7 +20,7 @@ import { type Browser, chromium, type Page } from 'playwright-core';
 import { createAuth } from '../../../api/src/auth/index.ts';
 import { en } from '../i18n/en';
 import { dataDeps } from './data-deps';
-import { flowKit, SIZES, signOutInView } from './flow-kit';
+import { flowKit, SIZES, signOutInView, whileHeld } from './flow-kit';
 
 const root = new URL('../../', import.meta.url).pathname;
 const shots = process.env.SHOTS_DIR ?? `${root}../../.local/screenshots/07-web-data-sources`;
@@ -33,6 +35,7 @@ mkdirSync(shots, { recursive: true });
 
 const database = await createTestDatabase();
 const customer = await createPostgresFixture();
+const sqlserver = await createSqlServerFixture();
 const auth = createAuth({
   db: database.db,
   secret: 'a-secret-that-is-only-for-tests-0123456789',
@@ -94,6 +97,14 @@ const heading = (page: Page, name: string) =>
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const link = (page: Page, name: string) =>
   page.locator('main').getByRole('link', { name, exact: true });
+// A data source's row is one link, so its name starts the link's.
+const row = (page: Page, name: string) =>
+  page.locator('main').getByRole('link', { name: new RegExp(`^${name}`) });
+const dark = async (page: Page, name: string) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await shoot(page, name);
+  await page.emulateMedia({ colorScheme: 'light' });
+};
 const check = (condition: unknown, what: string) => {
   if (!condition) throw new Error(`Flow failed: ${what}`);
 };
@@ -137,7 +148,9 @@ try {
     locale: 'en-US',
     reducedMotion: 'reduce' as const,
   };
-  const admin = await person(await browser.newContext(options));
+  const adminContext = await browser.newContext(options);
+  await adminContext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: WEB });
+  const admin = await person(adminContext);
   const analyst = await person(await browser.newContext(options));
   await signIn(admin, 'ada@test.local');
   await signIn(analyst, 'ann@test.local');
@@ -159,6 +172,7 @@ try {
   await shoot(admin, '03-choose-database');
   await button(admin, words.form.next).click();
   await shoot(admin, '04-details');
+  await dark(admin, '31-details-dark');
   await button(admin, words.form.test).click();
   await see(admin, en.fields.required);
   await shoot(admin, '05-details-missing');
@@ -169,14 +183,31 @@ try {
   await fill(words.form.database, reader.database);
   await fill(words.form.user, reader.user);
   await fill(words.form.password, 'wrong password');
+  // The CA field is offered with encryption only, under Advanced.
+  await admin.getByText(words.form.advanced, { exact: true }).click();
+  await admin.getByLabel(words.form.ca).waitFor();
   await admin.getByLabel(words.form.tls).selectOption('off');
-  await button(admin, words.form.test).click();
+  check((await admin.getByText(words.form.advanced).count()) === 0, 'CA without encryption');
+  await whileHeld(
+    admin,
+    '**/data-sources/test',
+    'POST',
+    () => button(admin, words.form.test).click(),
+    async () => {
+      await button(admin, words.form.testing).waitFor();
+      await shoot(admin, '32-testing');
+    },
+  );
   await see(admin, words.reasons.auth_failed);
   await shoot(admin, '06-test-failed');
   await fill(words.form.user, writer.user);
   await fill(words.form.password, writer.password);
   await button(admin, words.form.test).click();
   await see(admin, words.result.writableHelp);
+  // The SQL grants the schema the finding names, and can be copied.
+  await see(admin, 'GRANT USAGE ON SCHEMA "shop" TO datapilot_reader;');
+  await button(admin, words.result.copySql).click();
+  await button(admin, en.app.copied).waitFor();
   await shoot(admin, '07-write-capable');
   await fill(words.form.user, reader.user);
   await fill(words.form.password, reader.password);
@@ -192,7 +223,13 @@ try {
   await admin.getByRole('radio', { name: words.sharing.schema_only, exact: true }).check();
   hold();
   reachable = false;
-  await button(admin, words.form.save).click();
+  await whileHeld(
+    admin,
+    '**/data-sources',
+    'POST',
+    () => button(admin, words.form.save).click(),
+    () => shoot(admin, '33-saving'),
+  );
   await see(admin, words.setup.syncing);
   await shoot(admin, '10-syncing');
 
@@ -201,16 +238,32 @@ try {
   await see(admin, words.setup.syncing);
   release();
   await see(admin, words.setup.syncFailed);
+  // The setting's name is for the administrator, behind a disclosure.
+  check(
+    !(await admin.getByText(words.addressVariable).first().isVisible()),
+    'the variable is shown unasked',
+  );
   await shoot(admin, '11-sync-failed');
   reachable = true;
   await button(admin, words.setup.retrySync).click();
   await see(admin, words.tables.legend);
   await shoot(admin, '12-choose-tables');
+  await admin.getByLabel(words.tables.search).fill('no such table');
+  await see(admin, words.tables.noMatch);
+  await shoot(admin, '34-no-match');
+  await admin.getByLabel(words.tables.search).fill('');
   await admin.getByRole('checkbox', { name: 'Allow shop.customers' }).check();
   await button(admin, words.tables.save).click();
   await heading(admin, words.setup.doneTitle);
   await shoot(admin, '13-done');
-  await link(admin, words.setup.open).click();
+  // Whoever may invite is offered it here, and lands on the form.
+  await link(admin, en.invitations.colleague).click();
+  await heading(admin, en.members.workspaceTitle);
+  await admin.waitForFunction(() => document.activeElement?.getAttribute('name') === 'email');
+  await shoot(admin, '35-invite-colleague');
+  await admin.goto(workspaceUrl);
+  await link(admin, en.invitations.colleague).waitFor();
+  await row(admin, 'Shop').click();
 
   // Query: rows cut off at the limit, then a table that is not allowed.
   await heading(admin, 'Shop');
@@ -219,10 +272,29 @@ try {
   await shoot(admin, '14-data-source');
   const sql = admin.getByLabel(words.query.sql, { exact: true });
   await sql.fill('SELECT id, name FROM shop.customers ORDER BY id');
-  await button(admin, words.query.run).click();
-  await see(admin, words.query.truncated);
+  await whileHeld(
+    admin,
+    '**/queries',
+    'POST',
+    () => button(admin, words.query.run).click(),
+    async () => {
+      await button(admin, words.query.running).waitFor();
+      await shoot(admin, '36-running');
+    },
+  );
+  await see(admin, words.query.truncated.replace('{shown}', '1'));
   await admin.getByRole('cell', { name: 'Ann' }).waitFor();
   await shoot(admin, '15-truncated-result');
+  await dark(admin, '37-data-source-dark');
+  await sql.fill("SELECT id, name FROM shop.customers WHERE name = 'nobody'");
+  await button(admin, words.query.run).click();
+  await see(admin, words.query.noRows);
+  await shoot(admin, '38-no-rows');
+  const wide = Array.from({ length: 12 }, (_, at) => `name AS a_long_column_name_${at}`);
+  await sql.fill(`SELECT ${wide.join(', ')} FROM shop.customers`);
+  await button(admin, words.query.run).click();
+  await admin.getByRole('columnheader', { name: 'a_long_column_name_11' }).waitFor();
+  await shoot(admin, '39-wide-result');
   await sql.fill('SELECT * FROM shop.orders');
   await button(admin, words.query.run).click();
   await see(admin, '"shop.orders" is not an allowed table.');
@@ -241,11 +313,18 @@ try {
   await link(admin, words.detail.edit).click();
   await heading(admin, 'Edit Shop');
   await shoot(admin, '18-edit');
+  await link(admin, en.app.cancel).click();
+  await heading(admin, 'Shop');
+  await link(admin, words.detail.edit).click();
+  await heading(admin, 'Edit Shop');
   await admin.getByLabel(words.form.host).fill('localhost');
   await button(admin, en.app.save).click();
+  await see(admin, 'Tables lost: 1.');
+  await shoot(admin, '40-move-confirm');
+  await button(admin, words.detail.moveConfirm).click();
   await see(admin, en.errors.PASSWORD_REQUIRED);
   await shoot(admin, '19-edit-password-required');
-  await admin.goBack();
+  await link(admin, en.app.cancel).click();
   await heading(admin, 'Shop');
   await button(admin, words.detail.delete).click();
   await shoot(admin, '20-delete-confirm');
@@ -291,7 +370,7 @@ try {
 
   // The analyst sees the source and no way to change it.
   await analyst.goto(workspaceUrl);
-  await link(analyst, 'Shop').click();
+  await row(analyst, 'Shop').click();
   await heading(analyst, 'Shop');
   await see(analyst, words.query.help);
   for (const name of [words.detail.test, words.detail.delete, words.tables.change]) {
@@ -306,14 +385,92 @@ try {
   await see(analyst, words.viewerNote);
   await shoot(analyst, '28-overview-viewer');
 
+  // A SQL Server source: its form, and the SQL for a read-only user.
+  const second = await createWorkspace(database.db, actor, { name: 'SQL Server' });
+  const changer = await sqlserver.login(['grant select, insert on schema::shop to {user}']);
+  await admin.goto(`/o/${organizationId}/w/${second.id}/data-sources/new`);
+  await admin.getByRole('radio', { name: words.types.sqlserver, exact: true }).check();
+  await button(admin, words.form.next).click();
+  await shoot(admin, '41-sql-server-form');
+  await fill(words.form.name, 'ERP');
+  await fill(words.form.host, changer.host);
+  await fill(words.form.port, String(changer.port));
+  await fill(words.form.database, changer.database);
+  await fill(words.form.user, changer.user);
+  await fill(words.form.password, changer.password);
+  await admin.getByLabel(words.form.tls).selectOption('unverified');
+  await button(admin, words.form.test).click();
+  await see(admin, 'ALTER ROLE db_datareader ADD MEMBER datapilot_reader;');
+  await shoot(admin, '42-sql-server-sql');
+
+  // Several data sources with long names.
+  const many = await createWorkspace(database.db, actor, { name: 'Many' });
+  for (const name of [
+    'ยอดขายและสินค้าคงคลังของสาขาภาคตะวันออกเฉียงเหนือทั้งหมด',
+    'A very long data source name for the regional sales and inventory reporting database',
+  ]) {
+    await createDataSource(dataDeps(database).data, actor, many.id, {
+      name,
+      type: 'postgresql',
+      host: reader.host,
+      port: reader.port,
+      database: reader.database,
+      user: reader.user,
+      password: reader.password,
+      tls: 'off',
+      modelSharing: 'schema_only',
+    });
+  }
+  await admin.goto(`/o/${organizationId}/w/${many.id}`);
+  await see(admin, words.status.untested);
+  await shoot(admin, '43-many-long-names');
+
+  // The sample that cannot connect shows why, and offers no edit.
+  const broken = await createWorkspace(database.db, actor, { name: 'Broken' });
+  const good = sample;
+  sample = good.replace(shop.password, 'wrong');
+  await admin.goto(`/o/${organizationId}/w/${broken.id}`);
+  await button(admin, words.sample.try).click();
+  await see(admin, words.reasons.auth_failed);
+  check((await link(admin, words.setup.editConnection).count()) === 0, 'the sample offers Edit');
+  await shoot(admin, '44-sample-failed');
+  sample = good;
+
   // One click connects the sample shop in an empty workspace.
   const trial = await createWorkspace(database.db, actor, { name: 'Trial' });
   await admin.goto(`/o/${organizationId}/w/${trial.id}`);
-  await button(admin, words.sample.try).click();
+  await whileHeld(
+    admin,
+    '**/data-sources/sample',
+    'POST',
+    () => button(admin, words.sample.try).click(),
+    async () => {
+      await button(admin, words.sample.connecting).waitFor();
+      await shoot(admin, '45-sample-connecting');
+    },
+  );
   await heading(admin, 'Sample shop');
   await see(admin, 'shop.big_orders');
-  await see(admin, words.sharing.schema_and_results);
+  // Made-up data: no TLS warning, the connection folded away, no Edit, Delete stays.
+  await see(admin, words.sample.madeUp);
+  check((await admin.getByText(words.form.tlsWarning).count()) === 0, 'the sample warns of TLS');
+  check(
+    !(await admin.getByText(words.detail.server, { exact: true }).isVisible()),
+    'the sample shows its connection',
+  );
+  check((await link(admin, words.detail.edit).count()) === 0, 'the sample offers Edit');
+  await button(admin, words.detail.delete).waitFor();
   await shoot(admin, '29-sample-connected');
+  await admin.getByText(words.detail.details, { exact: true }).click();
+  await see(admin, words.sharing.schema_and_results);
+  await shoot(admin, '46-sample-details');
+
+  // No table chosen: saved, and the source says nothing can be queried.
+  await button(admin, words.tables.change).click();
+  await button(admin, words.tables.none).click();
+  await button(admin, words.tables.save).click();
+  await see(admin, words.tables.allowedNone);
+  await shoot(admin, '47-no-tables');
 
   // An organization admin who is in no workspace is told why they see no data.
   const orgAdminId = await account('Olan Admin', 'olan@test.local');
@@ -340,5 +497,6 @@ try {
   web.kill();
   await api.stop(true);
   await customer.drop();
+  await sqlserver.drop();
   await database.drop();
 }
