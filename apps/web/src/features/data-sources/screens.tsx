@@ -1,11 +1,12 @@
 // The routes' side of these screens: who is here, and where the links go.
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { useWorkspace } from '@/components/shell/organization-context';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/i18n';
 import { sourceAccess } from './access';
 import { SourceList } from './overview';
+import { SampleOffer } from './sample';
 
 export function useSources() {
   const { organization, workspace, contacts } = useWorkspace();
@@ -37,6 +38,26 @@ export function SourceLink(props: {
   );
 }
 
+/** The offer of the sample, opening what it connected. */
+export function Sample() {
+  const navigate = useNavigate();
+  const { place } = useSources();
+  return (
+    <SampleOffer
+      {...place}
+      onOpened={(dataSourceId, ready) =>
+        void navigate({
+          // An unfinished one opens at its setup, which shows why and carries on.
+          to: ready
+            ? '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId'
+            : '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup',
+          params: { ...place, dataSourceId },
+        })
+      }
+    />
+  );
+}
+
 export function WorkspaceSources() {
   const { t } = useI18n();
   const { place, manage, query, owners } = useSources();
@@ -46,6 +67,7 @@ export function WorkspaceSources() {
       manage={manage}
       query={query}
       owners={owners}
+      sample={<Sample />}
       connectLink={
         <Button asChild>
           <Link to="/o/$organizationId/w/$workspaceId/data-sources/new" params={place}>

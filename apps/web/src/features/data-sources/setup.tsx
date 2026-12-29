@@ -75,7 +75,7 @@ export function SetupSource(
     started.current = true;
     void sync();
   }, [needsSync]);
-  usePoll(running, data, loaded.reload, props.pollMs);
+  usePoll(running, loaded.reload, props.pollMs);
 
   if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
   if (!data) return <Loading />;

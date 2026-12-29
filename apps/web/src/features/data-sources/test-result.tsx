@@ -12,7 +12,7 @@ export function ReadOnlyHelp({ type, database }: { type: SourceType; database: s
     <>
       <p>{t.dataSources.result.writableHelp}</p>
       <Code label={t.dataSources.result.sqlLabel}>{readOnlySql(type, database)}</Code>
-      <p className="text-sm opacity-80">{t.dataSources.result.sqlHelp}</p>
+      <p className="text-sm opacity-80">{t.dataSources.result.sqlHelp[type]}</p>
     </>
   );
 }

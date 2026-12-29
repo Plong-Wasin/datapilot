@@ -2,16 +2,20 @@
 import './dom';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import type { ConnectorSettings } from '@datapilot/connectors';
+import { createConnector } from '@datapilot/connectors';
 import { createPostgresFixture } from '@datapilot/connectors/testing/postgres';
-import { createOrganization, createWorkspace, loadActor, runSync } from '@datapilot/core';
+import { createSqlServerFixture } from '@datapilot/connectors/testing/sqlserver';
+import { ORGANIZATION_ROLES, WORKSPACE_ROLES } from '@datapilot/contracts';
+import { can, createOrganization, createWorkspace, loadActor, runSync } from '@datapilot/core';
 import { organizationMembers, workspaceMembers } from '@datapilot/db';
 import type { ReactNode } from 'react';
-import { sourceAccess } from '../features/data-sources/access';
+import { cannotReadData, sourceAccess } from '../features/data-sources/access';
 import { sourcesApi } from '../features/data-sources/api';
 import { ConnectSource } from '../features/data-sources/connect';
 import { SourceDetail } from '../features/data-sources/detail';
 import { SourceList } from '../features/data-sources/overview';
 import { readOnlySql } from '../features/data-sources/readonly-sql';
+import { SampleOffer } from '../features/data-sources/sample';
 import { SetupSource } from '../features/data-sources/setup';
 import { I18nProvider } from '../i18n';
 import { en } from '../i18n/en';
@@ -22,8 +26,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from './dom';
 const words = en.dataSources;
 let api: Awaited<ReturnType<typeof startApi>>;
 let customer: Awaited<ReturnType<typeof createPostgresFixture>>;
+/** A test holds the worker here to look at a sync that is under way. */
+let held = Promise.resolve();
 /** What the worker finds when it runs a sync: a test turns this off to make one fail. */
 let reachable = true;
+let sampleUrl: string | undefined;
 
 beforeAll(async () => {
   customer = await createPostgresFixture();
@@ -32,18 +39,29 @@ beforeAll(async () => {
     limits: { maxRows: 1 },
     enqueue: async (syncId, data) => {
       const network = reachable ? data.network : async () => ({ allow: [] });
-      await runSync({ ...data, network }, syncId, { lastAttempt: true });
+      const run = () => runSync({ ...data, network }, syncId, { lastAttempt: true });
+      void held.then(run);
     },
+    sample: () => sampleUrl,
   });
 });
 afterEach(() => {
   cleanup();
   reachable = true;
+  held = Promise.resolve();
+  sampleUrl = undefined;
 });
 afterAll(async () => {
   await api?.stop();
   await customer?.drop();
 });
+
+/** The fixture drops only the logins it made itself. */
+async function dropLogin(name: string) {
+  const fixture = await createSqlServerFixture();
+  await fixture.onServer(`if suser_id('${name}') is not null drop login ${name}`);
+  await fixture.drop();
+}
 
 const show = (node: ReactNode) => render(<I18nProvider initial="en">{node}</I18nProvider>);
 const type = (label: string, value: string) =>
@@ -80,6 +98,7 @@ async function source(place: Place, settings?: ConnectorSettings) {
   const one = sources({ dataSourceId: id });
   await call(one.test.post());
   await call(one.syncs.post());
+  await waitFor(async () => expect((await call(one.syncs.get()))[0]?.status).toBe('succeeded'));
   await call(one['allowed-tables'].put({ tables: [{ schema: 'shop', name: 'customers' }] }));
   return id;
 }
@@ -291,3 +310,122 @@ describe('a data source', () => {
     expect(screen.queryByRole('link', { name: words.connect })).toBeNull();
   });
 });
+
+describe('the workspace notice about reading data', () => {
+  test('shows to exactly those the access rules keep from the data', () => {
+    for (const organizationRole of ORGANIZATION_ROLES) {
+      for (const role of [undefined, ...WORKSPACE_ROLES]) {
+        const actor = {
+          userId: 'u',
+          organizationId: 'o',
+          memberId: 'm',
+          organizationRole,
+          workspaceRoles: new Map(role ? [['w', role]] : []),
+        };
+        // The notice is for someone who manages the workspace by organization role only.
+        const managesByRole = organizationRole !== 'member' && !role;
+        const reads = can(actor, 'query.run', { organizationId: 'o', workspaceId: 'w' });
+        expect(cannotReadData(organizationRole, role)).toBe(managesByRole && !reads);
+      }
+    }
+    expect(cannotReadData('owner')).toBe(false);
+    expect(cannotReadData('admin')).toBe(true);
+  });
+});
+
+test('the SQL Server read-only SQL makes a login that can write nothing', async () => {
+  const fixture = await createSqlServerFixture();
+  const login = `${fixture.name}_ro`;
+  try {
+    const script = readOnlySql('sqlserver', fixture.name)
+      .replace("'<choose a password>'", "'Reader_pass1'")
+      .replaceAll('datapilot_reader', login);
+    await fixture.onServer(`${script}\nUSE master;`);
+    const connector = createConnector(
+      'sqlserver',
+      { ...fixture.settings, user: login, password: 'Reader_pass1' },
+      { network: { allow: ['127.0.0.1/32'] } },
+    );
+    try {
+      const report = await connector.testConnection();
+      expect(report.writePrivileges).toEqual([]);
+      const read = await connector.runQuery('SELECT name FROM shop.customers ORDER BY id');
+      expect(read.rows).toEqual([['Ann'], ['Bo']]);
+    } finally {
+      await connector.close();
+    }
+  } finally {
+    await fixture.drop();
+    await dropLogin(login);
+  }
+}, 60_000);
+
+describe('the sample shop', () => {
+  test('is offered only when the server has one', async () => {
+    const { place } = await workspace();
+    const { container } = show(<SampleOffer {...place} onOpened={() => {}} />);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(container.textContent).toBe('');
+  });
+
+  test('one click connects it, and says what a model may see', async () => {
+    const { place } = await workspace();
+    const reader = await customer.reader();
+    sampleUrl = `postgres://${reader.user}:${reader.password}@${reader.host}:${reader.port}/${reader.database}?sslmode=disable`;
+    let opened: [string, boolean] | undefined;
+    show(<SampleOffer {...place} onOpened={(id, ready) => (opened = [id, ready])} />);
+    await see(words.sample.sharing);
+    press(words.sample.try);
+    await waitFor(() => expect(opened?.[1]).toBe(true), { timeout: 10_000 });
+    const tables = await call(
+      sourcesApi(place)
+        ['data-sources']({ dataSourceId: opened?.[0] ?? '' })
+        ['allowed-tables'].get(),
+    );
+    expect(tables).toHaveLength(3);
+  }, 20_000);
+});
+
+test('a sync being watched survives one failed reload', async () => {
+  const { place } = await workspace();
+  const { tls, ca, ...connection } = await customer.reader();
+  const { id } = await call(
+    sourcesApi(place)['data-sources'].post({
+      ...connection,
+      type: 'postgresql',
+      tls: 'off',
+      name: 'Shop',
+      modelSharing: 'schema_only',
+    }),
+  );
+  let release = () => {};
+  held = new Promise((resolve) => {
+    release = resolve;
+  });
+  show(setup(place, id, () => {}));
+  // Queued at the server: from here on, only the poll asks.
+  const one = sourcesApi(place)['data-sources']({ dataSourceId: id });
+  await waitFor(async () => expect(await call(one.syncs.get())).toHaveLength(1));
+  await see(words.setup.syncing);
+
+  const fetch = globalThis.fetch;
+  let failed = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (failed === 0 && String(input instanceof Request ? input.url : input).endsWith('/syncs')) {
+      failed += 1;
+      throw new TypeError('network blip');
+    }
+    return fetch(input, init);
+  }) as typeof globalThis.fetch;
+  try {
+    await waitFor(() => expect(failed).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByText(en.errors.network)).toBeNull();
+    expect(screen.queryByText(words.setup.syncing)).not.toBeNull();
+    release();
+    // The poll carried on after the failure.
+    await see(words.tables.legend);
+  } finally {
+    globalThis.fetch = fetch;
+  }
+}, 20_000);

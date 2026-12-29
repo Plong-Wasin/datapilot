@@ -8,3 +8,11 @@ export function sourceAccess(organization: OrganizationRole, workspace?: Workspa
   const manage = organization === 'owner' || workspace === 'admin';
   return { manage, query: manage || workspace === 'analyst' };
 }
+
+/**
+ * Whether to tell someone who manages a workspace by their organization role alone that they
+ * cannot read its data. An owner can, everywhere.
+ */
+export function cannotReadData(organization: OrganizationRole, workspace?: WorkspaceRole) {
+  return organization !== 'member' && !workspace && !sourceAccess(organization, workspace).query;
+}

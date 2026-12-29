@@ -6,6 +6,7 @@ export * from './invitations/index.ts';
 export * from './logger.ts';
 export * from './organizations/index.ts';
 export * from './query-execution/index.ts';
+export * from './sample-source/index.ts';
 export * from './schema-sync/index.ts';
 export * from './secrets/index.ts';
 export * from './workspaces/index.ts';

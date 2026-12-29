@@ -22,7 +22,9 @@ Open <http://localhost:3001> (use `localhost`, not `127.0.0.1`: sign-in is tied 
 
 ### Sample data source
 
-A shop with Thai and English products and 14 months of orders. In a workspace, connect a data source with:
+A shop with Thai and English products and 14 months of orders. In a workspace with no data source, or on the first step of "Connect a database", choose **Try with a sample shop**. It connects, syncs and allows every table in one click. Its data is made up, so its schema and result rows may reach a model provider.
+
+The button shows when `SAMPLE_DATA_SOURCE_URL` is set, which `setup.sh` does. An `.env` written before that line existed needs it added by hand: `postgres://shop_reader:<SAMPLE_DB_PASSWORD>@sample-db:5432/shop?sslmode=disable`. To connect the sample by hand instead:
 
 | Field    | Value                                      |
 | -------- | ------------------------------------------ |
@@ -34,7 +36,7 @@ A shop with Thai and English products and 14 months of orders. In a workspace, c
 | Password | `SAMPLE_DB_PASSWORD` in `.env`             |
 | TLS      | off (it has no certificate and no way out) |
 
-`.env` sets `COMPOSE_PROFILES=sample`, so plain `docker compose up` starts the sample too and `docker compose down -v` removes it. Delete that line to run without it.
+`.env` sets `COMPOSE_PROFILES=sample`, so plain `docker compose up` starts the sample too and `docker compose down -v` removes it. Delete that line and `SAMPLE_DATA_SOURCE_URL` to run without it.
 
 ### Data, restarts and private addresses
 

@@ -7,6 +7,12 @@ export const dataSourcesEn = {
   emptyOther: 'No data source yet. A workspace admin connects one.',
   askOwners: 'Organization owners can too:',
   viewerNote: 'Your role does not open data sources. A workspace admin can change your role.',
+  sample: {
+    try: 'Try with a sample shop',
+    connecting: 'Connecting the sample shop…',
+    sharing:
+      'A made-up shop to explore. Because the data is not real, its schema and result rows may reach a model provider.',
+  },
   types: {
     postgresql: 'PostgreSQL',
     sqlserver: 'SQL Server',
@@ -78,8 +84,11 @@ export const dataSourcesEn = {
     found: 'What it can do:',
     on: '{privilege} on {object}',
     sqlLabel: 'SQL for a read-only user',
-    sqlHelp:
-      'Ask your database administrator to run it. Choose your own password and repeat the schema lines for each schema.',
+    sqlHelp: {
+      postgresql:
+        'Ask your database administrator to run it. Choose your own password and repeat the schema lines for each schema.',
+      sqlserver: 'Ask your database administrator to run it. Choose your own password.',
+    },
     privilege: {
       superuser: 'Superuser',
       role_membership: 'Member of a writing role',

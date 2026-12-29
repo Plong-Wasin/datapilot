@@ -2,13 +2,15 @@ import { Select } from '@/components/ui/field';
 import { type Language, useI18n } from '@/i18n';
 import { THEMES, type Theme, useTheme } from '@/lib/theme';
 
-export function Preferences() {
+/** `compact` leaves the labels to screen readers: the chosen values name themselves. */
+export function Preferences({ compact = false }: { compact?: boolean }) {
   const { t, language, setLanguage } = useI18n();
   const [theme, setTheme] = useTheme();
   return (
     <div className="grid grid-cols-2 gap-2">
       <Select
         label={t.preferences.language}
+        hideLabel={compact}
         value={language}
         onChange={(event) => setLanguage(event.target.value as Language)}
       >
@@ -21,6 +23,7 @@ export function Preferences() {
       </Select>
       <Select
         label={t.preferences.theme}
+        hideLabel={compact}
         value={theme}
         onChange={(event) => setTheme(event.target.value as Theme)}
       >

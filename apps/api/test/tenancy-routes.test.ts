@@ -130,6 +130,8 @@ const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['GET', `${WS}/data-sources`],
   ['POST', `${WS}/data-sources`, () => dataSource],
   ['POST', `${WS}/data-sources/test`, () => dataSource],
+  ['GET', `${WS}/data-sources/sample`],
+  ['POST', `${WS}/data-sources/sample`],
   ['GET', SOURCE],
   ['PATCH', SOURCE, () => ({ name: 'Taken' })],
   ['DELETE', SOURCE],

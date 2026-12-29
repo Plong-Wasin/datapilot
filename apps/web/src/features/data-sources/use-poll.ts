@@ -1,12 +1,22 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 /** Reloads while `active`, so that progress shows without anyone asking. */
-export function usePoll(active: boolean, data: unknown, reload: () => unknown, ms = 1000) {
-  // `data` changes with each reload, which arms the next one.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: see above.
+export function usePoll(active: boolean, reload: () => Promise<void>, ms = 1000) {
+  const latest = useRef(reload);
+  latest.current = reload;
   useEffect(() => {
     if (!active) return;
-    const timer = setTimeout(reload, ms);
-    return () => clearTimeout(timer);
-  }, [active, data, ms]);
+    let over = false;
+    let timer: ReturnType<typeof setTimeout>;
+    // The next turn starts when this one has answered, whatever it answered.
+    const turn = async () => {
+      await latest.current();
+      if (!over) timer = setTimeout(turn, ms);
+    };
+    timer = setTimeout(turn, ms);
+    return () => {
+      over = true;
+      clearTimeout(timer);
+    };
+  }, [active, ms]);
 }

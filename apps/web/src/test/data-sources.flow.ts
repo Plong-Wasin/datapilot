@@ -18,7 +18,7 @@ import { type Browser, chromium, type Page } from 'playwright-core';
 import { createAuth } from '../../../api/src/auth/index.ts';
 import { en } from '../i18n/en';
 import { dataDeps } from './data-deps';
-import { flowKit, SIZES } from './flow-kit';
+import { flowKit, SIZES, signOutInView } from './flow-kit';
 
 const root = new URL('../../', import.meta.url).pathname;
 const shots = process.env.SHOTS_DIR ?? `${root}../../.local/screenshots/07-web-data-sources`;
@@ -49,12 +49,15 @@ const hold = () => {
     release = resolve;
   });
 };
+// Set once the customer database has a reader: the sample shop the server offers.
+let sample: string | undefined;
 const api = createApi({
   logger: createLogger({ write: () => {} }),
   checkDatabase: database.ping,
   checkRedis: async () => {},
   ...dataDeps(database, {
     allow: ['127.0.0.1/32'],
+    sample: () => sample,
     limits: { maxRows: 1 },
     enqueue: async (syncId, data) => {
       void held.then(() => {
@@ -122,6 +125,8 @@ try {
     .values({ organizationId, workspaceId, memberId: member.id, role: 'analyst' });
   const workspaceUrl = `/o/${organizationId}/w/${workspaceId}`;
   const reader = await customer.reader();
+  const shop = await customer.reader();
+  sample = `postgres://${shop.user}:${shop.password}@${shop.host}:${shop.port}/${shop.database}?sslmode=disable`;
   const writer = await customer.login(['grant insert on shop.customers to {role}']);
 
   browser = await chromium.launch();
@@ -143,11 +148,14 @@ try {
   await shoot(analyst, '01-overview-empty-analyst');
   await admin.goto(workspaceUrl);
   await see(admin, words.emptyManage);
+  await button(admin, words.sample.try).waitFor();
+  await signOutInView(admin);
   await shoot(admin, '02-overview-empty-admin');
 
   // Choose the database, enter details, test.
   await link(admin, words.connect).click();
   await heading(admin, words.connect);
+  await button(admin, words.sample.try).waitFor();
   await shoot(admin, '03-choose-database');
   await button(admin, words.form.next).click();
   await shoot(admin, '04-details');
@@ -207,6 +215,7 @@ try {
   // Query: rows cut off at the limit, then a table that is not allowed.
   await heading(admin, 'Shop');
   await admin.getByText('shop.customers', { exact: true }).click();
+  await signOutInView(admin);
   await shoot(admin, '14-data-source');
   const sql = admin.getByLabel(words.query.sql, { exact: true });
   await sql.fill('SELECT id, name FROM shop.customers ORDER BY id');
@@ -296,6 +305,27 @@ try {
   await analyst.goto(workspaceUrl);
   await see(analyst, words.viewerNote);
   await shoot(analyst, '28-overview-viewer');
+
+  // One click connects the sample shop in an empty workspace.
+  const trial = await createWorkspace(database.db, actor, { name: 'Trial' });
+  await admin.goto(`/o/${organizationId}/w/${trial.id}`);
+  await button(admin, words.sample.try).click();
+  await heading(admin, 'Sample shop');
+  await see(admin, 'shop.big_orders');
+  await see(admin, words.sharing.schema_and_results);
+  await shoot(admin, '29-sample-connected');
+
+  // An organization admin who is in no workspace is told why they see no data.
+  const orgAdminId = await account('Olan Admin', 'olan@test.local');
+  await database.db
+    .insert(organizationMembers)
+    .values({ organizationId, userId: orgAdminId, role: 'admin' });
+  const orgAdmin = await person(await browser.newContext(options));
+  await signIn(orgAdmin, 'olan@test.local');
+  await orgAdmin.goto(workspaceUrl);
+  await see(orgAdmin, en.workspaces.notJoinedTitle);
+  await signOutInView(orgAdmin);
+  await shoot(orgAdmin, '30-overview-organization-admin');
 
   check(problems.length === 0, `\n${[...new Set(problems)].join('\n')}`);
   console.log(`flow passed, ${taken()} screenshots in ${shots}`);

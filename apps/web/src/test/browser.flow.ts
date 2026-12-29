@@ -12,7 +12,7 @@ import { createAuth } from '../../../api/src/auth/index.ts';
 import { en } from '../i18n/en';
 import { th } from '../i18n/th';
 import { dataDeps } from './data-deps';
-import { flowKit, SIZES } from './flow-kit';
+import { flowKit, SIZES, signOutInView } from './flow-kit';
 
 const root = new URL('../../', import.meta.url).pathname;
 const shots = process.env.SHOTS_DIR ?? `${root}../../.local/screenshots/06-web-shell`;
@@ -159,14 +159,23 @@ try {
   const organizationUrl = new URL(owner.url()).pathname;
   await owner.getByLabel(en.workspaces.name).fill('ฝ่ายขายและการตลาดภาคตะวันออกเฉียงเหนือ');
   await button(owner, en.workspaces.create).click();
-  await see(owner, en.workspaces.notJoinedTitle);
-  const role = owner.getByLabel(en.workspaces.joinAs, { exact: true });
-  check((await role.inputValue()) === 'admin', 'Admin is not preselected');
-  await shoot(owner, '08-workspace-not-joined');
+  await see(owner, en.workspaces.overviewManage);
+  // An owner reads data everywhere, so is not told otherwise.
+  check(
+    (await owner.getByText(en.workspaces.notJoinedTitle).count()) === 0,
+    'an owner is warned that they cannot read data',
+  );
+  await signOutInView(owner);
+  await shoot(owner, '08-workspace-owner');
   const workspaceUrl = new URL(owner.url()).pathname;
-  await button(owner, en.workspaces.join).click();
-  await owner.getByText(en.workspaces.notJoinedTitle).waitFor({ state: 'detached' });
-  await focusedHeading(owner);
+  // Joining stays possible, on the members page.
+  await owner.goto(`${workspaceUrl}/members`);
+  await owner.getByLabel(en.members.person).selectOption({ label: 'Ada Owner (ada@test.local)' });
+  await owner.getByLabel(en.members.role, { exact: true }).selectOption('admin');
+  await button(owner, en.members.add).click();
+  await button(owner, 'Remove Ada Owner').waitFor();
+  await owner.goto(workspaceUrl);
+  await see(owner, en.roleHelp.workspace.admin);
   await shoot(owner, '09-workspace-overview-admin');
   await owner.goto(organizationUrl);
   await heading(owner, en.workspaces.title);

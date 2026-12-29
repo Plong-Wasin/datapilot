@@ -36,61 +36,68 @@ export function Sidebar({
   const exact = { exact: true };
 
   return (
-    <div className="flex min-h-full flex-col gap-6 p-4">
-      <p className="px-3 text-xl font-semibold">DataPilot</p>
+    <div className="flex h-full flex-col">
+      <div className="grid shrink-0 gap-4 p-4">
+        <p className="px-3 text-xl font-semibold">DataPilot</p>
 
-      {/* Where you are, drawn as a child joined to its parent. */}
-      <div className="grid gap-2 text-foreground">
-        <Select
-          label={t.nav.organization}
-          hideLabel
-          value={organizationId}
-          onChange={(event) => {
-            onNavigate();
-            void navigate({
-              to: '/o/$organizationId',
-              params: { organizationId: event.target.value },
-            });
-          }}
-        >
-          {organizations.map((each) => (
-            <option key={each.id} value={each.id}>
-              {each.name}
-            </option>
-          ))}
-        </Select>
-        <div className="relative pl-7">
-          <span
-            aria-hidden
-            className="absolute top-[-0.5rem] left-3 h-[calc(50%+0.5rem)] w-3 rounded-bl-md border-b-2 border-l-2 border-sidebar-muted"
-          />
+        {/* Where you are, drawn as a child joined to its parent. */}
+        <div className="grid gap-2 text-foreground">
           <Select
-            label={t.nav.workspace}
+            label={t.nav.organization}
             hideLabel
-            value={workspace?.id ?? ''}
-            disabled={workspaces.length === 0}
+            value={organizationId}
             onChange={(event) => {
               onNavigate();
               void navigate({
-                to: '/o/$organizationId/w/$workspaceId',
-                params: { organizationId, workspaceId: event.target.value },
+                to: '/o/$organizationId',
+                params: { organizationId: event.target.value },
               });
             }}
           >
-            <option value="" disabled>
-              {t.nav.noWorkspace}
-            </option>
-            {workspaces.map((each) => (
+            {organizations.map((each) => (
               <option key={each.id} value={each.id}>
                 {each.name}
               </option>
             ))}
           </Select>
+          <div className="relative pl-7">
+            <span
+              aria-hidden
+              className="absolute top-[-0.5rem] left-3 h-[calc(50%+0.5rem)] w-3 rounded-bl-md border-b-2 border-l-2 border-sidebar-muted"
+            />
+            <Select
+              label={t.nav.workspace}
+              hideLabel
+              value={workspace?.id ?? ''}
+              disabled={workspaces.length === 0}
+              onChange={(event) => {
+                onNavigate();
+                void navigate({
+                  to: '/o/$organizationId/w/$workspaceId',
+                  params: { organizationId, workspaceId: event.target.value },
+                });
+              }}
+            >
+              <option value="" disabled>
+                {t.nav.noWorkspace}
+              </option>
+              {workspaces.map((each) => (
+                <option key={each.id} value={each.id}>
+                  {each.name}
+                </option>
+              ))}
+            </Select>
+          </div>
         </div>
       </div>
 
+      {/* Only the navigation scrolls: the account stays on screen. */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Enter on a link inside fires click too. */}
-      <nav aria-label={t.nav.main} className="grid gap-6" onClick={onNavigate}>
+      <nav
+        aria-label={t.nav.main}
+        className="grid min-h-0 flex-1 content-start gap-6 overflow-y-auto px-4 pb-4"
+        onClick={onNavigate}
+      >
         {workspace ? (
           <Group title={t.nav.workspace}>
             <Link
@@ -161,21 +168,23 @@ export function Sidebar({
         </Group>
       </nav>
 
-      <div className="mt-auto grid gap-3">
-        <p className="px-3 text-sm break-all text-sidebar-muted">
-          {user.name}
-          <br />
-          {user.email}
-        </p>
-        <Preferences />
-        <Button
-          variant="ghost"
-          className="justify-start px-3 text-sidebar-foreground hover:bg-sidebar-accent"
-          onClick={() => void signOut().then(() => window.location.assign('/sign-in'))}
-        >
-          <LogOut aria-hidden />
-          {t.auth.signOut}
-        </Button>
+      <div className="grid shrink-0 gap-2 border-t border-sidebar-border px-4 py-3">
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 px-3 text-sm text-sidebar-muted" title={user.email}>
+            <span className="block truncate">{user.name}</span>
+            <span className="block truncate">{user.email}</span>
+          </p>
+          <Button
+            variant="ghost"
+            className="shrink-0 px-0 text-sidebar-foreground hover:bg-sidebar-accent"
+            aria-label={t.auth.signOut}
+            title={t.auth.signOut}
+            onClick={() => void signOut().then(() => window.location.assign('/sign-in'))}
+          >
+            <LogOut aria-hidden />
+          </Button>
+        </div>
+        <Preferences compact />
       </div>
     </div>
   );

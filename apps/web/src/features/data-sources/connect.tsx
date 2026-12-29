@@ -1,5 +1,5 @@
 import { connectorType, modelSharing } from '@datapilot/contracts';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorText } from '@/components/ui/states';
 import { useI18n } from '@/i18n';
@@ -28,7 +28,11 @@ const settingsOf = ({ name, port, ca, ...rest }: Connection) => ({
  * Choose the database, enter and test its details, choose what a model may see, save. Nothing is
  * stored before the last button; the rest of the flow (schema, tables) works from the saved source.
  */
-export function ConnectSource({ onSaved, ...place }: Place & { onSaved: (id: string) => void }) {
+export function ConnectSource({
+  onSaved,
+  sample,
+  ...place
+}: Place & { onSaved: (id: string) => void; sample?: ReactNode }) {
   const { t } = useI18n();
   const words = t.dataSources;
   const [step, setStep] = useState<'type' | 'details' | 'sharing'>('type');
@@ -100,6 +104,7 @@ export function ConnectSource({ onSaved, ...place }: Place & { onSaved: (id: str
           ))}
         </fieldset>
         <Button type="submit">{words.form.next}</Button>
+        {sample}
       </form>
     );
   }

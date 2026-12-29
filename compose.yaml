@@ -102,6 +102,8 @@ services:
       <<: *app-env
       API_HOST: 0.0.0.0
       API_PORT: "3000"
+      # Written by docker/setup.sh with the sample settings. Empty: no sample is offered.
+      SAMPLE_DATA_SOURCE_URL: ${SAMPLE_DATA_SOURCE_URL:-}
       # Only the web server's x-forwarded-for is believed.
       TRUSTED_PROXIES: ${WEB_ADDRESS:-10.213.77.2}
     networks:

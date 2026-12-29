@@ -6,6 +6,16 @@ import { th } from '../i18n/th';
 
 export const SIZES = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 
+/** The account block stays on screen, however long the navigation is. */
+export async function signOutInView(page: Page) {
+  await page.setViewportSize(SIZES.desktop);
+  const button = page.locator('aside').getByRole('button', { name: en.auth.signOut });
+  const box = await button.boundingBox();
+  if (!box || box.y < 0 || box.y + box.height > SIZES.desktop.height) {
+    throw new Error(`Flow failed: Sign out is outside 1280x800: ${JSON.stringify(box)}`);
+  }
+}
+
 export function flowKit(shots: string) {
   const problems: string[] = [];
   let count = 0;

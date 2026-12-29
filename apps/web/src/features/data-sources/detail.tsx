@@ -9,6 +9,7 @@ import { useLoad } from '@/lib/use-load';
 import { AllowedTables } from './allowed-tables';
 import { listSources, type Place, sourceApi, syncOpen, type TestResult } from './api';
 import { StatusText } from './controls';
+import { exampleSql } from './example-sql';
 import { QueryBox } from './query-box';
 import { SyncHistory } from './sync-history';
 import { TableChooser } from './table-chooser';
@@ -52,7 +53,7 @@ export function SourceDetail(
   const [tested, setTested] = useState<TestResult>();
   const [choosing, setChoosing] = useState(false);
   const { data } = loaded;
-  usePoll(syncOpen(data?.managed?.syncs[0]), data, loaded.reload, props.pollMs);
+  usePoll(syncOpen(data?.managed?.syncs[0]), loaded.reload, props.pollMs);
 
   if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
   if (!data) return <Loading />;
@@ -169,7 +170,7 @@ export function SourceDetail(
         organizationId={props.organizationId}
         workspaceId={props.workspaceId}
         dataSourceId={props.dataSourceId}
-        example={first ? `SELECT * FROM ${first.schema}.${first.name}` : undefined}
+        example={first ? exampleSql(source.type, first) : undefined}
       />
 
       {managed ? <SyncHistory syncs={managed.syncs} schema={managed.schema} /> : null}

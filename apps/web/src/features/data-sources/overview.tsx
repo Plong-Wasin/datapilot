@@ -16,6 +16,8 @@ export function SourceList(
     /** Organization owners, who can connect as well as workspace admins. */
     owners: { name: string; email: string }[];
     connectLink: ReactNode;
+    /** The offer of the sample database, shown while there is no data source. */
+    sample?: ReactNode;
     sourceLink: (id: string, name: string) => ReactNode;
   },
 ) {
@@ -36,7 +38,16 @@ export function SourceList(
   else if (!loaded.data) body = <Loading />;
   else if (loaded.data.length === 0) {
     body = props.manage ? (
-      <Empty action={props.connectLink}>{words.emptyManage}</Empty>
+      <Empty
+        action={
+          <>
+            {props.connectLink}
+            {props.sample}
+          </>
+        }
+      >
+        {words.emptyManage}
+      </Empty>
     ) : (
       <Empty>
         {words.emptyOther}
