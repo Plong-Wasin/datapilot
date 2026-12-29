@@ -320,3 +320,44 @@ test('access is checked again when the worker runs it', async () => {
   );
   expect(await runDiscovery(gone.deps, made.id)).toBe('failed');
 });
+
+test('a discovery started in Thai proposes in Thai, by rule and by model', async () => {
+  const thai = {
+    tables: [{ schema: 'shop', name: 'orders', description: 'หนึ่งแถวต่อหนึ่งคำสั่งซื้อ' }],
+  };
+  const { world, source, deps, fake, queued, items } = await setup([reply(thai)]);
+  const queue = { enqueue: async (id: string) => void queued.push(id) };
+  const at = [world.people.analyst, world.workspaceId, source.id] as const;
+  const { id } = await requestDiscovery(deps, queue, ...at, 'th');
+  expect(await runDiscovery(deps, id)).toBe('succeeded');
+  const [done] = await listDiscoveries(deps, ...at);
+  expect(done?.progress.language).toBe('th');
+
+  expect(fake.calls[0]?.systemPrompts?.join()).toContain('in Thai');
+  const reasons: Record<string, string | null> = {};
+  for (const item of await items()) {
+    const found = await getKnowledge(world.db, world.people.admin, world.workspaceId, item.id);
+    reasons[item.title] = found.versions[0]?.reason ?? null;
+    expect(found.versions[0]?.body).toMatch(/\p{Script=Thai}/u);
+  }
+  // Names of tables and columns stay as they are.
+  expect(Object.keys(reasons).sort()).toEqual([
+    'shop.orders',
+    'shop.orders.customer_id → shop.customers.id',
+  ]);
+  expect(reasons['shop.orders.customer_id → shop.customers.id']).toContain(
+    '"shop.orders.customer_id"',
+  );
+  for (const reason of Object.values(reasons)) expect(reason).toMatch(/\p{Script=Thai}/u);
+});
+
+test('the list says who started a discovery, and whether that is the reader', async () => {
+  const { world, source, deps, start } = await setup('no model');
+  await start();
+  const at = [world.workspaceId, source.id] as const;
+  const [own] = await listDiscoveries(deps, world.people.analyst, ...at);
+  const [others] = await listDiscoveries(deps, world.people.admin, ...at);
+  expect(own).toMatchObject({ mine: true });
+  expect(others).toMatchObject({ mine: false, requestedByName: own?.requestedByName });
+  expect(others?.requestedByName).toBeTruthy();
+});

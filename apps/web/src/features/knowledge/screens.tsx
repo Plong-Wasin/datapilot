@@ -2,7 +2,9 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useOrganization } from '@/components/shell/organization-context';
 import { Button } from '@/components/ui/button';
+import { useI18n } from '@/i18n';
 import { knowledgeAccess, type Place } from './api';
+import { Discovery } from './discovery';
 import { KnowledgeEdit, KnowledgeNew } from './editor';
 import { KnowledgeItem } from './item';
 import { KnowledgeList } from './list';
@@ -12,12 +14,22 @@ import { ReviewQueue } from './review';
 const WORKSPACE = '/o/$organizationId/w/$workspaceId/knowledge';
 const ORGANIZATION = '/o/$organizationId/knowledge';
 
-function destination({ screen, place, itemId = '', versionId }: Target) {
+function destination({ screen, place, itemId = '', versionId, within }: Target) {
+  if (screen === 'models') {
+    return { to: '/o/$organizationId/w/$workspaceId/models', params: place } as never;
+  }
+  if (screen === 'tables') {
+    return {
+      to: '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup',
+      params: { ...place, dataSourceId: itemId },
+    } as never;
+  }
   const base = place.workspaceId ? WORKSPACE : ORGANIZATION;
   const path = {
     list: base,
     new: `${base}/new`,
     review: `${base}/review`,
+    discovery: `${WORKSPACE}/discovery`,
     item: `${base}/$itemId`,
     edit: `${base}/$itemId/edit`,
   }[screen];
@@ -26,7 +38,9 @@ function destination({ screen, place, itemId = '', versionId }: Target) {
       ? { item: itemId || undefined }
       : screen === 'edit'
         ? { from: versionId }
-        : {};
+        : screen === 'item' && within
+          ? { within }
+          : {};
   // The router's types want each path spelled out; these are built from its own.
   return { to: path, params: { ...place, itemId }, search } as never;
 }
@@ -63,16 +77,29 @@ function useKnowledge() {
   };
 }
 
+/** A discovery looks through a workspace's data source, so the organization's screens have none. */
+function useDiscoveryLink({ place, nav, access }: ReturnType<typeof useKnowledge>) {
+  const { t } = useI18n();
+  return place.workspaceId && access.write
+    ? nav.link({ screen: 'discovery', place }, t.knowledge.discovery.open, 'outline')
+    : undefined;
+}
+
 export function ListScreen() {
-  return <KnowledgeList {...useKnowledge()} />;
+  const knowledge = useKnowledge();
+  return <KnowledgeList {...knowledge} discovery={useDiscoveryLink(knowledge)} />;
+}
+
+export function DiscoveryScreen() {
+  return <Discovery {...useKnowledge()} />;
 }
 
 export function NewScreen() {
   return <KnowledgeNew {...useKnowledge()} />;
 }
 
-export function ItemScreen({ itemId }: { itemId: string }) {
-  return <KnowledgeItem key={itemId} itemId={itemId} {...useKnowledge()} />;
+export function ItemScreen({ itemId, within }: { itemId: string; within?: string }) {
+  return <KnowledgeItem key={itemId} itemId={itemId} within={within} {...useKnowledge()} />;
 }
 
 export function EditScreen({ itemId, versionId }: { itemId: string; versionId?: string }) {
@@ -80,5 +107,6 @@ export function EditScreen({ itemId, versionId }: { itemId: string; versionId?: 
 }
 
 export function ReviewScreen({ selected }: { selected?: string }) {
-  return <ReviewQueue selected={selected} {...useKnowledge()} />;
+  const knowledge = useKnowledge();
+  return <ReviewQueue selected={selected} {...knowledge} discovery={useDiscoveryLink(knowledge)} />;
 }

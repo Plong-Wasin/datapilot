@@ -1,6 +1,7 @@
 // What a model is asked during a discovery, and what of its answer is kept.
 import { ModelError, type ModelErrorCode } from '@datapilot/ai';
 import type { SchemaObject } from '@datapilot/connectors';
+import type { DiscoveryLanguage } from '@datapilot/contracts';
 import { chat, EventType } from '@tanstack/ai';
 import { z } from 'zod';
 import type { RunModel } from '../agent-runs/execute.ts';
@@ -14,6 +15,11 @@ Describe only tables and columns whose "comment" is null. Say what the names sup
 Also propose business terms these tables speak about, naming the tables as "schema.name".
 Reply with JSON only, in this shape:
 {"tables":[{"schema":"","name":"","description":"","columns":[{"name":"","description":""}]}],"terms":[{"title":"","description":"","tables":["schema.name"]}]}`;
+
+const LANGUAGE: Record<DiscoveryLanguage, string> = {
+  en: 'Write every description and term title in English. Keep names of tables and columns as they are.',
+  th: 'Write every description and term title in Thai. Keep names of tables and columns as they are.',
+};
 
 /** The schema only: no row value, and no estimate made from rows. */
 const describe = (tables: SchemaObject[]) =>
@@ -34,6 +40,7 @@ const describe = (tables: SchemaObject[]) =>
 export async function askModel(
   model: RunModel,
   tables: SchemaObject[],
+  language: DiscoveryLanguage,
   abort: AbortController,
   onUsage: (input: number, output: number) => Promise<void>,
 ): Promise<string> {
@@ -41,7 +48,7 @@ export async function askModel(
   for await (const event of chat({
     adapter: model.adapter,
     threadId: crypto.randomUUID(),
-    systemPrompts: [SYSTEM],
+    systemPrompts: [SYSTEM, LANGUAGE[language]],
     messages: [{ role: 'user', content: describe(tables) }],
     abortController: abort,
     // Errors are stored with the discovery; the library's own logging could repeat provider text.

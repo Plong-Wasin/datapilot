@@ -2,9 +2,12 @@ import type { ReactNode } from 'react';
 import type { Place } from './api';
 
 export type Target = {
-  screen: 'list' | 'new' | 'item' | 'edit' | 'review';
+  /** `tables` is a data source's table chooser, with its id as `itemId`. */
+  screen: 'list' | 'new' | 'item' | 'edit' | 'review' | 'discovery' | 'tables' | 'models';
   place: Place;
   itemId?: string;
+  /** For `item` of the organization, the workspace it is read from. */
+  within?: string;
   /** For `edit`, the version to start from. */
   versionId?: string;
 };

@@ -9,6 +9,7 @@ import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
 import { type Access, currentVersion, getItem, itemApi, type Place, type Version } from './api';
 import { ContentView } from './content-view';
+import { Disagreements } from './disagreements';
 import { History } from './history';
 import type { Nav } from './nav';
 import { Flag, useTrust, useWhere } from './parts';
@@ -18,11 +19,14 @@ export function KnowledgeItem({
   itemId,
   access,
   nav,
+  within,
 }: {
   place: Place;
   itemId: string;
   access: Access;
   nav: Nav;
+  /** For an item of the organization, the workspace whose conflicts and overrides to tell. */
+  within?: string;
 }) {
   const { t } = useI18n();
   const k = t.knowledge;
@@ -38,6 +42,7 @@ export function KnowledgeItem({
   if (!item || !current) return <Loading />;
 
   const api = itemApi(place, itemId);
+  const workspaceId = place.workspaceId ?? within;
   const act = (action: () => Promise<unknown>) =>
     run(async () => {
       await action();
@@ -73,6 +78,15 @@ export function KnowledgeItem({
         </p>
         {item.hidden ? <Flag>{k.hidden}</Flag> : null}
         {item.needsReview ? <Flag>{k.needsReview}</Flag> : null}
+        {workspaceId ? (
+          <Disagreements
+            place={{ organizationId: place.organizationId, workspaceId }}
+            access={access}
+            nav={nav}
+            itemId={itemId}
+            revision={`${item.approvedVersionId}${item.state}`}
+          />
+        ) : null}
         <ContentView version={current} />
         {waiting && active ? (
           <Notice>

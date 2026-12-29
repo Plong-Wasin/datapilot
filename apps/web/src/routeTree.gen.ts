@@ -33,6 +33,7 @@ import { Route as OOrganizationIdWWorkspaceIdConversationsConversationIdRouteImp
 import { Route as OOrganizationIdWWorkspaceIdDataSourcesIndexRouteImport } from './routes/o/$organizationId/w/$workspaceId/data-sources/index'
 import { Route as OOrganizationIdWWorkspaceIdDataSourcesNewRouteImport } from './routes/o/$organizationId/w/$workspaceId/data-sources/new'
 import { Route as OOrganizationIdWWorkspaceIdKnowledgeIndexRouteImport } from './routes/o/$organizationId/w/$workspaceId/knowledge/index'
+import { Route as OOrganizationIdWWorkspaceIdKnowledgeDiscoveryRouteImport } from './routes/o/$organizationId/w/$workspaceId/knowledge/discovery'
 import { Route as OOrganizationIdWWorkspaceIdKnowledgeNewRouteImport } from './routes/o/$organizationId/w/$workspaceId/knowledge/new'
 import { Route as OOrganizationIdWWorkspaceIdKnowledgeReviewRouteImport } from './routes/o/$organizationId/w/$workspaceId/knowledge/review'
 import { Route as OOrganizationIdWWorkspaceIdModelsIndexRouteImport } from './routes/o/$organizationId/w/$workspaceId/models/index'
@@ -177,6 +178,12 @@ const OOrganizationIdWWorkspaceIdKnowledgeIndexRoute =
     path: '/w/$workspaceId/knowledge/',
     getParentRoute: () => OOrganizationIdRouteRoute,
   } as any)
+const OOrganizationIdWWorkspaceIdKnowledgeDiscoveryRoute =
+  OOrganizationIdWWorkspaceIdKnowledgeDiscoveryRouteImport.update({
+    id: '/w/$workspaceId/knowledge/discovery',
+    path: '/w/$workspaceId/knowledge/discovery',
+    getParentRoute: () => OOrganizationIdRouteRoute,
+  } as any)
 const OOrganizationIdWWorkspaceIdKnowledgeNewRoute =
   OOrganizationIdWWorkspaceIdKnowledgeNewRouteImport.update({
     id: '/w/$workspaceId/knowledge/new',
@@ -248,6 +255,7 @@ export interface FileRoutesByFullPath {
   '/o/$organizationId/w/$workspaceId/': typeof OOrganizationIdWWorkspaceIdIndexRoute
   '/o/$organizationId/w/$workspaceId/conversations/$conversationId': typeof OOrganizationIdWWorkspaceIdConversationsConversationIdRoute
   '/o/$organizationId/w/$workspaceId/data-sources/new': typeof OOrganizationIdWWorkspaceIdDataSourcesNewRoute
+  '/o/$organizationId/w/$workspaceId/knowledge/discovery': typeof OOrganizationIdWWorkspaceIdKnowledgeDiscoveryRoute
   '/o/$organizationId/w/$workspaceId/knowledge/new': typeof OOrganizationIdWWorkspaceIdKnowledgeNewRoute
   '/o/$organizationId/w/$workspaceId/knowledge/review': typeof OOrganizationIdWWorkspaceIdKnowledgeReviewRoute
   '/o/$organizationId/w/$workspaceId/conversations/': typeof OOrganizationIdWWorkspaceIdConversationsIndexRoute
@@ -280,6 +288,7 @@ export interface FileRoutesByTo {
   '/o/$organizationId/w/$workspaceId': typeof OOrganizationIdWWorkspaceIdIndexRoute
   '/o/$organizationId/w/$workspaceId/conversations/$conversationId': typeof OOrganizationIdWWorkspaceIdConversationsConversationIdRoute
   '/o/$organizationId/w/$workspaceId/data-sources/new': typeof OOrganizationIdWWorkspaceIdDataSourcesNewRoute
+  '/o/$organizationId/w/$workspaceId/knowledge/discovery': typeof OOrganizationIdWWorkspaceIdKnowledgeDiscoveryRoute
   '/o/$organizationId/w/$workspaceId/knowledge/new': typeof OOrganizationIdWWorkspaceIdKnowledgeNewRoute
   '/o/$organizationId/w/$workspaceId/knowledge/review': typeof OOrganizationIdWWorkspaceIdKnowledgeReviewRoute
   '/o/$organizationId/w/$workspaceId/conversations': typeof OOrganizationIdWWorkspaceIdConversationsIndexRoute
@@ -315,6 +324,7 @@ export interface FileRoutesById {
   '/o/$organizationId/w/$workspaceId/': typeof OOrganizationIdWWorkspaceIdIndexRoute
   '/o/$organizationId/w/$workspaceId/conversations/$conversationId': typeof OOrganizationIdWWorkspaceIdConversationsConversationIdRoute
   '/o/$organizationId/w/$workspaceId/data-sources/new': typeof OOrganizationIdWWorkspaceIdDataSourcesNewRoute
+  '/o/$organizationId/w/$workspaceId/knowledge/discovery': typeof OOrganizationIdWWorkspaceIdKnowledgeDiscoveryRoute
   '/o/$organizationId/w/$workspaceId/knowledge/new': typeof OOrganizationIdWWorkspaceIdKnowledgeNewRoute
   '/o/$organizationId/w/$workspaceId/knowledge/review': typeof OOrganizationIdWWorkspaceIdKnowledgeReviewRoute
   '/o/$organizationId/w/$workspaceId/conversations/': typeof OOrganizationIdWWorkspaceIdConversationsIndexRoute
@@ -351,6 +361,7 @@ export interface FileRouteTypes {
     | '/o/$organizationId/w/$workspaceId/'
     | '/o/$organizationId/w/$workspaceId/conversations/$conversationId'
     | '/o/$organizationId/w/$workspaceId/data-sources/new'
+    | '/o/$organizationId/w/$workspaceId/knowledge/discovery'
     | '/o/$organizationId/w/$workspaceId/knowledge/new'
     | '/o/$organizationId/w/$workspaceId/knowledge/review'
     | '/o/$organizationId/w/$workspaceId/conversations/'
@@ -383,6 +394,7 @@ export interface FileRouteTypes {
     | '/o/$organizationId/w/$workspaceId'
     | '/o/$organizationId/w/$workspaceId/conversations/$conversationId'
     | '/o/$organizationId/w/$workspaceId/data-sources/new'
+    | '/o/$organizationId/w/$workspaceId/knowledge/discovery'
     | '/o/$organizationId/w/$workspaceId/knowledge/new'
     | '/o/$organizationId/w/$workspaceId/knowledge/review'
     | '/o/$organizationId/w/$workspaceId/conversations'
@@ -417,6 +429,7 @@ export interface FileRouteTypes {
     | '/o/$organizationId/w/$workspaceId/'
     | '/o/$organizationId/w/$workspaceId/conversations/$conversationId'
     | '/o/$organizationId/w/$workspaceId/data-sources/new'
+    | '/o/$organizationId/w/$workspaceId/knowledge/discovery'
     | '/o/$organizationId/w/$workspaceId/knowledge/new'
     | '/o/$organizationId/w/$workspaceId/knowledge/review'
     | '/o/$organizationId/w/$workspaceId/conversations/'
@@ -609,6 +622,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OOrganizationIdWWorkspaceIdKnowledgeIndexRouteImport
       parentRoute: typeof OOrganizationIdRouteRoute
     }
+    '/o/$organizationId/w/$workspaceId/knowledge/discovery': {
+      id: '/o/$organizationId/w/$workspaceId/knowledge/discovery'
+      path: '/w/$workspaceId/knowledge/discovery'
+      fullPath: '/o/$organizationId/w/$workspaceId/knowledge/discovery'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdKnowledgeDiscoveryRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
     '/o/$organizationId/w/$workspaceId/knowledge/new': {
       id: '/o/$organizationId/w/$workspaceId/knowledge/new'
       path: '/w/$workspaceId/knowledge/new'
@@ -701,6 +721,7 @@ interface OOrganizationIdRouteRouteChildren {
   OOrganizationIdKnowledgeItemIdIndexRoute: typeof OOrganizationIdKnowledgeItemIdIndexRoute
   OOrganizationIdWWorkspaceIdIndexRoute: typeof OOrganizationIdWWorkspaceIdIndexRoute
   OOrganizationIdWWorkspaceIdDataSourcesNewRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesNewRoute
+  OOrganizationIdWWorkspaceIdKnowledgeDiscoveryRoute: typeof OOrganizationIdWWorkspaceIdKnowledgeDiscoveryRoute
   OOrganizationIdWWorkspaceIdKnowledgeNewRoute: typeof OOrganizationIdWWorkspaceIdKnowledgeNewRoute
   OOrganizationIdWWorkspaceIdKnowledgeReviewRoute: typeof OOrganizationIdWWorkspaceIdKnowledgeReviewRoute
   OOrganizationIdWWorkspaceIdDataSourcesIndexRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesIndexRoute
@@ -734,6 +755,8 @@ const OOrganizationIdRouteRouteChildren: OOrganizationIdRouteRouteChildren = {
   OOrganizationIdWWorkspaceIdIndexRoute: OOrganizationIdWWorkspaceIdIndexRoute,
   OOrganizationIdWWorkspaceIdDataSourcesNewRoute:
     OOrganizationIdWWorkspaceIdDataSourcesNewRoute,
+  OOrganizationIdWWorkspaceIdKnowledgeDiscoveryRoute:
+    OOrganizationIdWWorkspaceIdKnowledgeDiscoveryRoute,
   OOrganizationIdWWorkspaceIdKnowledgeNewRoute:
     OOrganizationIdWWorkspaceIdKnowledgeNewRoute,
   OOrganizationIdWWorkspaceIdKnowledgeReviewRoute:

@@ -1,3 +1,4 @@
+import { discoveryStartInput } from '@datapilot/contracts';
 import {
   cancelDiscovery,
   type DiscoveryDeps,
@@ -35,14 +36,18 @@ export function knowledgeDiscoveryRoutes(deps: DiscoveryRouteDeps) {
         params.dataSourceId,
       ),
     )
-    .post('/', async ({ actorFor, params }) =>
-      requestDiscovery(
-        discovery,
-        deps.discoveryQueue,
-        await actorFor(params.organizationId),
-        params.workspaceId,
-        params.dataSourceId,
-      ),
+    .post(
+      '/',
+      async ({ actorFor, params, body }) =>
+        requestDiscovery(
+          discovery,
+          deps.discoveryQueue,
+          await actorFor(params.organizationId),
+          params.workspaceId,
+          params.dataSourceId,
+          body.language,
+        ),
+      { body: discoveryStartInput },
     )
     .get('/estimate', async ({ actorFor, params }) =>
       estimateDiscovery(
