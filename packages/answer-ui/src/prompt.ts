@@ -31,7 +31,7 @@ Components (arguments in this order, a trailing ? may be left out):
 - DataTable(resultId, columns?, title?, labels?): columns is a list, null shows all; labels name the columns shown, in order
 - InsightCard(title, markdown, resultIds): a finding and the results it rests on
 - SqlPreview(resultId): the SQL that produced a result
-- KnowledgeCard(knowledgeId): a definition you used
+- KnowledgeCard(versionId): a definition you used, by the versionId you read
 
 Example, where RESULT_ID stands for a real result id:
 ${ANSWER_UI_EXAMPLE}`;

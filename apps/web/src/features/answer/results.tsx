@@ -20,8 +20,15 @@ export interface AnswerSources {
   onRunAgain?: () => void;
   /** The zone that times with a zone are read in: the one the run counted in. UTC without it. */
   timeZone?: string;
-  /** Titles of the knowledge items the run used. */
-  knowledge?: ReadonlyMap<string, string>;
+  /** A knowledge version the answer cites. Access is checked again, as for results. */
+  loadKnowledge?: (versionId: string) => Promise<KnowledgeVersion>;
+}
+
+export interface KnowledgeVersion {
+  title: string;
+  approvedAt: string | null;
+  /** False once another version is in use or the item was deprecated. */
+  current: boolean;
 }
 
 export type ResultState =
@@ -169,4 +176,24 @@ export function WithResult({
       ) : null}
     </div>
   );
+}
+
+/** `missing` when the reader cannot see the version, or nothing here can load it. */
+export function useKnowledge(versionId: string): KnowledgeVersion | 'loading' | 'missing' {
+  const load = useRef(useSources().sources.loadKnowledge);
+  const [state, setState] = useState<{ id: string; found: KnowledgeVersion | 'missing' }>();
+
+  useEffect(() => {
+    let live = true;
+    const show = (found: KnowledgeVersion | 'missing') =>
+      live && setState({ id: versionId, found });
+    if (load.current) {
+      load.current(versionId).then(show, () => show('missing'));
+    } else show('missing');
+    return () => {
+      live = false;
+    };
+  }, [versionId]);
+
+  return state?.id === versionId ? state.found : 'loading';
 }

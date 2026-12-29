@@ -16,6 +16,11 @@ const refuse = (refusals: Pick<Refusal, 'message'>[]) =>
     `The answer was not accepted: ${refusals.map((each) => each.message).join('; ')}. Correct it and call the tool again.`,
   );
 
+const citesKnowledge = (element: Element): boolean =>
+  element.typeName === 'KnowledgeCard' ||
+  (Array.isArray(element.props.children) &&
+    element.props.children.filter(isElement).some(citesKnowledge));
+
 function citedIds(element: Element, found: Set<string>): Set<string> {
   const { resultId, baseResultId, resultIds, children } = element.props;
   for (const id of [resultId, baseResultId, ...(Array.isArray(resultIds) ? resultIds : [])]) {
@@ -27,15 +32,19 @@ function citedIds(element: Element, found: Set<string>): Set<string> {
   return found;
 }
 
-/** Throws unless the program is valid and every result it cites can be read now. */
+/**
+ * Throws unless the program is valid, cites a result or a definition the run used, and every
+ * result it cites can be read now.
+ */
 export async function checkAnswer(
   program: string,
   read: (resultId: string) => Promise<CitedResult | undefined>,
+  knowledgeVersionIds: ReadonlySet<string>,
 ): Promise<void> {
   const shape = validateProgram(program);
   if (!shape.ok) throw refuse(shape.refusals);
   const ids = citedIds(shape.root, new Set());
-  if (ids.size === 0) {
+  if (ids.size === 0 && !citesKnowledge(shape.root)) {
     throw refuse([
       {
         message:
@@ -48,7 +57,7 @@ export async function checkAnswer(
     const found = await read(id);
     if (found) results.set(id, found);
   }
-  const checked = validateProgram(program, { results, knowledgeIds: new Set() });
+  const checked = validateProgram(program, { results, knowledgeVersionIds });
   if (!checked.ok) throw refuse(checked.refusals);
 }
 

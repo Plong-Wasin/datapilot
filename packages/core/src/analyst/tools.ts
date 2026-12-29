@@ -16,9 +16,10 @@ import {
 import { AppError } from '../errors.ts';
 import { executeQuery, readResult } from '../query-execution/index.ts';
 import { checkAnswer, textProgram } from './answer.ts';
+import { knowledgeTools } from './knowledge.ts';
+import { TOOL_VERSION, tool, words } from './tool.ts';
 
-/** The version of the tool contracts: of their inputs and of what they return. */
-export const TOOL_VERSION = 1;
+export { TOOL_VERSION } from './tool.ts';
 
 /** Queries of one run that may be refused or fail before it has to stop trying. */
 export const MAX_FAILED_QUERIES = 4;
@@ -40,30 +41,8 @@ const NO_TABLE_READ = new AppError(
 
 const tableName = z.object({ schema: z.string(), name: z.string() });
 
-function tool<Input extends z.ZodType>(definition: {
-  name: string;
-  description: string;
-  inputSchema: Input;
-  run: (input: z.infer<Input>, context: ToolContext) => Promise<object>;
-  remember?: (output: object) => object;
-}): RunTool {
-  return {
-    ...definition,
-    run: async (input, context) => ({
-      v: TOOL_VERSION,
-      ...(await definition.run(definition.inputSchema.parse(input), context)),
-    }),
-  };
-}
-
 /** Schema text is read anew each time: a table may no longer be allowed (D4). */
 const forgetSchema = () => ({ v: TOOL_VERSION, omitted: 'Call again to read the current schema.' });
-
-/** Lower-case words of a question, Thai ones included. */
-const words = (text: string) =>
-  [...new Intl.Segmenter('th', { granularity: 'word' }).segment(text.toLowerCase())]
-    .filter((part) => part.isWordLike)
-    .map((part) => part.segment);
 
 function relevance(table: SchemaObject, terms: string[]): number {
   const text = [
@@ -131,6 +110,10 @@ export function analystTools(data: DataDeps): RunTool[] {
   }
 
   return [
+    ...knowledgeTools(data, async (context, resultId) => {
+      const found = await readOwn(context, resultId, { offset: 0, limit: 0 });
+      return found.executionId;
+    }),
     tool({
       name: 'search_schema',
       description:
@@ -331,16 +314,24 @@ export function analystTools(data: DataDeps): RunTool[] {
       }),
       run: async ({ program, limit }, context) => {
         if (program && !limit) {
-          await checkAnswer(program, async (resultId) => {
-            try {
-              const found = await readOwn(context, resultId, { offset: 0, limit: 0 });
-              if (found.tables.length === 0) throw NO_TABLE_READ;
-              return { columns: found.columns, rowCount: found.totalRows };
-            } catch (error) {
-              if (error instanceof AppError && error !== NO_TABLE_READ) return undefined;
-              throw error;
-            }
-          });
+          const [used] = await db
+            .select({ versions: agentRuns.knowledgeVersionIds })
+            .from(agentRuns)
+            .where(eq(agentRuns.id, context.runId));
+          await checkAnswer(
+            program,
+            async (resultId) => {
+              try {
+                const found = await readOwn(context, resultId, { offset: 0, limit: 0 });
+                if (found.tables.length === 0) throw NO_TABLE_READ;
+                return { columns: found.columns, rowCount: found.totalRows };
+              } catch (error) {
+                if (error instanceof AppError && error !== NO_TABLE_READ) return undefined;
+                throw error;
+              }
+            },
+            new Set(used?.versions),
+          );
           context.conclude(program);
         } else if (limit && !program) {
           context.conclude(textProgram(limit));

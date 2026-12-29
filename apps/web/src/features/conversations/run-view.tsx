@@ -13,6 +13,7 @@ import { useLoad } from '@/lib/use-load';
 import {
   getConversationSetup,
   listRunQueries,
+  loadKnowledge,
   loadResult,
   type Place,
   type Run,
@@ -258,6 +259,7 @@ function Completed({
         text=""
         resultIds={queries.flatMap((query) => (query.resultId ? [query.resultId] : []))}
         loadResult={(resultId) => loadResult(place, resultId)}
+        loadKnowledge={(versionId) => loadKnowledge(place, versionId)}
         onRunAgain={onAskAgain}
         // As it was counted: a later change of the workspace's zone moves no answer.
         timeZone={run.timeZone}

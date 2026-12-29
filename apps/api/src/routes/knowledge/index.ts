@@ -12,6 +12,7 @@ import {
   deleteKnowledge,
   deprecateKnowledge,
   getKnowledge,
+  getKnowledgeVersion,
   listKnowledge,
   reactivateKnowledge,
   rejectKnowledgeVersion,
@@ -113,7 +114,17 @@ function scoped(deps: DataRouteDeps, prefix: string) {
 type VersionParams = Params & { itemId: string; versionId: string };
 
 export function knowledgeRoutes(deps: DataRouteDeps) {
+  const { db } = deps;
   return new Elysia()
+    .use(session(deps))
+    .get(
+      '/api/organizations/:organizationId/workspaces/:workspaceId/knowledge/versions/:versionId',
+      async ({ actorFor, params }) => {
+        const { organizationId, workspaceId, versionId } = params;
+        const actor = await actorFor(organizationId);
+        return getKnowledgeVersion(db, actor, workspaceId, versionId);
+      },
+    )
     .use(scoped(deps, '/api/organizations/:organizationId/knowledge'))
     .use(scoped(deps, '/api/organizations/:organizationId/workspaces/:workspaceId/knowledge'));
 }
