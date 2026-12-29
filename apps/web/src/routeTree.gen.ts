@@ -10,33 +10,175 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as SignUpRouteImport } from './routes/sign-up'
+import { Route as InvitationsAcceptRouteImport } from './routes/invitations/accept'
+import { Route as OOrganizationIdRouteRouteImport } from './routes/o/$organizationId/route'
+import { Route as OrganizationsNewRouteImport } from './routes/organizations/new'
+import { Route as OOrganizationIdIndexRouteImport } from './routes/o/$organizationId/index'
+import { Route as OOrganizationIdMembersRouteImport } from './routes/o/$organizationId/members'
+import { Route as OOrganizationIdSettingsRouteImport } from './routes/o/$organizationId/settings'
+import { Route as OOrganizationIdWWorkspaceIdIndexRouteImport } from './routes/o/$organizationId/w/$workspaceId/index'
+import { Route as OOrganizationIdWWorkspaceIdMembersRouteImport } from './routes/o/$organizationId/w/$workspaceId/members'
+import { Route as OOrganizationIdWWorkspaceIdSettingsRouteImport } from './routes/o/$organizationId/w/$workspaceId/settings'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignUpRoute = SignUpRouteImport.update({
+  id: '/sign-up',
+  path: '/sign-up',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InvitationsAcceptRoute = InvitationsAcceptRouteImport.update({
+  id: '/invitations/accept',
+  path: '/invitations/accept',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OOrganizationIdRouteRoute = OOrganizationIdRouteRouteImport.update({
+  id: '/o/$organizationId',
+  path: '/o/$organizationId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrganizationsNewRoute = OrganizationsNewRouteImport.update({
+  id: '/organizations/new',
+  path: '/organizations/new',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OOrganizationIdIndexRoute = OOrganizationIdIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => OOrganizationIdRouteRoute,
+} as any)
+const OOrganizationIdMembersRoute = OOrganizationIdMembersRouteImport.update({
+  id: '/members',
+  path: '/members',
+  getParentRoute: () => OOrganizationIdRouteRoute,
+} as any)
+const OOrganizationIdSettingsRoute = OOrganizationIdSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => OOrganizationIdRouteRoute,
+} as any)
+const OOrganizationIdWWorkspaceIdIndexRoute =
+  OOrganizationIdWWorkspaceIdIndexRouteImport.update({
+    id: '/w/$workspaceId/',
+    path: '/w/$workspaceId/',
+    getParentRoute: () => OOrganizationIdRouteRoute,
+  } as any)
+const OOrganizationIdWWorkspaceIdMembersRoute =
+  OOrganizationIdWWorkspaceIdMembersRouteImport.update({
+    id: '/w/$workspaceId/members',
+    path: '/w/$workspaceId/members',
+    getParentRoute: () => OOrganizationIdRouteRoute,
+  } as any)
+const OOrganizationIdWWorkspaceIdSettingsRoute =
+  OOrganizationIdWWorkspaceIdSettingsRouteImport.update({
+    id: '/w/$workspaceId/settings',
+    path: '/w/$workspaceId/settings',
+    getParentRoute: () => OOrganizationIdRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/sign-in': typeof SignInRoute
+  '/sign-up': typeof SignUpRoute
+  '/o/$organizationId': typeof OOrganizationIdRouteRouteWithChildren
+  '/invitations/accept': typeof InvitationsAcceptRoute
+  '/organizations/new': typeof OrganizationsNewRoute
+  '/o/$organizationId/members': typeof OOrganizationIdMembersRoute
+  '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId/': typeof OOrganizationIdIndexRoute
+  '/o/$organizationId/w/$workspaceId/members': typeof OOrganizationIdWWorkspaceIdMembersRoute
+  '/o/$organizationId/w/$workspaceId/settings': typeof OOrganizationIdWWorkspaceIdSettingsRoute
+  '/o/$organizationId/w/$workspaceId/': typeof OOrganizationIdWWorkspaceIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/sign-in': typeof SignInRoute
+  '/sign-up': typeof SignUpRoute
+  '/invitations/accept': typeof InvitationsAcceptRoute
+  '/organizations/new': typeof OrganizationsNewRoute
+  '/o/$organizationId/members': typeof OOrganizationIdMembersRoute
+  '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId': typeof OOrganizationIdIndexRoute
+  '/o/$organizationId/w/$workspaceId/members': typeof OOrganizationIdWWorkspaceIdMembersRoute
+  '/o/$organizationId/w/$workspaceId/settings': typeof OOrganizationIdWWorkspaceIdSettingsRoute
+  '/o/$organizationId/w/$workspaceId': typeof OOrganizationIdWWorkspaceIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/sign-in': typeof SignInRoute
+  '/sign-up': typeof SignUpRoute
+  '/o/$organizationId': typeof OOrganizationIdRouteRouteWithChildren
+  '/invitations/accept': typeof InvitationsAcceptRoute
+  '/organizations/new': typeof OrganizationsNewRoute
+  '/o/$organizationId/members': typeof OOrganizationIdMembersRoute
+  '/o/$organizationId/settings': typeof OOrganizationIdSettingsRoute
+  '/o/$organizationId/': typeof OOrganizationIdIndexRoute
+  '/o/$organizationId/w/$workspaceId/members': typeof OOrganizationIdWWorkspaceIdMembersRoute
+  '/o/$organizationId/w/$workspaceId/settings': typeof OOrganizationIdWWorkspaceIdSettingsRoute
+  '/o/$organizationId/w/$workspaceId/': typeof OOrganizationIdWWorkspaceIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/sign-in'
+    | '/sign-up'
+    | '/o/$organizationId'
+    | '/invitations/accept'
+    | '/organizations/new'
+    | '/o/$organizationId/members'
+    | '/o/$organizationId/settings'
+    | '/o/$organizationId/'
+    | '/o/$organizationId/w/$workspaceId/members'
+    | '/o/$organizationId/w/$workspaceId/settings'
+    | '/o/$organizationId/w/$workspaceId/'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/sign-in'
+    | '/sign-up'
+    | '/invitations/accept'
+    | '/organizations/new'
+    | '/o/$organizationId/members'
+    | '/o/$organizationId/settings'
+    | '/o/$organizationId'
+    | '/o/$organizationId/w/$workspaceId/members'
+    | '/o/$organizationId/w/$workspaceId/settings'
+    | '/o/$organizationId/w/$workspaceId'
+  id:
+    | '__root__'
+    | '/'
+    | '/sign-in'
+    | '/sign-up'
+    | '/o/$organizationId'
+    | '/invitations/accept'
+    | '/organizations/new'
+    | '/o/$organizationId/members'
+    | '/o/$organizationId/settings'
+    | '/o/$organizationId/'
+    | '/o/$organizationId/w/$workspaceId/members'
+    | '/o/$organizationId/w/$workspaceId/settings'
+    | '/o/$organizationId/w/$workspaceId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SignInRoute: typeof SignInRoute
+  SignUpRoute: typeof SignUpRoute
+  OOrganizationIdRouteRoute: typeof OOrganizationIdRouteRouteWithChildren
+  InvitationsAcceptRoute: typeof InvitationsAcceptRoute
+  OrganizationsNewRoute: typeof OrganizationsNewRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +190,116 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-up': {
+      id: '/sign-up'
+      path: '/sign-up'
+      fullPath: '/sign-up'
+      preLoaderRoute: typeof SignUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invitations/accept': {
+      id: '/invitations/accept'
+      path: '/invitations/accept'
+      fullPath: '/invitations/accept'
+      preLoaderRoute: typeof InvitationsAcceptRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/o/$organizationId': {
+      id: '/o/$organizationId'
+      path: '/o/$organizationId'
+      fullPath: '/o/$organizationId'
+      preLoaderRoute: typeof OOrganizationIdRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/organizations/new': {
+      id: '/organizations/new'
+      path: '/organizations/new'
+      fullPath: '/organizations/new'
+      preLoaderRoute: typeof OrganizationsNewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/o/$organizationId/': {
+      id: '/o/$organizationId/'
+      path: '/'
+      fullPath: '/o/$organizationId/'
+      preLoaderRoute: typeof OOrganizationIdIndexRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
+    '/o/$organizationId/members': {
+      id: '/o/$organizationId/members'
+      path: '/members'
+      fullPath: '/o/$organizationId/members'
+      preLoaderRoute: typeof OOrganizationIdMembersRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
+    '/o/$organizationId/settings': {
+      id: '/o/$organizationId/settings'
+      path: '/settings'
+      fullPath: '/o/$organizationId/settings'
+      preLoaderRoute: typeof OOrganizationIdSettingsRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
+    '/o/$organizationId/w/$workspaceId/': {
+      id: '/o/$organizationId/w/$workspaceId/'
+      path: '/w/$workspaceId'
+      fullPath: '/o/$organizationId/w/$workspaceId/'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdIndexRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
+    '/o/$organizationId/w/$workspaceId/members': {
+      id: '/o/$organizationId/w/$workspaceId/members'
+      path: '/w/$workspaceId/members'
+      fullPath: '/o/$organizationId/w/$workspaceId/members'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdMembersRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
+    '/o/$organizationId/w/$workspaceId/settings': {
+      id: '/o/$organizationId/w/$workspaceId/settings'
+      path: '/w/$workspaceId/settings'
+      fullPath: '/o/$organizationId/w/$workspaceId/settings'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdSettingsRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
   }
 }
 
+interface OOrganizationIdRouteRouteChildren {
+  OOrganizationIdMembersRoute: typeof OOrganizationIdMembersRoute
+  OOrganizationIdSettingsRoute: typeof OOrganizationIdSettingsRoute
+  OOrganizationIdIndexRoute: typeof OOrganizationIdIndexRoute
+  OOrganizationIdWWorkspaceIdMembersRoute: typeof OOrganizationIdWWorkspaceIdMembersRoute
+  OOrganizationIdWWorkspaceIdSettingsRoute: typeof OOrganizationIdWWorkspaceIdSettingsRoute
+  OOrganizationIdWWorkspaceIdIndexRoute: typeof OOrganizationIdWWorkspaceIdIndexRoute
+}
+
+const OOrganizationIdRouteRouteChildren: OOrganizationIdRouteRouteChildren = {
+  OOrganizationIdMembersRoute: OOrganizationIdMembersRoute,
+  OOrganizationIdSettingsRoute: OOrganizationIdSettingsRoute,
+  OOrganizationIdIndexRoute: OOrganizationIdIndexRoute,
+  OOrganizationIdWWorkspaceIdMembersRoute:
+    OOrganizationIdWWorkspaceIdMembersRoute,
+  OOrganizationIdWWorkspaceIdSettingsRoute:
+    OOrganizationIdWWorkspaceIdSettingsRoute,
+  OOrganizationIdWWorkspaceIdIndexRoute: OOrganizationIdWWorkspaceIdIndexRoute,
+}
+
+const OOrganizationIdRouteRouteWithChildren =
+  OOrganizationIdRouteRoute._addFileChildren(OOrganizationIdRouteRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SignInRoute: SignInRoute,
+  SignUpRoute: SignUpRoute,
+  OOrganizationIdRouteRoute: OOrganizationIdRouteRouteWithChildren,
+  InvitationsAcceptRoute: InvitationsAcceptRoute,
+  OrganizationsNewRoute: OrganizationsNewRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

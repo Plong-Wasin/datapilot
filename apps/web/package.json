@@ -7,11 +7,14 @@
     "typecheck": "tsc -p tsconfig.json",
     "dev": "vite dev",
     "build": "vite build",
+    "flow": "vite build && bun src/test/browser.flow.ts",
     "start": "bun serve.ts"
   },
   "dependencies": {
     "@datapilot/api": "workspace:*",
+    "@datapilot/contracts": "workspace:*",
     "@elysiajs/eden": "1.4.9",
+    "@fontsource-variable/anuphan": "6.0.1",
     "@openuidev/react-lang": "1.4.3",
     "@tanstack/react-router": "1.172.1",
     "@tanstack/react-start": "1.170.3",
@@ -25,10 +28,16 @@
     "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
+    "@datapilot/core": "workspace:*",
+    "@datapilot/db": "workspace:*",
+    "@happy-dom/global-registrator": "21.0.4",
     "@tailwindcss/vite": "4.3.5",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
+    "playwright-core": "1.66.1",
     "tailwindcss": "4.3.5",
     "tw-animate-css": "1.5.0",
     "vite": "8.4.6"

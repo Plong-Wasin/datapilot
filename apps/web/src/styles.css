@@ -1,50 +1,117 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@fontsource-variable/anuphan";
 
 @custom-variant dark (&:is(.dark *));
 
-/* shadcn/ui neutral tokens. The web shell ticket replaces them with the product theme. */
+/* Petrol and ink on cool paper. Amber is kept for notices about what gets recorded or shared. */
 :root {
-  --radius: 0.5rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.51 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.55 0.22 27);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.56 0 0);
+  color-scheme: light;
+  --radius: 0.375rem;
+  --background: #fafbfc;
+  --surface: #ffffff;
+  --foreground: #16232e;
+  --primary: #0d5c75;
+  --primary-foreground: #ffffff;
+  --muted: #eef2f5;
+  --muted-foreground: #4f606e;
+  --destructive: #b3261e;
+  --destructive-foreground: #ffffff;
+  --notice: #fdf3e1;
+  --notice-foreground: #6f4200;
+  --border: #d8e0e6;
+  --input: #8a9aa8;
+  --ring: #0d5c75;
+  --sidebar: #0f2a36;
+  --sidebar-foreground: #e6eef2;
+  --sidebar-muted: #a5bcc8;
+  --sidebar-accent: #1c4152;
+  --sidebar-border: #2c5264;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0e171d;
+  --surface: #142129;
+  --foreground: #e4ecf1;
+  --primary: #63c3de;
+  --primary-foreground: #05222c;
+  --muted: #1b2a34;
+  --muted-foreground: #a3b4c0;
+  --destructive: #ff8a80;
+  --destructive-foreground: #3b0603;
+  --notice: #33270f;
+  --notice-foreground: #f4cd85;
+  --border: #293a45;
+  --input: #62798a;
+  --ring: #63c3de;
+  --sidebar: #0a1217;
+  --sidebar-foreground: #e4ecf1;
+  --sidebar-muted: #93abb9;
+  --sidebar-accent: #18303d;
+  --sidebar-border: #25404e;
 }
 
 @theme inline {
+  --font-sans: "Anuphan Variable", ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);
+  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-notice: var(--notice);
+  --color-notice-foreground: var(--notice-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-border: var(--sidebar-border);
   --radius-md: var(--radius);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-sans antialiased;
+    /* Room for Thai vowels and tone marks. */
+    line-height: 1.6;
+    caret-color: var(--primary);
+    accent-color: var(--primary);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    line-height: 1.4;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+  a {
+    text-underline-offset: 0.2em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    /* biome-ignore lint/complexity/noImportantStyles: beats every utility on purpose. */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: beats every utility on purpose. */
+    transition-duration: 0.01ms !important;
   }
 }

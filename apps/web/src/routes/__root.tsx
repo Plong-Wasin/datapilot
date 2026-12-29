@@ -1,4 +1,7 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router';
+import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
+import { I18nProvider, useI18n } from '@/i18n';
+import { themeScript } from '@/lib/theme';
 import styles from '../styles.css?url';
 
 export const Route = createRootRoute({
@@ -9,21 +12,46 @@ export const Route = createRootRoute({
       { title: 'DataPilot' },
     ],
     links: [{ rel: 'stylesheet', href: styles }],
+    scripts: [{ children: themeScript }],
   }),
-  component: RootDocument,
-  notFoundComponent: () => <p className="p-6">Page not found · ไม่พบหน้านี้</p>,
+  // Every screen needs the browser's session and settings, so none is rendered on the server.
+  ssr: false,
+  shellComponent: Shell,
+  component: () => (
+    <I18nProvider>
+      <Outlet />
+    </I18nProvider>
+  ),
+  notFoundComponent: () => (
+    <I18nProvider>
+      <PageNotFound />
+    </I18nProvider>
+  ),
 });
 
-function RootDocument() {
+function Shell({ children }: { children: ReactNode }) {
   return (
-    <html lang="th">
+    // The language and theme are set in the browser, before and after hydration.
+    <html lang="th" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
       <body>
-        <Outlet />
+        {children}
         <Scripts />
       </body>
     </html>
+  );
+}
+
+function PageNotFound() {
+  const { t } = useI18n();
+  return (
+    <main className="grid justify-items-start gap-3 p-6">
+      <h1 className="text-2xl font-semibold">{t.app.pageNotFound}</h1>
+      <Link to="/" className="flex min-h-11 items-center text-primary underline">
+        {t.app.backHome}
+      </Link>
+    </main>
   );
 }
