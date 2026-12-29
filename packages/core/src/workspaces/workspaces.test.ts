@@ -68,6 +68,15 @@ describe('workspace time zone', () => {
     const old = await openWorkspace(db, await actor(), { name: 'Ops', timeZone: 'Asia/Calcutta' });
     expect(old.timeZone).toBe('Asia/Calcutta');
     expect((await openWorkspace(db, await actor(), { name: 'Plain' })).timeZone).toBe('UTC');
+    // A computer without a place reports one of these.
+    for (const [timeZone, stored] of [
+      ['Etc/GMT-7', 'Etc/GMT-7'],
+      ['Etc/UTC', 'UTC'],
+      ['GMT', 'UTC'],
+    ] as const) {
+      const made = await openWorkspace(db, await actor(), { name: timeZone, timeZone });
+      expect(made.timeZone).toBe(stored);
+    }
   });
 
   test('that is unknown is refused, on a new workspace and on a change', async () => {

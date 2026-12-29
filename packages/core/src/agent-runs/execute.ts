@@ -210,6 +210,7 @@ async function pastExchanges(db: Db, actor: Actor, run: AgentRun) {
       rowExecutionIds: agentRuns.rowExecutionIds,
       seenTables: agentRuns.seenTables,
       knowledgeVersionIds: agentRuns.contextKnowledgeVersionIds,
+      createdAt: agentRuns.createdAt,
     })
     .from(agentRuns)
     .where(

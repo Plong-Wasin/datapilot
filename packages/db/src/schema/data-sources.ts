@@ -59,6 +59,8 @@ export const dataSources = pgTable(
     testCode: text('test_code'),
     /** Goes up when the connection changes, so that a sync of the old one is dropped. */
     revision: integer('revision').notNull().default(1),
+    /** When it last began to point to another database: agent runs from before are about the old one. */
+    repointedAt: moment('repointed_at'),
     createdAt: moment('created_at').notNull().defaultNow(),
     /** Kept after deletion, so that its query executions stay (Q8). */
     deletedAt: moment('deleted_at'),

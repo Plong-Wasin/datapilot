@@ -29,18 +29,25 @@ function timeNotes(timeZone: string, today: string): string {
   const postgresql = `PostgreSQL time:
 - Month: \`date_trunc('month', col at time zone '${timeZone}')::date\`
 - Month of a column without a time zone: \`date_trunc('month', col)::date\`
+- Week, from Monday: \`date_trunc('week', col at time zone '${timeZone}')::date\`
+- Week of a column without a time zone: \`date_trunc('week', col)::date\`
 - This month: \`col >= ${bound(from)} and col < ${bound(to)}\`
 - Today: \`(now() at time zone '${timeZone}')::date\`
 - The session is in UTC, so current_date, col::date and date_trunc without the zone count in UTC.`;
 
   const windows = windowsZone(timeZone);
   const start = (day: string) => `cast('${day}T00:00:00' as datetime2) at time zone '${windows}'`;
-  // `datetrunc` came with SQL Server 2022.
-  const month = (col: string) => `cast(dateadd(month, datediff(month, 0, ${col}), 0) as date)`;
+  // `datetrunc` came with SQL Server 2022, and `datediff` from day 0 fails before the year 1753.
+  const month = (col: string) => `datefromparts(year(${col}), month(${col}), 1)`;
+  // Day 1 of the year 1 was a Monday.
+  const week = (col: string) =>
+    `cast(dateadd(day, -(datediff(day, cast('0001-01-01' as date), ${col}) % 7), cast(${col} as date)) as date)`;
   const sqlServer = windows
     ? `SQL Server time:
 - Month: \`${month(`cast(col at time zone '${windows}' as datetime2)`)}\`
 - Month of a column without a time zone: \`${month('col')}\`
+- Week, from Monday: \`${week(`cast(col at time zone '${windows}' as datetime2)`)}\`
+- Week of a column without a time zone: \`${week('col')}\`
 - This month: \`col >= ${start(from)} and col < ${start(to)}\`
 - Today: \`cast(sysdatetimeoffset() at time zone '${windows}' as date)\`
 - SQL Server takes Windows zone names only: this one is '${windows}'. getdate() and cast(col as date) do not count in it.`
