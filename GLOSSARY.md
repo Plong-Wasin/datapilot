@@ -54,6 +54,14 @@ _Avoid_: Refresh, import
 A table that a workspace admin opened for questions. A table that is not allowed is invisible to analysis.
 _Avoid_: Enabled table, visible table
 
+**Schema difference**:
+What changed between one schema snapshot and the one before it.
+_Avoid_: Diff, migration
+
+**Model sharing**:
+The choice, made for each data source, of what may reach a model provider: the schema only, or the schema and result rows.
+_Avoid_: AI access, data policy
+
 **Query execution**:
 One attempt to run one statement against a data source, refused attempts included.
 _Avoid_: Job, query run
