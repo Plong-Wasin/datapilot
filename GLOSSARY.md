@@ -122,6 +122,14 @@ _Avoid_: Archive, retire, delete
 A search by DataPilot through a data source's schema that ends in proposals.
 _Avoid_: Scan, learning, training
 
+**Override**:
+What an approved item does to one with the same type and title in a wider scope: the narrower one is used.
+_Avoid_: Shadow, replace
+
+**Conflict**:
+Two approved items that disagree and apply to the same data, or an item that disagrees with the database. A person settles it.
+_Avoid_: Clash, duplicate
+
 **Origin**:
 How a knowledge version came to exist: written by a person, inferred by AI, discovered in a database, or imported.
 _Avoid_: Source (it reads as data source)
