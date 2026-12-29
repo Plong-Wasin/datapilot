@@ -1,9 +1,9 @@
 import { LoaderCircle } from 'lucide-react';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ErrorText, LoadFailure, Loading, Page } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
-import { call } from '@/lib/api';
+import { ApiError, call } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
 import { useLoad } from '@/lib/use-load';
 import { type Place, sourceApi, syncOpen, type TestResult } from './api';
@@ -52,15 +52,32 @@ export function SetupSource(
     !data.schema &&
     !running &&
     latest?.status !== 'failed';
+  // The server took this sync; the reload that shows it may have failed.
+  const [taken, setTaken] = useState<string>();
+  const coming =
+    taken !== undefined && data !== undefined && !data.syncs.some((sync) => sync.id === taken);
 
+  /** What was asked for last, to ask for it again when it was refused. */
+  const last = useRef(() => {});
+  const attempt = (work: () => Promise<void>) => {
+    last.current = () => void action.run(work);
+    return action.run(work);
+  };
   const test = () =>
-    action.run(async () => {
+    attempt(async () => {
       tested.current = await call(api.test.post());
+      // What follows a test may be asked for again, though it was refused before.
+      started.current = false;
       await loaded.reload();
     });
   const sync = () =>
-    action.run(async () => {
-      await call(api.syncs.post());
+    attempt(async () => {
+      try {
+        setTaken((await call(api.syncs.post())).id);
+      } catch (error) {
+        // Someone else's is on its way: that one is watched.
+        if (!(error instanceof ApiError && error.code === 'SYNC_IN_PROGRESS')) throw error;
+      }
       await loaded.reload();
     });
 
@@ -71,11 +88,13 @@ export function SetupSource(
   }, [untested]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `sync` is new on every render.
   useEffect(() => {
-    if (!needsSync || started.current) return;
+    if (!needsSync || action.busy || started.current) return;
     started.current = true;
     void sync();
-  }, [needsSync]);
-  usePoll(running, loaded.reload, props.pollMs);
+  }, [needsSync, action.busy]);
+  // Neither refused nor under way here: someone else's sync, which the last reload did not show.
+  const elsewhere = needsSync && !action.busy && !action.error;
+  usePoll(running || coming || elsewhere, loaded.reload, props.pollMs);
 
   if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
   if (!data) return <Loading />;
@@ -99,7 +118,10 @@ export function SetupSource(
         </div>
       </Failure>
     );
-  } else if (running || (!schema && latest?.status !== 'failed')) {
+  } else if (needsSync && !coming && action.error) {
+    // The refusal and its button stand above.
+    body = null;
+  } else if (running || coming || needsSync) {
     body = (
       <div role="status" className="grid gap-1">
         <p className="flex items-center gap-2 font-medium">
@@ -161,11 +183,7 @@ export function SetupSource(
       ) : null}
       <ErrorText error={action.error} />
       {action.error ? (
-        <Button
-          variant="outline"
-          className="justify-self-start"
-          onClick={() => void (untested ? test() : needsSync ? sync() : loaded.reload())}
-        >
+        <Button variant="outline" className="justify-self-start" onClick={() => last.current()}>
           {t.app.retry}
         </Button>
       ) : null}
