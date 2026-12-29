@@ -77,6 +77,22 @@ test('a sync whose worker died is closed, and another can start', async () => {
   ]);
 });
 
+test('a sync whose claim just expired stays open for its own job, which then finishes it', async () => {
+  const { deps, request, list, queued } = await setup();
+  const { id } = await request();
+  await deps.db
+    .update(schemaSyncs)
+    .set({
+      status: 'running',
+      claim: crypto.randomUUID(),
+      heartbeatAt: sql`now() - interval '90 seconds'`,
+    })
+    .where(eq(schemaSyncs.id, id));
+  // The open screen reads the list meanwhile.
+  expect((await list())[0]?.status).toBe('running');
+  expect(await runSync(deps, queued[0] ?? '', { lastAttempt: false })).toBe('succeeded');
+});
+
 test('a failure that may pass is retried and keeps its reason', async () => {
   const { deps, request, list } = await setup();
   const { id } = await request();

@@ -223,6 +223,13 @@ describe('writing through the connector', () => {
   });
 });
 
+test('two result sets are an error, not the first of them', async () => {
+  const connector = connect(await fixture.reader());
+  await expect(connector.runQuery('select 1 as a; select 2 as b')).rejects.toMatchObject({
+    code: 'query_failed',
+  });
+});
+
 test('reports a synonym as such', async () => {
   await fixture.run('create synonym shop.people for shop.customers');
   const objects = await connect(await fixture.reader()).readSchema();
