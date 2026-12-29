@@ -5,7 +5,7 @@ import type { Actor } from '../access/access.ts';
 import { loadActor } from '../access/load.ts';
 import { deleteDataSource, setAllowedTables } from '../data-sources/index.ts';
 import { exportQueryResult, exportReportResult } from '../export/index.ts';
-import { readResult } from '../query-execution/index.ts';
+import { executeQuery, readResult } from '../query-execution/index.ts';
 import {
   deleteReport,
   getReport,
@@ -112,6 +112,27 @@ test('an answer that shows no result, and a run that has not finished, save noth
   ).rejects.toMatchObject({ status: 422, code: 'NOTHING_TO_SAVE' });
 });
 
+/** A report of an answer that shows the customers, and whose words may also speak of the orders. */
+async function spoken(how: 'queryExecutionIds' | 'rowExecutionIds') {
+  const at = await world.place();
+  const run = (statement: string) =>
+    executeQuery(at.deps, at.analyst, at.workspaceId, at.source.id, statement);
+  const cited = await run(CUSTOMERS);
+  const uncited = await run(ORDERS);
+  const resultIds = [cited.resultId ?? ''];
+  const answer = await at.completed(
+    `root = Stack([note, t0])\nnote = Text("The highest order was 5 baht.")\nt0 = DataTable("${resultIds[0]}")`,
+    at.analyst,
+    'UTC',
+    { [how]: [uncited.executionId] },
+  );
+  const { id } = await saveReport(at.deps.db, at.analyst, at.workspaceId, {
+    runId: answer.id,
+    title: 'ลูกค้าและคำสั่งซื้อ',
+  });
+  return { at, id, resultIds };
+}
+
 /** A report as its readers see it, by every route that reads rows. */
 async function rowsFor(at: Place, id: string, resultIds: string[], actor: Actor) {
   const report = await read(at, id, actor);
@@ -165,6 +186,61 @@ test('after a table is disallowed, a viewer and the author see no row by any rou
     status: 409,
     code: 'REPORT_HIDDEN',
   });
+});
+
+for (const [read_, how] of [
+  ['in its own run', 'queryExecutionIds'],
+  ['in an earlier exchange', 'rowExecutionIds'],
+] as const) {
+  test(`words about a result read ${read_} and not cited are hidden with its table, by every route (D-2)`, async () => {
+    const { at, id, resultIds } = await spoken(how);
+    const readers = [at.viewer, at.analyst, at.admin];
+    for (const actor of readers) {
+      expect(await rowsFor(at, id, resultIds, actor)).toMatchObject({ hidden: null, csv: 'ok' });
+    }
+    await setAllowedTables(at.deps.db, at.admin, at.workspaceId, at.source.id, [
+      { schema: 'shop', name: 'customers' },
+    ]);
+    for (const actor of readers) {
+      expect(await rowsFor(at, id, resultIds, actor)).toEqual({
+        ...HIDDEN,
+        hidden: 'table_not_allowed',
+      });
+      expect(await listReports(at.deps.db, actor, at.workspaceId)).toMatchObject([
+        { id, hidden: 'table_not_allowed' },
+      ]);
+    }
+    await expect(refreshReport(at.deps, at.analyst, at.workspaceId, id)).rejects.toMatchObject({
+      status: 409,
+      code: 'REPORT_HIDDEN',
+    });
+  });
+}
+
+test('a table that was only listed, or that no query read, does not hide a report (D-2)', async () => {
+  const at = await world.place();
+  const { resultIds } = await at.answer([CUSTOMERS]);
+  // No free slot: the statement passed the guard and never ran.
+  const busy = await executeQuery(
+    world.deps({ concurrency: 0, slotWaitMs: 0 }),
+    at.analyst,
+    at.workspaceId,
+    at.source.id,
+    ORDERS,
+  );
+  expect(busy.outcome).toBe('refused');
+  const run = await at.completed(tables(resultIds), at.analyst, 'UTC', {
+    seenTables: [{ dataSourceId: at.source.id, schema: 'shop', name: 'orders' }],
+    queryExecutionIds: [busy.executionId],
+  });
+  const { id } = await saveReport(at.deps.db, at.analyst, at.workspaceId, {
+    runId: run.id,
+    title: 'x',
+  });
+  await setAllowedTables(at.deps.db, at.admin, at.workspaceId, at.source.id, [
+    { schema: 'shop', name: 'customers' },
+  ]);
+  expect(await read(at, id)).toMatchObject({ hidden: null, program: tables(resultIds) });
 });
 
 test('a report of a removed data source shows its title and reason only (D-2)', async () => {

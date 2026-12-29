@@ -6,15 +6,18 @@ import {
   agentRuns,
   allowedTables,
   dataSources,
+  queryExecutions,
   queryResults,
   reportResults,
   reports,
+  type SeenTable,
   user,
 } from '@datapilot/db';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { type Actor, can } from '../access/access.ts';
 import { forbidden, notFound, parseId } from '../access/errors.ts';
 import { changeOrganization, type Db, type Executor, requireWorkspace } from '../access/load.ts';
+import { distinctTables } from '../agent-runs/shareable.ts';
 import { cleanText } from '../agent-runs/store.ts';
 import { recordAudit } from '../audit/index.ts';
 import type { DataDeps } from '../data-sources/index.ts';
@@ -81,33 +84,73 @@ const key = (dataSourceId: string, { schema, name }: { schema: string; name: str
   JSON.stringify([dataSourceId, schema, name]);
 
 /**
- * Why each report's rows are hidden, for everyone, when they are: one of its data sources is gone,
- * or a table it read is not allowed now (D-2). Reports that may be shown are not in the map.
+ * Why each report's rows and words are hidden, for everyone, when they are: a data source it read
+ * is gone, or a table it read is not allowed now (D-2). That counts the tables of its results and
+ * those its words may speak of. Reports that may be shown are not in the map.
  */
 export async function hiddenReports(
   db: Executor,
+  found: Pick<Report, 'id' | 'readTables'>[],
   results: StoredResult[],
 ): Promise<Map<string, ReportHidden>> {
-  const sources = [...new Set(results.map((each) => each.dataSourceId))];
+  const reads = [
+    ...results.flatMap(({ reportId, dataSourceId, tables }) => [
+      // A result that read no table still goes with its data source.
+      { reportId, dataSourceId, table: undefined },
+      ...tables.map((table) => ({ reportId, dataSourceId, table })),
+    ]),
+    ...found.flatMap((report) =>
+      report.readTables.map((table) => ({
+        reportId: report.id,
+        dataSourceId: table.dataSourceId,
+        table,
+      })),
+    ),
+  ];
+  const sources = [...new Set(reads.map((each) => each.dataSourceId))];
   if (sources.length === 0) return new Map();
-  const found = await db.select().from(dataSources).where(inArray(dataSources.id, sources));
-  const present = new Set(found.filter((each) => !each.deletedAt).map((each) => each.id));
+  const stored = await db.select().from(dataSources).where(inArray(dataSources.id, sources));
+  const present = new Set(stored.filter((each) => !each.deletedAt).map((each) => each.id));
   const allowed = new Set(
     (await db.select().from(allowedTables).where(inArray(allowedTables.dataSourceId, sources))).map(
       (table) => key(table.dataSourceId, table),
     ),
   );
   const hidden = new Map<string, ReportHidden>();
-  for (const result of results) {
-    if (!present.has(result.dataSourceId)) hidden.set(result.reportId, 'data_source_removed');
-    else if (
-      !result.tables.every((table) => allowed.has(key(result.dataSourceId, table))) &&
-      !hidden.has(result.reportId)
-    ) {
-      hidden.set(result.reportId, 'table_not_allowed');
+  for (const { reportId, dataSourceId, table } of reads) {
+    if (!present.has(dataSourceId)) hidden.set(reportId, 'data_source_removed');
+    else if (table && !allowed.has(key(dataSourceId, table)) && !hidden.has(reportId)) {
+      hidden.set(reportId, 'table_not_allowed');
     }
   }
   return hidden;
+}
+
+/**
+ * The tables of every execution whose rows the run's model could read, in this exchange or an
+ * earlier one, and of the run's own queries. A refused query read nothing. Tables the model was
+ * only shown the names of do not count.
+ */
+async function tablesRead(db: Db, run: typeof agentRuns.$inferSelect): Promise<SeenTable[]> {
+  const ids = [...new Set([...run.queryExecutionIds, ...run.rowExecutionIds])];
+  if (ids.length === 0) return [];
+  const executions = await db
+    .select({
+      dataSourceId: queryExecutions.dataSourceId,
+      tables: queryExecutions.tables,
+      outcome: queryExecutions.outcome,
+    })
+    .from(queryExecutions)
+    .where(and(inArray(queryExecutions.id, ids), eq(queryExecutions.workspaceId, run.workspaceId)));
+  // Without its record, what a query read cannot be told.
+  if (executions.length < ids.length) throw unreadable();
+  return distinctTables(
+    executions
+      .filter((each) => each.outcome !== 'refused')
+      .flatMap(({ dataSourceId, tables }) =>
+        tables.map(({ schema, name }) => ({ dataSourceId, schema, name })),
+      ),
+  );
 }
 
 async function names(db: Executor, userIds: (string | null)[]) {
@@ -134,6 +177,7 @@ export async function listReports(db: Db, actor: Actor, workspaceId: string) {
   if (found.length === 0) return [];
   const hidden = await hiddenReports(
     db,
+    found,
     await storedResults(
       db,
       found.map((report) => report.id),
@@ -158,7 +202,7 @@ export async function getReport(db: Db, actor: Actor, workspaceId: string, repor
   const report = await requireReport(db, actor, workspaceId, reportId);
   const workspace = await requireWorkspace(db, actor, workspaceId);
   const results = await storedResults(db, [report.id]);
-  const hidden = (await hiddenReports(db, results)).get(report.id) ?? null;
+  const hidden = (await hiddenReports(db, [report], results)).get(report.id) ?? null;
   const name = await names(db, [report.authorUserId, report.refreshedByUserId]);
   const resource = { organizationId: actor.organizationId, workspaceId: workspace.id };
   // SQL is shown only to people who may query (Q8).
@@ -236,6 +280,7 @@ export async function saveReport(
     copies.push({ resultId, ...copy });
   }
   const { answer: program, timeZone } = run;
+  const readTables = await tablesRead(db, run);
   return changeOrganization(db, actor, async (tx, current) => {
     await requireWorkspace(tx, current, workspace.id, 'report.write');
     const [report] = await tx
@@ -246,6 +291,7 @@ export async function saveReport(
         authorUserId: current.userId,
         title: cleanText(input.title),
         program,
+        readTables,
         timeZone,
       })
       .returning();
@@ -341,7 +387,7 @@ export async function refreshReport(
   const report = await requireReport(db, actor, workspaceId, reportId);
   if (!mayManage(actor, report)) throw forbidden();
   const results = await storedResults(db, [report.id]);
-  if ((await hiddenReports(db, results)).has(report.id)) {
+  if ((await hiddenReports(db, [report], results)).has(report.id)) {
     throw new AppError(
       409,
       'REPORT_HIDDEN',

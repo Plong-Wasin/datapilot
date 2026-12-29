@@ -1,3 +1,4 @@
+import { type Element, isElement, validateProgram } from '@datapilot/answer-ui';
 import { Pencil, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -80,6 +81,25 @@ function Title({
   );
 }
 
+/** Whether the model wrote findings of its own. Titles, labels and units describe columns. */
+function states({ typeName, props }: Element): boolean {
+  if (typeName === 'Text' || typeName === 'InsightCard') return true;
+  return Array.isArray(props.children) && props.children.filter(isElement).some(states);
+}
+
+/** A refresh changes the rows and leaves the words as they were written. */
+function Outdated({ report }: { report: Report }) {
+  const { t, language } = useI18n();
+  const checked = report.program ? validateProgram(report.program) : undefined;
+  if (!report.refreshedAt || !checked?.ok || !states(checked.root)) return null;
+  const date = moment(report.createdAt, language, report.timeZone);
+  return (
+    <Notice>
+      <p>{fill(t.reports.outdated, { date })}</p>
+    </Notice>
+  );
+}
+
 function Rows({ place, report }: { place: Place; report: Report }) {
   const { t } = useI18n();
   const words = t.reports;
@@ -92,6 +112,7 @@ function Rows({ place, report }: { place: Place; report: Report }) {
           {words.madeUp}
         </p>
       ) : null}
+      <Outdated report={report} />
       <Answer
         // Rows that changed are read anew.
         key={report.refreshedAt ?? report.createdAt}

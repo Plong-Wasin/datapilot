@@ -1,6 +1,6 @@
 // Shared by the report and export tests: a synced data source, answers of the analyst, and one
 // person of every role, here and elsewhere.
-import { auditEntries } from '@datapilot/db';
+import { type agentRuns, auditEntries } from '@datapilot/db';
 import {
   createAgentRun,
   createConversation,
@@ -49,13 +49,23 @@ export async function createReportWorld() {
     }
 
     /** A completed run of `actor` with this program as its answer. */
-    async function completed(program: string, actor: Actor = at.analyst, timeZone = 'UTC') {
+    async function completed(
+      program: string,
+      actor: Actor = at.analyst,
+      timeZone = 'UTC',
+      record: Partial<typeof agentRuns.$inferInsert> = {},
+    ) {
       const conversation = await createConversation(db, {
         organizationId,
         workspaceId: at.workspaceId,
         authorUserId: actor.userId,
       });
-      return createAgentRun(db, conversation, { status: 'completed', answer: program, timeZone });
+      return createAgentRun(db, conversation, {
+        status: 'completed',
+        answer: program,
+        timeZone,
+        ...record,
+      });
     }
 
     /** A member with a role in the organization and none in the workspace. */

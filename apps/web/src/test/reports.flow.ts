@@ -30,11 +30,13 @@ import { dataDeps } from './data-deps';
 import { flowKit, SIZES, whileHeld } from './flow-kit';
 
 const root = new URL('../../', import.meta.url).pathname;
-const shots = process.env.SHOTS_DIR ?? `${root}../../.local/screenshots/24-reports`;
+const shots = process.env.SHOTS_DIR ?? `${root}../../.local/screenshots/27-report-words`;
 const WEB_PORT = 5000 + Math.floor(Math.random() * 500);
 const WEB = `http://localhost:${WEB_PORT}`;
 const PASSWORD = 'correct-horse-battery';
 const words = en.reports;
+/** The notice about words older than the rows, without the date it names. */
+const OUTDATED = words.outdated.split('{date}')[0] ?? '';
 
 const { problems, shoot, person, taken } = flowKit(shots);
 rmSync(shots, { recursive: true, force: true });
@@ -93,6 +95,7 @@ const heading = (page: Page, name: string) =>
 const check = (condition: unknown, what: string) => {
   if (!condition) throw new Error(`Flow failed: ${what}`);
 };
+const notices = (page: Page) => page.getByText(OUTDATED, { exact: false }).count();
 
 async function signIn(page: Page, email: string) {
   await page.goto('/sign-in');
@@ -165,11 +168,13 @@ try {
   await allow(['customers', 'orders']);
 
   /** A conversation whose one answer shows the rows of these statements. */
-  async function answered(question: string, statements: string[]) {
+  async function answered(question: string, statements: string[], uncited: string[] = []) {
+    const run = (statement: string) =>
+      executeQuery(data, analystActor, workspaceId, source.id, statement);
     const executions = [];
-    for (const statement of statements) {
-      executions.push(await executeQuery(data, analystActor, workspaceId, source.id, statement));
-    }
+    for (const statement of statements) executions.push(await run(statement));
+    const others = [];
+    for (const statement of uncited) others.push(await run(statement));
     const conversation = await createConversation(db, {
       organizationId,
       workspaceId,
@@ -185,7 +190,7 @@ try {
         'note = Text("Customers and their latest orders.")',
         ...ids.map((id, at) => `t${at} = DataTable("${id}")`),
       ].join('\n'),
-      queryExecutionIds: executions.map((each) => each.executionId),
+      queryExecutionIds: [...executions, ...others].map((each) => each.executionId),
     });
     return `/o/${organizationId}/w/${workspaceId}/conversations/${conversation.id}`;
   }
@@ -243,6 +248,7 @@ try {
   await button(analyst, words.refresh).waitFor();
   await see(analyst, 'นครศรีธรรมราช');
   const reportUrl = analyst.url();
+  check((await notices(analyst)) === 0, 'told of old words before any refresh');
   await shoot(analyst, '07-report-author');
   await analyst.getByText(words.sql).click();
   await see(analyst, 'order by id');
@@ -259,6 +265,7 @@ try {
     },
   );
   await see(analyst, 'Refreshed by Ann Analyst');
+  await see(analyst, OUTDATED);
   await shoot(analyst, '10-refreshed');
   await customer.admin.query('alter table shop.orders rename column total to amount');
   await button(analyst, words.refresh).click();
@@ -293,6 +300,7 @@ try {
   );
   await see(viewer, 'นครศรีธรรมราช');
   check((await button(viewer, words.refresh).count()) === 0, 'a viewer can refresh');
+  check((await notices(viewer)) === 1, 'a viewer is not told that the words are older');
   await shoot(viewer, '16-report-viewer');
 
   await allow(['customers']);
@@ -306,6 +314,25 @@ try {
   await viewer.goto(base);
   await see(viewer, words.badge);
   await shoot(viewer, '19-list-hidden');
+  await allow(['customers', 'orders']);
+
+  // Words about a result that the answer does not cite: hidden with that result's table.
+  const spoke = await answered(
+    'Who ordered the most?',
+    ['select id, name from shop.customers order by id'],
+    ['select id, total from shop.orders order by total desc'],
+  );
+  await analyst.goto(spoke);
+  await button(analyst, words.save).click();
+  await button(analyst, words.saveConfirm).click();
+  await analyst.getByRole('link', { name: words.open }).click();
+  await see(analyst, 'นครศรีธรรมราช');
+  const spokenUrl = analyst.url();
+  await allow(['customers']);
+  await viewer.goto(spokenUrl);
+  await see(viewer, words.hidden.table_not_allowed);
+  check((await viewer.locator('main table').count()) === 0, 'rows are shown under closed words');
+  await shoot(viewer, '25-hidden-uncited-table');
   await allow(['customers', 'orders']);
 
   // A result cut at the row limit, of the made-up sample.

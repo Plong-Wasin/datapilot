@@ -1,0 +1,1 @@
+ALTER TABLE "reports" ADD COLUMN "read_tables" jsonb DEFAULT '[]'::jsonb NOT NULL;

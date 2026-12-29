@@ -54,7 +54,7 @@ export async function exportReportResult(
   const at = results.findIndex((each) => each.resultId === parseId(resultId).toLowerCase());
   const result = results[at];
   // Hidden rows answer as missing ones do (D-2).
-  if (!result || (await hiddenReports(db, results)).has(report.id)) throw notFound();
+  if (!result || (await hiddenReports(db, [report], results)).has(report.id)) throw notFound();
   return audited(
     db,
     actor,

@@ -75,7 +75,8 @@ const data = dataDeps(database, { allow: ['127.0.0.1/32'] }).data;
 // The worker: each question takes the next script. A held call waits for the flow to let it go.
 type Script = { turns: FakeTurn[]; held?: number[] };
 const scripts: Script[] = [];
-let release = () => {};
+/** Lets go of the held model call that is waiting, once one is. */
+let letGo: (() => void) | undefined;
 let lastResult = 'none';
 
 function scripted({ turns, held = [] }: Script) {
@@ -90,14 +91,27 @@ function scripted({ turns, held = [] }: Script) {
           .findLast(Boolean) ?? 'none';
       if (held.includes(calls++)) {
         await new Promise<void>((resolve) => {
-          release = resolve;
-          options.request?.signal?.addEventListener('abort', () => resolve());
+          letGo = resolve;
+          options.request?.signal?.addEventListener('abort', () => {
+            if (letGo === resolve) letGo = undefined;
+            resolve();
+          });
         });
       }
       yield* model.adapter.chatStream(options);
     },
   };
   return adapter;
+}
+
+/** The screen can be ready before the call it waits on has started: wait for that call. */
+async function release() {
+  for (let waited = 0; !letGo; waited += 50) {
+    if (waited > 30_000) throw new Error('Flow failed: no model call is held');
+    await Bun.sleep(50);
+  }
+  letGo();
+  letGo = undefined;
 }
 
 async function work(runId: string) {
@@ -332,7 +346,7 @@ try {
   // Reload in the middle: the steps come back, and the run goes on.
   await analyst.reload();
   await see(analyst, words.stepsDone.search_schema);
-  release();
+  await release();
   await see(analyst, 'Order totals by month');
   // Icons are SVG too: wait for the rows themselves.
   await analyst.getByText(MESSAGES.en.loading).first().waitFor({ state: 'hidden' });
@@ -367,12 +381,12 @@ try {
   await see(analyst, words.steps.thinking);
   await analyst.evaluate(() => window.scrollTo(0, 0));
   await analyst.waitForTimeout(300);
-  release();
+  await release();
   await see(analyst, words.stepsDone.search_schema);
   await analyst.waitForTimeout(500);
   check((await analyst.evaluate(() => window.scrollY)) === 0, 'pulled down while reading above');
   // The script has no second turn, so this run fails.
-  release();
+  await release();
 
   // Stop one, and ask again.
   await see(analyst, words.failure.title);

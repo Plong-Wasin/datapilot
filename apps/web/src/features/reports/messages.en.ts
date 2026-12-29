@@ -26,13 +26,15 @@ export const reportsEn = {
   deleteConsequence:
     'The report and its saved rows are removed for everyone. This cannot be undone.',
   deleteConfirm: 'Delete for everyone',
+  outdated:
+    'The text in this answer was written about the data of {date}, when the report was saved. The rows were refreshed since, so it may no longer match them.',
   madeUp: 'Made-up sample data',
   sql: 'SQL behind this report',
   hidden: {
     title: 'The rows of this report are hidden.',
     table_not_allowed:
-      'A table they were read from is not open for questions now. A workspace admin can allow it again.',
-    data_source_removed: 'The data source they were read from was removed.',
+      'A table behind this report is not open for questions now. A workspace admin can allow it again.',
+    data_source_removed: 'A data source behind this report was removed.',
   },
   badge: 'Rows hidden',
 };

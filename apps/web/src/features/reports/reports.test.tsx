@@ -46,14 +46,14 @@ const press = async (name: string) =>
   fireEvent.click(await screen.findByRole('button', { name }, { timeout: 8000 }));
 
 /** A workspace with an answered question of its analyst, who is signed in. */
-async function answered() {
+async function answered(said?: string) {
   const { db } = api.database;
   const data = dataDeps(api.database, { allow: ['127.0.0.1/32'] }).data;
   const owner = await api.signIn('Olan Owner');
   const { id: organizationId } = await createOrganization(db, owner.userId, { name: 'Acme' });
   const ownerActor = await loadActor(db, owner.userId, organizationId);
   const { id: workspaceId } = await createWorkspace(db, ownerActor, { name: 'Sales' });
-  const person = async (name: string, role: 'analyst' | 'viewer') => {
+  const person = async (name: string, role: 'admin' | 'analyst' | 'viewer') => {
     const account = await api.signIn(name);
     const [member] = await db
       .insert(organizationMembers)
@@ -66,6 +66,8 @@ async function answered() {
   };
   const viewer = await person('Vee Viewer', 'viewer');
   const analyst = await person('Ann Analyst', 'analyst');
+  const admin = await person('Ada Admin', 'admin');
+  api.as(analyst);
   const reader = await customer.reader();
   const source = await createDataSource(data, ownerActor, workspaceId, {
     name: 'Shop',
@@ -111,11 +113,13 @@ async function answered() {
   const run = await createAgentRun(db, conversation, {
     status: 'completed',
     question: 'Who buys from us?',
-    answer: `root = Stack([rows])\nrows = DataTable("${resultId}")`,
+    answer: said
+      ? `root = Stack([note, rows])\nnote = Text("${said}")\nrows = DataTable("${resultId}")`
+      : `root = Stack([rows])\nrows = DataTable("${resultId}")`,
   });
   const place = { organizationId, workspaceId };
   const save = () => saveReport(db, actor, workspaceId, { runId: run.id, title: 'ลูกค้าของเรา' });
-  return { place, run, viewer, analyst, allow, save, resultId: resultId ?? '' };
+  return { place, run, owner, admin, viewer, analyst, allow, save, resultId: resultId ?? '' };
 }
 
 const view = (
@@ -193,6 +197,40 @@ test('the author refreshes, renames and deletes, and the screen says who refresh
   show(<ReportList place={place} canAsk />);
   await see(words.empty);
   await customer.admin.query('delete from shop.customers where id = 9');
+});
+
+/** The notice about words written before a refresh, without the date it names. */
+const OUTDATED = words.outdated.split('{date}')[0] ?? '';
+
+test('every role is told after a refresh, not before, that the words are older than the rows', async () => {
+  const { place, owner, admin, analyst, viewer, save } = await answered('Three buy from us.');
+  const { id } = await save();
+  const everyone = [owner, admin, analyst, viewer];
+  const read = async (check: () => void) => {
+    for (const account of everyone) {
+      api.as(account);
+      view(place, id);
+      await see('Three buy from us.');
+      check();
+      cleanup();
+    }
+  };
+  await read(() => expect(screen.queryByText(OUTDATED, { exact: false })).toBeNull());
+  api.as(analyst);
+  view(place, id);
+  await press(words.refresh);
+  await see(OUTDATED);
+  cleanup();
+  await read(() => expect(screen.queryByText(OUTDATED, { exact: false })).not.toBeNull());
+});
+
+test('a refreshed report whose model wrote no text has no notice about it', async () => {
+  const { place, save } = await answered();
+  const { id } = await save();
+  view(place, id);
+  await press(words.refresh);
+  await see('Refreshed by Ann Analyst');
+  expect(screen.queryByText(OUTDATED, { exact: false })).toBeNull();
 });
 
 test('a report of a closed table keeps its title and says why its rows are gone', async () => {

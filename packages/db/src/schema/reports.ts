@@ -12,6 +12,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { dataSourceKey, ofDataSource } from './data-sources.ts';
+import type { SeenTable } from './runs.ts';
 import { workspaces } from './tenancy.ts';
 
 const moment = (name: string) => timestamp(name, { withTimezone: true });
@@ -28,6 +29,11 @@ export const reports = pgTable(
     title: text('title').notNull(),
     /** The checked program of the answer. It names results and holds no rows. */
     program: text('program').notNull(),
+    /**
+     * Every table of the rows the answer's model could read, cited or not: its words may speak of
+     * them, so the report is hidden by them too (D-2).
+     */
+    readTables: jsonb('read_tables').$type<SeenTable[]>().notNull().default([]),
     /** The zone the answer was counted in: its times are read in it for good. */
     timeZone: text('time_zone').notNull().default('UTC'),
     createdAt: moment('created_at').notNull().defaultNow(),
