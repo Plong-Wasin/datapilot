@@ -3,18 +3,27 @@ import sql from 'mssql';
 import { TSQL_SESSION_SETTINGS } from '../index.ts';
 import { check, setupSql } from './fixtures.ts';
 
-const server =
-  process.env.TEST_MSSQL_URL ??
-  'Server=127.0.0.1,14339;User Id=sa;Password=Datapilot_Dev_Only1;TrustServerCertificate=true';
+const server = new URL(
+  process.env.TEST_MSSQL_URL ?? 'mssql://sa:Datapilot_Dev_Only1@127.0.0.1:14339',
+);
+const connect = (database: string) =>
+  new sql.ConnectionPool({
+    server: server.hostname,
+    port: Number(server.port),
+    user: decodeURIComponent(server.username),
+    password: decodeURIComponent(server.password),
+    database,
+    options: { trustServerCertificate: true },
+  }).connect();
 const database = `datapilot_guard_${crypto.randomUUID().replaceAll('-', '')}`;
 
 let admin: sql.ConnectionPool;
 let pool: sql.ConnectionPool;
 
 beforeAll(async () => {
-  admin = await new sql.ConnectionPool(server).connect();
+  admin = await connect('master');
   await admin.request().batch(`create database ${database}`);
-  pool = await new sql.ConnectionPool(`${server};Database=${database}`).connect();
+  pool = await connect(database);
   for (const statement of setupSql) await pool.request().batch(statement);
 }, 60_000);
 
