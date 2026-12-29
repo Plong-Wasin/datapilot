@@ -480,6 +480,7 @@ test('a sync the server refused stays refused on screen, and trying again asks f
   show(setup(place, id, () => {}));
   await screen.findByRole('button', { name: en.app.retry }, { timeout: 5000 });
   expect(screen.queryByText(words.setup.syncFailed)).toBeNull();
+  expect(screen.queryByText(words.setup.syncing)).toBeNull();
   queue = async () => {};
   press(en.app.retry);
   await see(words.tables.legend);
@@ -548,10 +549,45 @@ test('a sync that someone else started first is watched instead of refused', asy
   await see(words.tables.legend);
 }, 20_000);
 
+test('a first sync that someone else was quicker to start is watched through a failed reload', async () => {
+  const { place, id } = await unsynced();
+  const one = sourcesApi(place)['data-sources']({ dataSourceId: id });
+  const fetch = globalThis.fetch;
+  let started = false;
+  let failed = false;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+    if (url.endsWith('/syncs') && method === 'POST' && !started) {
+      started = true;
+      await call(one.syncs.post());
+    } else if (url.endsWith('/syncs') && method === 'GET' && started && !failed) {
+      failed = true;
+      throw new TypeError('network blip');
+    }
+    return fetch(input, init);
+  }) as typeof globalThis.fetch;
+  let release = () => {};
+  held = new Promise((resolve) => {
+    release = resolve;
+  });
+  try {
+    show(setup(place, id, () => {}));
+    await waitFor(() => expect(failed).toBe(true), { timeout: 5000 });
+    release();
+    await see(words.tables.legend);
+  } finally {
+    globalThis.fetch = fetch;
+  }
+}, 20_000);
+
 test('losing access ends the watching', async () => {
   const { place, id } = await unsynced();
   held = new Promise(() => {});
   show(setup(place, id, () => {}));
+  // The words stand there before the sync is asked for: access goes only after it was taken.
+  const one = sourcesApi(place)['data-sources']({ dataSourceId: id });
+  await waitFor(async () => expect(await call(one.syncs.get())).toHaveLength(1), { timeout: 5000 });
   await see(words.setup.syncing);
   const fetch = globalThis.fetch;
   let asked = 0;
@@ -561,7 +597,7 @@ test('losing access ends the watching', async () => {
   }) as unknown as typeof globalThis.fetch;
   try {
     await waitFor(() => expect(asked).toBeGreaterThan(0));
-    await waitFor(() => expect(screen.queryByText(words.setup.syncing)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(words.setup.syncing) === null).toBe(true));
     const then = asked;
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(asked).toBe(then);

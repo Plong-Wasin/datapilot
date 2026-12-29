@@ -90,7 +90,9 @@ export function SetupSource(
     started.current = true;
     void sync();
   }, [needsSync]);
-  usePoll(running || coming, loaded.reload, props.pollMs);
+  // Neither refused nor under way here: someone else's sync, which the last reload did not show.
+  const elsewhere = needsSync && !action.busy && !action.error;
+  usePoll(running || coming || elsewhere, loaded.reload, props.pollMs);
 
   if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
   if (!data) return <Loading />;
@@ -114,6 +116,9 @@ export function SetupSource(
         </div>
       </Failure>
     );
+  } else if (needsSync && !coming && action.error) {
+    // The refusal and its button stand above.
+    body = null;
   } else if (running || coming || needsSync) {
     body = (
       <div role="status" className="grid gap-1">
