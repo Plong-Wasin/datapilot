@@ -23,6 +23,7 @@ export type Reason =
   | 'wrong_arguments'
   | 'unknown_result'
   | 'unknown_column'
+  | 'ambiguous_column'
   | 'column_type'
   | 'row_out_of_range'
   | 'chart_shape'
