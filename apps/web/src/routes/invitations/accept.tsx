@@ -1,14 +1,11 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
-import { AuthLayout } from '@/features/auth/layout';
 import { AcceptInvitation } from '@/features/invitations/accept';
-import { useI18n } from '@/i18n';
 import { readInvitationToken } from '@/lib/invitation-token';
 
 export const Route = createFileRoute('/invitations/accept')({ component: Accept });
 
 function Accept() {
-  const { t } = useI18n();
   const navigate = useNavigate();
   const [token, setToken] = useState(readInvitationToken);
   useEffect(() => {
@@ -18,13 +15,18 @@ function Accept() {
     return () => window.removeEventListener('hashchange', read);
   }, []);
   return (
-    <AuthLayout title={t.invitations.acceptTitle}>
-      <AcceptInvitation
-        token={token}
-        onAccepted={(organizationId) =>
-          void navigate({ to: '/o/$organizationId', params: { organizationId } })
-        }
-      />
-    </AuthLayout>
+    <AcceptInvitation
+      // A different link starts over: no earlier answer or error carries across.
+      key={token}
+      token={token}
+      onAccepted={({ organizationId, workspaceId }) =>
+        void (workspaceId
+          ? navigate({
+              to: '/o/$organizationId/w/$workspaceId',
+              params: { organizationId, workspaceId },
+            })
+          : navigate({ to: '/o/$organizationId', params: { organizationId } }))
+      }
+    />
   );
 }

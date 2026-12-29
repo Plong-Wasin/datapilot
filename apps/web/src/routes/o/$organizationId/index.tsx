@@ -10,17 +10,33 @@ export const Route = createFileRoute('/o/$organizationId/')({ component: Workspa
 function Workspaces() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { organization, workspaces, reload } = useOrganization();
+  const { organization, workspaces, contacts, reload } = useOrganization();
   const organizationId = organization.id;
   const admin = isOrganizationAdmin(organization.role);
 
   return (
     <Page title={t.workspaces.title} help={t.workspaces.help}>
-      <p className="text-muted-foreground">
-        {fill(t.organizations.yourRole, { role: t.roles[organization.role] })}
-      </p>
+      <div className="text-muted-foreground">
+        <p>{fill(t.organizations.yourRole, { role: t.roles[organization.role] })}</p>
+        <p>{t.roleHelp.organization[organization.role]}</p>
+      </div>
       {workspaces.length === 0 ? (
-        <Empty>{admin ? t.workspaces.emptyAdmin : t.workspaces.emptyMember}</Empty>
+        <Empty
+          action={
+            admin ? undefined : (
+              <ul className="grid gap-2">
+                {contacts.map((person) => (
+                  <li key={person.email} className="break-all">
+                    <span className="font-medium">{person.name}</span> ({t.roles[person.role]})
+                    <span className="block text-muted-foreground">{person.email}</span>
+                  </li>
+                ))}
+              </ul>
+            )
+          }
+        >
+          {admin ? t.workspaces.emptyAdmin : t.workspaces.emptyMember}
+        </Empty>
       ) : (
         <Rows>
           {workspaces.map((workspace) => (
@@ -28,7 +44,7 @@ function Workspaces() {
               <Link
                 to="/o/$organizationId/w/$workspaceId"
                 params={{ organizationId, workspaceId: workspace.id }}
-                className="flex min-h-14 items-center justify-between gap-3 px-1 font-medium break-all hover:bg-muted"
+                className="flex min-h-14 items-center justify-between gap-3 px-1 py-2 font-medium break-words hover:bg-muted"
               >
                 {workspace.name}
                 <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />

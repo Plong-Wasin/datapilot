@@ -81,6 +81,7 @@ const ORG = '/api/organizations/:organizationId';
 const WS = `${ORG}/workspaces/:workspaceId`;
 const routes: [method: string, path: string, body?: (ids: Ids) => unknown][] = [
   ['GET', ORG],
+  ['GET', `${ORG}/me`],
   ['PATCH', ORG, () => ({ name: 'Taken' })],
   ['DELETE', ORG],
   ['GET', `${ORG}/members`],
@@ -221,6 +222,67 @@ describe('a foreign member id in a body (T4)', () => {
       { cookie: mine.owner.cookie, body: { memberId: theirs.ids.memberId, role: 'viewer' } },
     );
     expect(response.status).toBe(404);
+  });
+});
+
+describe('a foreign workspace in an invitation body (T4)', () => {
+  test('is not found, and nothing is sent', async () => {
+    const [mine, theirs] = [await tenant(), await tenant()];
+    const response = await api.send('POST', `${mine.base}/invitations`, {
+      cookie: mine.owner.cookie,
+      body: {
+        email: `${unique('x')}@test.local`,
+        role: 'member',
+        workspace: { workspaceId: theirs.ids.workspaceId, role: 'admin' },
+      },
+    });
+    expect(response.status).toBe(404);
+  });
+});
+
+describe('what a person can read about themselves and an invitation', () => {
+  test('a plain member reads their own id and roles, and can leave with it', async () => {
+    const { base, ids, colleague } = await tenant();
+    const me = await json<{ memberId: string; role: string; workspaces: unknown[] }>(
+      await api.send('GET', `${base}/me`, { cookie: colleague.cookie }),
+    );
+    expect(me).toMatchObject({
+      memberId: ids.memberId,
+      role: 'member',
+      workspaces: [{ workspaceId: ids.workspaceId, role: 'viewer' }],
+    });
+    const left = await api.send('DELETE', `${base}/members/${me.memberId}`, {
+      cookie: colleague.cookie,
+    });
+    expect(left.status).toBe(200);
+  });
+
+  test('an invitation is previewed signed out, by a token in the body', async () => {
+    const { base, ids, owner } = await tenant();
+    const email = `${unique('guest')}@test.local`;
+    const { link, replaced } = await json<{ link: string; replaced: boolean }>(
+      await api.send('POST', `${base}/invitations`, {
+        cookie: owner.cookie,
+        body: {
+          email,
+          role: 'member',
+          workspace: { workspaceId: ids.workspaceId, role: 'analyst' },
+        },
+      }),
+    );
+    expect(replaced).toBe(false);
+    const token = new URL(link).hash.replace('#token=', '');
+    const preview = await json(
+      await api.send('POST', '/api/invitations/preview', { body: { token } }),
+    );
+    expect(preview).toMatchObject({
+      role: 'member',
+      email,
+      workspace: { name: 'Sales', role: 'analyst' },
+    });
+    const unknown = await api.send('POST', '/api/invitations/preview', { body: { token: 'no' } });
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toMatchObject({ error: { code: 'INVITATION_INVALID' } });
   });
 });
 

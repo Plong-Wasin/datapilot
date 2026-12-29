@@ -1,6 +1,6 @@
 import { type OrganizationRole, organizationRoleRank } from '@datapilot/contracts';
 import { organizationMembers, organizations, user } from '@datapilot/db';
-import { and, asc, count, eq } from 'drizzle-orm';
+import { and, asc, count, eq, inArray } from 'drizzle-orm';
 import type { Actor } from '../access/access.ts';
 import { forbidden, notFound, parseId } from '../access/errors.ts';
 import { changeOrganization, type Db, requireOrganization, type Tx } from '../access/load.ts';
@@ -50,6 +50,30 @@ export async function getOrganization(db: Db, actor: Actor) {
     .where(eq(organizations.id, actor.organizationId));
   if (!organization) throw notFound();
   return organization;
+}
+
+/**
+ * A person's own place in the organization: any member may read it. `contacts` names the owners
+ * and admins, so someone with no workspace knows whom to ask.
+ */
+export async function getMembership(db: Db, actor: Actor) {
+  const contacts = await db
+    .select({ name: user.name, email: user.email, role: organizationMembers.role })
+    .from(organizationMembers)
+    .innerJoin(user, eq(user.id, organizationMembers.userId))
+    .where(
+      and(
+        eq(organizationMembers.organizationId, actor.organizationId),
+        inArray(organizationMembers.role, ['owner', 'admin']),
+      ),
+    )
+    .orderBy(asc(organizationMembers.createdAt));
+  return {
+    memberId: actor.memberId,
+    role: actor.organizationRole,
+    workspaces: [...actor.workspaceRoles].map(([workspaceId, role]) => ({ workspaceId, role })),
+    contacts,
+  };
 }
 
 export function renameOrganization(db: Db, actor: Actor, input: { name: string }) {

@@ -41,6 +41,29 @@ export const en = {
     analyst: 'Analyst',
     viewer: 'Viewer',
   },
+  fields: {
+    required: 'This field is required.',
+    blank: 'This cannot be only spaces.',
+    tooLong: 'Use at most {max} characters.',
+    email: 'Enter a valid email address, like name@company.com.',
+    passwordShort: 'The password needs at least 10 characters.',
+    passwordLong: 'The password can have at most {max} characters.',
+    choose: 'Choose one.',
+  },
+  roleHelp: {
+    organization: {
+      owner:
+        'Does everything, including reading data in every workspace and deleting the organization.',
+      admin:
+        'Manages members, invitations and workspaces. Reads no data unless added to a workspace.',
+      member: 'Sees only the workspaces they are added to.',
+    },
+    workspace: {
+      admin: 'Manages its members and data sources, approves knowledge and runs queries.',
+      analyst: 'Asks questions, runs queries and drafts knowledge.',
+      viewer: 'Reads the workspace’s knowledge. Cannot run queries.',
+    },
+  },
   nav: {
     organization: 'Organization',
     workspace: 'Workspace',
@@ -66,6 +89,8 @@ export const en = {
     leaveHelp: 'You lose access to everything in this organization.',
     leaveConfirm: 'Leave {name}',
     yourRole: 'Your role: {role}',
+    deleteType: 'Type {name} to confirm',
+    onlyOwnerLeave: 'You are the only owner. Make another member an owner before you leave.',
   },
   workspaces: {
     title: 'Workspaces',
@@ -73,8 +98,8 @@ export const en = {
     name: 'Workspace name',
     create: 'Create workspace',
     emptyAdmin: 'No workspace yet. Create the first one.',
-    emptyMember:
-      'You are not in any workspace yet. Ask an organization owner or admin to add you to one.',
+    emptyMember: 'You are not in any workspace yet. Ask one of these people to add you:',
+    yourRole: 'Your role here: {role}',
     overviewMember: 'You are in this workspace. Its admins decide what you can do here.',
     overviewManage: 'Next step: add the people who will work in this workspace.',
     goToMembers: 'Manage workspace members',
@@ -97,6 +122,10 @@ export const en = {
     add: 'Add to workspace',
     person: 'Person',
     choosePerson: 'Choose a member',
+    onlyOwner: 'The only owner. Make someone else an owner to change this.',
+    removeHelp: 'They lose access to everything in this organization.',
+    removeWorkspaceHelp: 'They lose access to this workspace and stay in the organization.',
+    inviteMore: 'Invite a person to the organization',
     everyoneAdded:
       'Every member of the organization is in this workspace. Invite more people first.',
     emptyWorkspace: 'Nobody is in this workspace yet.',
@@ -105,8 +134,23 @@ export const en = {
     title: 'Invite a person',
     email: 'Their email',
     role: 'Organization role',
+    workspace: 'Workspace (optional)',
+    noWorkspace: 'No workspace yet',
+    workspaceRole: 'Role in that workspace',
+    inWorkspace: '{workspace}: {role}',
+    revokeHelp: 'The link stops working at once.',
+    preview: '{inviter} invited you to {organization} as {role}.',
+    previewWorkspace: 'You will also join the workspace {workspace} as {role}.',
+    emailLocked: 'The invited email. An invitation works only for this address.',
+    wrongAccount: 'You are signed in as {current}. This invitation is for {email}.',
+    switchAccount: 'Switch account',
+    invalidTitle: 'This invitation link does not work',
+    invalidHelp:
+      'It may have been used, revoked or replaced by a newer link, expired after 7 days, or copied incompletely.',
+    invalidAsk: 'Ask the person who invited you for a new link.',
     send: 'Create invitation link',
-    linkTitle: 'Send this link to {email}',
+    linkTitle: 'Send this link to',
+    replaced: 'The earlier link for this address no longer works.',
     linkWarning:
       'No email is sent. Anyone who holds this link and the invited email address can join, so send it only to that person. It is shown once and expires in 7 days.',
     link: 'Invitation link',
@@ -121,7 +165,6 @@ export const en = {
     acceptHelp: 'Sign in or create an account with the email address that was invited.',
     accept: 'Accept invitation',
     noToken: 'This page needs an invitation link. Open the full link you were sent.',
-    otherAccount: 'Use another account',
   },
   errors: {
     generic: 'Something went wrong. Try again.',
@@ -144,6 +187,8 @@ export const en = {
     INVALID_EMAIL: 'Enter a valid email address.',
     PASSWORD_TOO_SHORT: 'The password needs at least 10 characters.',
     PASSWORD_TOO_LONG: 'The password is too long.',
+    NAME_REQUIRED: 'This cannot be only spaces.',
+    NAME_TOO_LONG: 'Use at most 100 characters.',
     TOO_MANY_REQUESTS: 'Too many attempts. Wait a minute and try again.',
   },
 };

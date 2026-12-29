@@ -3,6 +3,7 @@ import {
   changeMemberRole,
   createOrganization,
   deleteOrganization,
+  getMembership,
   getOrganization,
   listMembers,
   listOrganizations,
@@ -22,6 +23,9 @@ export function organizationRoutes(deps: IdentityDeps) {
     })
     .get('/:organizationId', async ({ actorFor, params }) =>
       getOrganization(db, await actorFor(params.organizationId)),
+    )
+    .get('/:organizationId/me', async ({ actorFor, params }) =>
+      getMembership(db, await actorFor(params.organizationId)),
     )
     .patch(
       '/:organizationId',

@@ -1,32 +1,36 @@
-import type { Organization } from '@/components/shell/organization-context';
+import { useState } from 'react';
+import type { Contact, Organization } from '@/components/shell/organization-context';
 import { Confirm } from '@/components/ui/confirm';
+import { Field } from '@/components/ui/field';
 import { ErrorText, Page, Section } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import { call, client } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
 import { RenameForm } from './forms';
 
-/** For owners and admins: only they can be told which member they are, which leaving needs. */
+/** Everyone may leave; only an owner renames or deletes. */
 export function OrganizationSettings(props: {
   organization: Organization;
-  selfEmail: string;
+  memberId: string;
+  contacts: Contact[];
   onRenamed: () => void;
   onGone: () => void;
 }) {
   const { t } = useI18n();
   const { organization } = props;
   const { busy, error, run } = useAction();
+  const [typed, setTyped] = useState('');
   const api = client.api.organizations({ organizationId: organization.id });
   const owner = organization.role === 'owner';
+  const onlyOwner = owner && props.contacts.filter((each) => each.role === 'owner').length === 1;
 
-  async function leave() {
+  const gone = (action: () => Promise<unknown>) => async () => {
     const done = await run(async () => {
-      const members = await call(api.members.get());
-      const self = members.find((member) => member.email === props.selfEmail);
-      await call(api.members({ memberId: self?.id ?? '' }).delete());
+      await action();
     });
     if (done) props.onGone();
-  }
+    return done;
+  };
 
   return (
     <Page title={t.organizations.settingsTitle}>
@@ -42,36 +46,48 @@ export function OrganizationSettings(props: {
       ) : (
         <p className="text-xl break-words">{organization.name}</p>
       )}
+      <ErrorText error={error} />
       <Section title={t.organizations.leave}>
-        <p className="max-w-prose text-muted-foreground">{t.organizations.leaveHelp}</p>
-        <div>
-          <Confirm
-            label={t.organizations.leave}
-            confirmLabel={fill(t.organizations.leaveConfirm, { name: organization.name })}
-            disabled={busy}
-            onConfirm={() => void leave()}
-          />
-        </div>
+        {onlyOwner ? (
+          <p className="max-w-prose text-muted-foreground">{t.organizations.onlyOwnerLeave}</p>
+        ) : (
+          <div className="flex">
+            <Confirm
+              label={t.organizations.leave}
+              trigger="outline"
+              consequence={t.organizations.leaveHelp}
+              confirmLabel={fill(t.organizations.leaveConfirm, { name: organization.name })}
+              disabled={busy}
+              onConfirm={gone(() => call(api.members({ memberId: props.memberId }).delete()))}
+            />
+          </div>
+        )}
       </Section>
       {owner ? (
         <Section title={t.organizations.delete}>
           <p className="max-w-prose text-muted-foreground">{t.organizations.deleteHelp}</p>
-          <div>
+          <div className="flex max-w-md">
             <Confirm
               label={t.organizations.delete}
+              trigger="destructive"
+              consequence={t.organizations.deleteHelp}
               confirmLabel={fill(t.organizations.deleteConfirm, { name: organization.name })}
               disabled={busy}
-              onConfirm={() =>
-                void run(async () => {
-                  await call(api.delete());
-                  props.onGone();
-                })
-              }
-            />
+              ready={typed === organization.name}
+              onClose={() => setTyped('')}
+              onConfirm={gone(() => call(api.delete()))}
+            >
+              {/* In no form: Enter here does nothing. */}
+              <Field
+                label={fill(t.organizations.deleteType, { name: organization.name })}
+                value={typed}
+                autoComplete="off"
+                onChange={(event) => setTyped(event.target.value)}
+              />
+            </Confirm>
           </div>
         </Section>
       ) : null}
-      <ErrorText error={error} />
     </Page>
   );
 }

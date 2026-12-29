@@ -29,6 +29,8 @@ export async function startApi() {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     if (cookie) request.headers.set('cookie', cookie);
+    // A browser names the page's origin on every write.
+    request.headers.set('origin', APP_ORIGIN);
     const response = await app.handle(request);
     for (const value of response.headers.getSetCookie()) {
       const pair = value.split(';')[0] ?? '';

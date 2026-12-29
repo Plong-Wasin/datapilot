@@ -11,6 +11,7 @@ import { useAction } from '@/lib/use-action';
 export function RoleSelect<
   Role extends 'owner' | 'admin' | 'member' | 'analyst' | 'viewer',
 >(props: {
+  scope: 'organization' | 'workspace';
   name: string;
   role: Role;
   options: readonly Role[];
@@ -19,6 +20,7 @@ export function RoleSelect<
   const { t } = useI18n();
   const { busy, error, run } = useAction();
   const [pending, setPending] = useState<Role>();
+  const help: Record<string, string> = t.roleHelp[props.scope];
 
   async function change(role: Role) {
     setPending(role);
@@ -29,11 +31,11 @@ export function RoleSelect<
   }
 
   return (
-    <div className="grid gap-1">
+    <div className="grid w-full content-start gap-1 sm:w-64">
       <Select
         label={fill(t.members.roleOf, { name: props.name })}
         hideLabel
-        className="w-44"
+        hint={help[pending ?? props.role]}
         value={pending ?? props.role}
         disabled={busy}
         onChange={(event) => void change(event.target.value as Role)}

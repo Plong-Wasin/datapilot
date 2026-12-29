@@ -3,7 +3,7 @@ import { isOrganizationAdmin, useWorkspace } from '@/components/shell/organizati
 import { Button } from '@/components/ui/button';
 import { Page } from '@/components/ui/states';
 import { JoinWorkspaceForm } from '@/features/workspaces/forms';
-import { useI18n } from '@/i18n';
+import { fill, useI18n } from '@/i18n';
 
 export const Route = createFileRoute('/o/$organizationId/w/$workspaceId/')({
   component: Overview,
@@ -11,18 +11,22 @@ export const Route = createFileRoute('/o/$organizationId/w/$workspaceId/')({
 
 function Overview() {
   const { t } = useI18n();
-  const { organization, workspace, user, reload } = useWorkspace();
-  const manage = workspace.manage;
-  const self = manage?.candidates.find((person) => person.email === user.email);
-  const joined = manage?.members.some((member) => member.email === user.email);
+  const { organization, workspace, memberId, reload } = useWorkspace();
+  const { role, manage } = workspace;
 
   return (
     <Page title={workspace.name}>
-      {isOrganizationAdmin(organization.role) && self && !joined ? (
+      {role ? (
+        <div className="text-muted-foreground">
+          <p>{fill(t.workspaces.yourRole, { role: t.roles[role] })}</p>
+          <p>{t.roleHelp.workspace[role]}</p>
+        </div>
+      ) : null}
+      {isOrganizationAdmin(organization.role) && !role ? (
         <JoinWorkspaceForm
           organizationId={organization.id}
           workspaceId={workspace.id}
-          memberId={self.memberId}
+          memberId={memberId}
           onJoined={() => void reload()}
         />
       ) : null}

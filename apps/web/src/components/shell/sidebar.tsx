@@ -134,17 +134,15 @@ export function Sidebar({
             {t.nav.workspaces}
           </Link>
           {admin ? (
-            <>
-              <Link to="/o/$organizationId/members" params={{ organizationId }} className={item}>
-                <Users aria-hidden className="size-5" />
-                {t.nav.members}
-              </Link>
-              <Link to="/o/$organizationId/settings" params={{ organizationId }} className={item}>
-                <Settings aria-hidden className="size-5" />
-                {t.nav.settings}
-              </Link>
-            </>
+            <Link to="/o/$organizationId/members" params={{ organizationId }} className={item}>
+              <Users aria-hidden className="size-5" />
+              {t.nav.members}
+            </Link>
           ) : null}
+          <Link to="/o/$organizationId/settings" params={{ organizationId }} className={item}>
+            <Settings aria-hidden className="size-5" />
+            {t.nav.settings}
+          </Link>
           <Link to="/organizations/new" className={item}>
             <Plus aria-hidden className="size-5" />
             {t.nav.newOrganization}

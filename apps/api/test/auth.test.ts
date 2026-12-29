@@ -82,3 +82,31 @@ describe('authentication', () => {
     expect(await response.json()).toMatchObject({ error: { code: 'UNAUTHENTICATED' } });
   });
 });
+
+describe('names', () => {
+  const signUp = (name: string) => {
+    const email = `${unique('named')}@test.local`;
+    return api.send('POST', '/api/auth/sign-up/email', {
+      body: { email, password, name },
+      headers: origin,
+    });
+  };
+
+  test('a name of only spaces is refused at sign-up, and so is one over 100 characters', async () => {
+    const blank = await signUp('   ');
+    expect(blank.status).toBe(400);
+    expect(await blank.json()).toMatchObject({ code: 'NAME_REQUIRED' });
+    const long = await signUp('a'.repeat(101));
+    expect(await long.json()).toMatchObject({ code: 'NAME_TOO_LONG' });
+  });
+
+  test('a signed-in person cannot blank their name either', async () => {
+    const { cookie } = await api.signUp();
+    const response = await api.send('POST', '/api/auth/update-user', {
+      cookie,
+      body: { name: '  ' },
+      headers: origin,
+    });
+    expect(response.status).toBe(400);
+  });
+});

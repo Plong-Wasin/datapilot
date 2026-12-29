@@ -16,7 +16,7 @@ function Members() {
 
 function Manage() {
   const { t } = useI18n();
-  const { organization, user, reload } = useOrganization();
+  const { organization, user, workspaces, reload } = useOrganization();
   const organizationId = organization.id;
   const api = client.api.organizations({ organizationId });
   const loaded = useLoad(organizationId, async () => {
@@ -45,6 +45,7 @@ function Manage() {
         <InviteForm
           organizationId={organizationId}
           actorRole={organization.role}
+          workspaces={workspaces}
           onInvited={() => void loaded.reload()}
         />
       </Section>
@@ -52,6 +53,7 @@ function Manage() {
         <InvitationList
           organizationId={organizationId}
           invitations={loaded.data.invitations}
+          workspaces={workspaces}
           onChanged={() => void loaded.reload()}
         />
       </Section>

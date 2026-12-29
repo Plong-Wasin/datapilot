@@ -1,5 +1,6 @@
-import type { OrganizationRole } from '@datapilot/contracts';
-import { type FormEvent, useRef, useState } from 'react';
+import { type OrganizationRole, WORKSPACE_ROLES, type WorkspaceRole } from '@datapilot/contracts';
+import { useRef, useState } from 'react';
+import type { Workspace } from '@/components/shell/organization-context';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/confirm';
 import { Field, Select } from '@/components/ui/field';
@@ -7,69 +8,126 @@ import { Empty, ErrorText, Notice, Rows } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import { call, client } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
+import { useForm } from '@/lib/use-form';
+import { emailRule } from '@/lib/validate';
 import { grantable } from '../members/organization-members';
 
 export function InviteForm(props: {
   organizationId: string;
   actorRole: OrganizationRole;
+  workspaces: Workspace[];
   onInvited: () => void;
 }) {
   const { t } = useI18n();
-  const { busy, error, run } = useAction();
-  const [made, setMade] = useState<{ email: string; link: string }>();
+  const { busy, errors, formError, submit } = useForm(
+    { email: emailRule },
+    { ALREADY_MEMBER: 'email', VALIDATION: 'email' },
+  );
+  // With one workspace there is nothing to choose between.
+  const only = props.workspaces.length === 1 ? (props.workspaces[0]?.id ?? '') : '';
+  const [role, setRole] = useState<OrganizationRole>('member');
+  const [workspaceId, setWorkspaceId] = useState(only);
+  const [workspaceRole, setWorkspaceRole] = useState<WorkspaceRole>('viewer');
+  const [made, setMade] = useState<{ email: string; link: string; replaced: boolean }>();
   const [copied, setCopied] = useState(false);
   const form = useRef<HTMLFormElement>(null);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    setMade(undefined);
-    setCopied(false);
-    const done = await run(async () => {
-      const api = client.api.organizations({ organizationId: props.organizationId });
-      const answer = await call(
-        api.invitations.post({
-          email: String(data.get('email')),
-          role: String(data.get('role')) as OrganizationRole,
-        }),
-      );
-      setMade({ email: answer.invitation.email, link: answer.link });
-    });
-    if (!done) return;
-    form.current?.reset();
-    props.onInvited();
-  }
-
   return (
     <div className="grid gap-4">
-      <form ref={form} method="post" onSubmit={submit} className="grid max-w-sm gap-4">
-        <Field name="email" type="email" label={t.invitations.email} required />
-        <Select name="role" label={t.invitations.role} defaultValue="member">
-          {grantable(props.actorRole).map((role) => (
-            <option key={role} value={role}>
-              {t.roles[role]}
+      <form
+        ref={form}
+        method="post"
+        noValidate
+        onSubmit={async (event) => {
+          setMade(undefined);
+          setCopied(false);
+          const done = await submit(event, async ({ email }) => {
+            const api = client.api.organizations({ organizationId: props.organizationId });
+            const answer = await call(
+              api.invitations.post({
+                email: email.trim(),
+                role,
+                workspace: workspaceId ? { workspaceId, role: workspaceRole } : undefined,
+              }),
+            );
+            setMade({
+              email: answer.invitation.email,
+              link: answer.link,
+              replaced: answer.replaced,
+            });
+          });
+          if (!done) return;
+          form.current?.reset();
+          props.onInvited();
+        }}
+        className="grid max-w-sm gap-4"
+      >
+        <Field
+          name="email"
+          type="email"
+          label={t.invitations.email}
+          required
+          error={errors.email}
+        />
+        <Select
+          label={t.invitations.role}
+          hint={t.roleHelp.organization[role]}
+          value={role}
+          onChange={(event) => setRole(event.target.value as OrganizationRole)}
+        >
+          {grantable(props.actorRole).map((each) => (
+            <option key={each} value={each}>
+              {t.roles[each]}
             </option>
           ))}
         </Select>
-        <ErrorText error={error} />
+        {props.workspaces.length > 0 ? (
+          <Select
+            label={t.invitations.workspace}
+            value={workspaceId}
+            onChange={(event) => setWorkspaceId(event.target.value)}
+          >
+            <option value="">{t.invitations.noWorkspace}</option>
+            {props.workspaces.map((workspace) => (
+              <option key={workspace.id} value={workspace.id}>
+                {workspace.name}
+              </option>
+            ))}
+          </Select>
+        ) : null}
+        {workspaceId ? (
+          <Select
+            label={t.invitations.workspaceRole}
+            hint={t.roleHelp.workspace[workspaceRole]}
+            value={workspaceRole}
+            onChange={(event) => setWorkspaceRole(event.target.value as WorkspaceRole)}
+          >
+            {WORKSPACE_ROLES.map((each) => (
+              <option key={each} value={each}>
+                {t.roles[each]}
+              </option>
+            ))}
+          </Select>
+        ) : null}
+        <ErrorText error={formError} />
         <Button type="submit" disabled={busy}>
           {t.invitations.send}
         </Button>
       </form>
       {made ? (
         <Notice>
-          <h3 className="font-semibold break-all">
-            {fill(t.invitations.linkTitle, { email: made.email })}
+          <h3 className="font-semibold">
+            {t.invitations.linkTitle}
+            <span className="block break-all">{made.email}</span>
           </h3>
+          {made.replaced ? <p className="font-semibold">{t.invitations.replaced}</p> : null}
           <p>{t.invitations.linkWarning}</p>
-          <div className="text-foreground">
-            <Field
-              label={t.invitations.link}
-              value={made.link}
-              readOnly
-              onFocus={(event) => event.target.select()}
-            />
-          </div>
+          <Field
+            label={t.invitations.link}
+            value={made.link}
+            readOnly
+            onFocus={(event) => event.target.select()}
+          />
           <Button
             variant="outline"
             className="justify-self-start text-foreground"
@@ -93,12 +151,15 @@ export type Invitation = {
   id: string;
   email: string;
   role: OrganizationRole;
+  workspaceId: string | null;
+  workspaceRole: WorkspaceRole | null;
   expiresAt: Date | string;
 };
 
 export function InvitationList(props: {
   organizationId: string;
   invitations: Invitation[];
+  workspaces: Workspace[];
   onChanged: () => void;
 }) {
   const { t, language } = useI18n();
@@ -109,32 +170,42 @@ export function InvitationList(props: {
     <div className="grid gap-2">
       <ErrorText error={error} />
       <Rows>
-        {props.invitations.map((invitation) => (
-          <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-3">
-            <div className="min-w-0 flex-1 basis-48">
-              <p className="font-medium break-all">{invitation.email}</p>
-              <p className="text-sm text-muted-foreground">
-                {t.roles[invitation.role]},{' '}
-                {fill(t.invitations.expires, {
-                  date: date.format(new Date(invitation.expiresAt)),
-                })}
-              </p>
-            </div>
-            <Confirm
-              label={t.invitations.revoke}
-              name={fill(t.invitations.revokeNamed, { email: invitation.email })}
-              confirmLabel={fill(t.invitations.revokeNamed, { email: invitation.email })}
-              disabled={busy}
-              onConfirm={() =>
-                void run(async () => {
-                  const api = client.api.organizations({ organizationId: props.organizationId });
-                  await call(api.invitations({ invitationId: invitation.id }).delete());
-                  props.onChanged();
-                })
-              }
-            />
-          </li>
-        ))}
+        {props.invitations.map((invitation) => {
+          const workspace = props.workspaces.find((each) => each.id === invitation.workspaceId);
+          return (
+            <li key={invitation.id} className="flex flex-wrap items-center gap-3 py-3">
+              <div className="min-w-0 flex-1 basis-48">
+                <p className="font-medium break-all">{invitation.email}</p>
+                <p className="text-sm break-words text-muted-foreground">
+                  {t.roles[invitation.role]},{' '}
+                  {workspace && invitation.workspaceRole
+                    ? `${fill(t.invitations.inWorkspace, {
+                        workspace: workspace.name,
+                        role: t.roles[invitation.workspaceRole],
+                      })}, `
+                    : ''}
+                  {fill(t.invitations.expires, {
+                    date: date.format(new Date(invitation.expiresAt)),
+                  })}
+                </p>
+              </div>
+              <Confirm
+                label={t.invitations.revoke}
+                name={fill(t.invitations.revokeNamed, { email: invitation.email })}
+                consequence={t.invitations.revokeHelp}
+                confirmLabel={t.invitations.revoke}
+                disabled={busy}
+                onConfirm={() =>
+                  run(async () => {
+                    const api = client.api.organizations({ organizationId: props.organizationId });
+                    await call(api.invitations({ invitationId: invitation.id }).delete());
+                    props.onChanged();
+                  })
+                }
+              />
+            </li>
+          );
+        })}
       </Rows>
     </div>
   );

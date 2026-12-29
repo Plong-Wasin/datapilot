@@ -107,13 +107,13 @@ describe('create organization', () => {
     expect(created.mock.calls[0]).toEqual([found?.id]);
   });
 
-  test('shows the refusal for a blank name', async () => {
-    await api.signIn();
+  test('shows the refusal to someone signed out', async () => {
+    api.as(null);
     const created = mock();
     show(<CreateOrganizationForm onCreated={created} />);
-    type(en.organizations.name, '   ');
+    type(en.organizations.name, 'Acme');
     press(en.organizations.create);
-    expect(await refusal()).toBe(en.errors.VALIDATION);
+    expect(await refusal()).toBe(en.errors.UNAUTHENTICATED);
     expect(created).not.toHaveBeenCalled();
   });
 });
@@ -153,7 +153,7 @@ describe('invite', () => {
 
   test('shows the link and says who can use it', async () => {
     const { id } = await organization();
-    show(<InviteForm organizationId={id} actorRole="owner" onInvited={() => {}} />);
+    show(<InviteForm organizationId={id} actorRole="owner" workspaces={[]} onInvited={() => {}} />);
     invite(`${unique('guest')}@test.local`);
     const link = (await screen.findByLabelText(en.invitations.link)) as HTMLInputElement;
     expect(link.value).toStartWith('http://app.test/invitations/accept#token=');
@@ -162,7 +162,7 @@ describe('invite', () => {
 
   test('shows the refusal for someone already a member', async () => {
     const { id, owner } = await organization();
-    show(<InviteForm organizationId={id} actorRole="owner" onInvited={() => {}} />);
+    show(<InviteForm organizationId={id} actorRole="owner" workspaces={[]} onInvited={() => {}} />);
     invite(owner.email);
     expect(await refusal()).toBe(en.errors.ALREADY_MEMBER);
   });
@@ -171,13 +171,16 @@ describe('invite', () => {
 describe('change role', () => {
   test('keeps the old role and says why when the last owner is demoted', async () => {
     const { id, owner, actor } = await organization();
-    const members = await listMembers(api.database.db, await actor());
+    const [me] = await listMembers(api.database.db, await actor());
+    if (!me) throw new Error('no owner');
+    // What a screen loaded while there were two owners still shows.
+    const gone = { ...me, id: crypto.randomUUID(), name: 'Gone', email: 'gone@test.local' };
     show(
       <OrganizationMemberList
         organizationId={id}
         actorRole="owner"
         selfEmail={owner.email}
-        members={members}
+        members={[me, gone]}
         onChanged={() => {}}
       />,
     );
@@ -185,6 +188,21 @@ describe('change role', () => {
     fireEvent.change(select, { target: { value: 'member' } });
     expect(await refusal()).toBe(en.errors.LAST_OWNER);
     await waitFor(() => expect(select.value).toBe('owner'));
+  });
+
+  test('offers the only owner no role to choose, and says why', async () => {
+    const { id, owner, actor } = await organization();
+    show(
+      <OrganizationMemberList
+        organizationId={id}
+        actorRole="owner"
+        selfEmail={owner.email}
+        members={await listMembers(api.database.db, await actor())}
+        onChanged={() => {}}
+      />,
+    );
+    expect(screen.queryByLabelText('Role of Owner')).toBeNull();
+    expect(screen.getByText(en.members.onlyOwner)).toBeTruthy();
   });
 
   test('saves a workspace role, and shows the refusal once access is gone', async () => {

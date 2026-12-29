@@ -1,4 +1,6 @@
+import { sql } from 'drizzle-orm';
 import {
+  check,
   foreignKey,
   index,
   pgEnum,
@@ -90,6 +92,9 @@ export const invitations = pgTable(
     organizationId: organizationId(),
     email: text('email').notNull(),
     role: organizationRoleEnum('role').notNull(),
+    /** A workspace to join on accepting, with the role there. */
+    workspaceId: uuid('workspace_id'),
+    workspaceRole: workspaceRoleEnum('workspace_role'),
     /** SHA-256 of the token. The token itself is never stored. */
     tokenHash: text('token_hash').notNull().unique(),
     invitedByUserId: text('invited_by_user_id').notNull(),
@@ -98,5 +103,18 @@ export const invitations = pgTable(
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (table) => [index('invitations_organization_id_index').on(table.organizationId)],
+  (table) => [
+    index('invitations_organization_id_index').on(table.organizationId),
+    // Deleting the workspace leaves the invitation to the organization. The migration narrows
+    // `set null` to `workspace_id`, which this builder cannot express.
+    foreignKey({
+      name: 'invitations_workspace_fk',
+      columns: [table.organizationId, table.workspaceId],
+      foreignColumns: [workspaces.organizationId, workspaces.id],
+    }).onDelete('set null'),
+    check(
+      'invitations_workspace_role_check',
+      sql`${table.workspaceId} is null or ${table.workspaceRole} is not null`,
+    ),
+  ],
 );

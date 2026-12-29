@@ -6,12 +6,19 @@ import {
   createOrganization,
   createTestDatabase,
   createUser,
+  createWorkspace,
+  createWorkspaceMember,
   type TestDatabase,
 } from '@datapilot/db/testing';
 import { eq } from 'drizzle-orm';
 import { loadActor } from '../access/load.ts';
 import { listAudit } from '../audit/index.ts';
-import { changeMemberRole, createOrganization as create, removeMember } from './index.ts';
+import {
+  changeMemberRole,
+  createOrganization as create,
+  getMembership,
+  removeMember,
+} from './index.ts';
 
 let database: TestDatabase;
 beforeAll(async () => {
@@ -119,5 +126,30 @@ describe('organization roles (T5)', () => {
     ]);
     expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(await roles()).toEqual(['owner']);
+  });
+});
+
+describe('one’s own membership', () => {
+  test('gives every member their id, roles, and whom to ask', async () => {
+    const { db, id, join } = await organization();
+    const owner = await join('owner');
+    const admin = await join('admin');
+    const member = await join('member');
+    const workspace = await createWorkspace(db, id);
+    await createWorkspaceMember(db, {
+      organizationId: id,
+      workspaceId: workspace.id,
+      memberId: member.memberId,
+      role: 'analyst',
+    });
+    const me = await getMembership(db, await loadActor(db, member.userId, id));
+    expect(me).toMatchObject({
+      memberId: member.memberId,
+      role: 'member',
+      workspaces: [{ workspaceId: workspace.id, role: 'analyst' }],
+    });
+    expect(me.contacts).toHaveLength(2);
+    expect((await getMembership(db, owner)).workspaces).toEqual([]);
+    expect((await getMembership(db, admin)).role).toBe('admin');
   });
 });

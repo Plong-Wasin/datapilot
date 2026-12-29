@@ -1,8 +1,9 @@
 import { Menu, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useI18n } from '@/i18n';
+import { focusHeading } from '@/lib/navigation';
 import type { OrganizationState } from './organization-context';
 import { Sidebar } from './sidebar';
 
@@ -10,7 +11,11 @@ import { Sidebar } from './sidebar';
 export function AppShell({ state, children }: { state: OrganizationState; children: ReactNode }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
+  const chose = useRef(false);
+  const close = () => {
+    chose.current = open;
+    setOpen(false);
+  };
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[17rem_1fr]">
@@ -40,6 +45,13 @@ export function AppShell({ state, children }: { state: OrganizationState; childr
           <Dialog.Overlay className="fixed inset-0 z-20 bg-black/50" />
           <Dialog.Content
             aria-describedby={undefined}
+            // After choosing a page the focus belongs to it, not to the menu button.
+            onCloseAutoFocus={(event) => {
+              if (!chose.current) return;
+              chose.current = false;
+              event.preventDefault();
+              focusHeading();
+            }}
             className="fixed inset-y-0 left-0 z-30 w-[min(20rem,100vw)] overflow-y-auto bg-sidebar text-sidebar-foreground data-[state=open]:animate-in data-[state=open]:slide-in-from-left"
           >
             <Dialog.Title className="sr-only">{t.nav.main}</Dialog.Title>

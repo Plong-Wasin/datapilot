@@ -15,7 +15,8 @@ function NewOrganization() {
 
   if (session.error) return <LoadFailure error={session.error} onRetry={session.reload} />;
   if (session.loading) return <Loading />;
-  if (!session.data) return <Navigate to="/sign-in" replace />;
+  if (!session.data)
+    return <Navigate to="/sign-in" search={{ next: '/organizations/new' }} replace />;
   return (
     <AuthLayout title={t.organizations.createTitle}>
       <p className="text-muted-foreground">{t.organizations.createHelp}</p>

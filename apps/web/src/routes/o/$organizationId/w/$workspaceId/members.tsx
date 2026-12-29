@@ -1,5 +1,5 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { useWorkspace } from '@/components/shell/organization-context';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { isOrganizationAdmin, useWorkspace } from '@/components/shell/organization-context';
 import { Empty, NoPermission, Page, Section } from '@/components/ui/states';
 import { AddWorkspaceMemberForm, WorkspaceMemberList } from '@/features/members/workspace-members';
 import { useI18n } from '@/i18n';
@@ -27,7 +27,22 @@ function Members() {
       />
       <Section title={t.members.add}>
         {outside.length === 0 ? (
-          <Empty>{t.members.everyoneAdded}</Empty>
+          <Empty
+            action={
+              // Only an organization owner or admin can invite.
+              isOrganizationAdmin(organization.role) ? (
+                <Link
+                  to="/o/$organizationId/members"
+                  params={{ organizationId: organization.id }}
+                  className="flex min-h-11 items-center text-primary underline"
+                >
+                  {t.members.inviteMore}
+                </Link>
+              ) : undefined
+            }
+          >
+            {t.members.everyoneAdded}
+          </Empty>
         ) : (
           <AddWorkspaceMemberForm {...ids} candidates={outside} onAdded={() => void reload()} />
         )}

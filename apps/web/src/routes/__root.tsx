@@ -1,6 +1,15 @@
-import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import {
+  createRootRoute,
+  HeadContent,
+  Link,
+  Outlet,
+  Scripts,
+  useRouter,
+} from '@tanstack/react-router';
+import { type ReactNode, useEffect } from 'react';
+import { AuthLayout } from '@/features/auth/layout';
 import { I18nProvider, useI18n } from '@/i18n';
+import { markNavigation } from '@/lib/navigation';
 import { themeScript } from '@/lib/theme';
 import styles from '../styles.css?url';
 
@@ -17,17 +26,29 @@ export const Route = createRootRoute({
   // Every screen needs the browser's session and settings, so none is rendered on the server.
   ssr: false,
   shellComponent: Shell,
-  component: () => (
-    <I18nProvider>
-      <Outlet />
-    </I18nProvider>
-  ),
+  component: Root,
   notFoundComponent: () => (
     <I18nProvider>
       <PageNotFound />
     </I18nProvider>
   ),
 });
+
+function Root() {
+  const router = useRouter();
+  useEffect(
+    () =>
+      router.subscribe('onBeforeNavigate', (event) => {
+        if (event.pathChanged) markNavigation();
+      }),
+    [router],
+  );
+  return (
+    <I18nProvider>
+      <Outlet />
+    </I18nProvider>
+  );
+}
 
 function Shell({ children }: { children: ReactNode }) {
   return (
@@ -47,11 +68,10 @@ function Shell({ children }: { children: ReactNode }) {
 function PageNotFound() {
   const { t } = useI18n();
   return (
-    <main className="grid justify-items-start gap-3 p-6">
-      <h1 className="text-2xl font-semibold">{t.app.pageNotFound}</h1>
+    <AuthLayout title={t.app.pageNotFound}>
       <Link to="/" className="flex min-h-11 items-center text-primary underline">
         {t.app.backHome}
       </Link>
-    </main>
+    </AuthLayout>
   );
 }

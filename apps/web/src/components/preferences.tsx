@@ -6,10 +6,9 @@ export function Preferences() {
   const { t, language, setLanguage } = useI18n();
   const [theme, setTheme] = useTheme();
   return (
-    <div className="grid grid-cols-2 gap-2 text-foreground">
+    <div className="grid grid-cols-2 gap-2">
       <Select
         label={t.preferences.language}
-        hideLabel
         value={language}
         onChange={(event) => setLanguage(event.target.value as Language)}
       >
@@ -22,7 +21,6 @@ export function Preferences() {
       </Select>
       <Select
         label={t.preferences.theme}
-        hideLabel
         value={theme}
         onChange={(event) => setTheme(event.target.value as Theme)}
       >

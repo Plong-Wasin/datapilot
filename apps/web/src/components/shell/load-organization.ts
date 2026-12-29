@@ -1,24 +1,11 @@
 import { ApiError, call, client, getSession } from '@/lib/api';
-import type { CurrentWorkspace, OrganizationState } from './organization-context';
+import {
+  type CurrentWorkspace,
+  isOrganizationAdmin,
+  type OrganizationState,
+} from './organization-context';
 
 type Loaded = Omit<OrganizationState, 'reload'>;
-
-async function manageable(
-  organizationId: string,
-  workspaceId: string,
-): Promise<CurrentWorkspace['manage']> {
-  const api = client.api.organizations({ organizationId }).workspaces({ workspaceId });
-  try {
-    const [members, candidates] = await Promise.all([
-      call(api.members.get()),
-      call(api.candidates.get()),
-    ]);
-    return { members, candidates };
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 403) return undefined;
-    throw error;
-  }
-}
 
 /** Everything the frame around a screen needs. `null` when nobody is signed in. */
 export async function loadOrganization(
@@ -28,15 +15,34 @@ export async function loadOrganization(
   const session = await getSession();
   if (!session) return null;
   const organizations = await call(client.api.organizations.get());
-  const organization = organizations.find((each) => each.id === organizationId);
-  if (!organization) throw new ApiError(404, 'NOT_FOUND');
-  const workspaces = await call(client.api.organizations({ organizationId }).workspaces.get());
+  const found = organizations.find((each) => each.id === organizationId);
+  if (!found) throw new ApiError(404, 'NOT_FOUND');
+  const api = client.api.organizations({ organizationId });
+  const [me, workspaces] = await Promise.all([call(api.me.get()), call(api.workspaces.get())]);
+  const organization = { ...found, role: me.role };
 
   let workspace: CurrentWorkspace | undefined;
   if (workspaceId) {
-    const found = workspaces.find((each) => each.id === workspaceId);
-    if (!found) throw new ApiError(404, 'NOT_FOUND');
-    workspace = { ...found, manage: await manageable(organizationId, workspaceId) };
+    const chosen = workspaces.find((each) => each.id === workspaceId);
+    if (!chosen) throw new ApiError(404, 'NOT_FOUND');
+    const role = me.workspaces.find((each) => each.workspaceId === workspaceId)?.role;
+    workspace = { ...chosen, role };
+    if (isOrganizationAdmin(me.role) || role === 'admin') {
+      const inside = api.workspaces({ workspaceId });
+      const [members, candidates] = await Promise.all([
+        call(inside.members.get()),
+        call(inside.candidates.get()),
+      ]);
+      workspace.manage = { members, candidates };
+    }
   }
-  return { user: session.user, organization, organizations, workspaces, workspace };
+  return {
+    user: session.user,
+    memberId: me.memberId,
+    contacts: me.contacts,
+    organization,
+    organizations,
+    workspaces,
+    workspace,
+  };
 }

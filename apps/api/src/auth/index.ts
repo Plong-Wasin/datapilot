@@ -2,6 +2,7 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import type { Logger } from '@datapilot/core';
 import { account, type Database, rateLimit, session, user, verification } from '@datapilot/db';
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
 
 export type AuthConfig = {
   db: Database['db'];
@@ -13,6 +14,19 @@ export type AuthConfig = {
   trustedProxies?: string[];
   logger?: Logger;
 };
+
+const NAME_LIMIT = 100;
+
+/** The name as stored, or a refusal the screen can put beside the field. */
+function checkedName(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed)
+    throw new APIError('BAD_REQUEST', { code: 'NAME_REQUIRED', message: 'Name needed' });
+  if (trimmed.length > NAME_LIMIT) {
+    throw new APIError('BAD_REQUEST', { code: 'NAME_TOO_LONG', message: 'Name too long' });
+  }
+  return trimmed;
+}
 
 /** Identity and sessions only. Organizations and roles are ours (ADR 0003). */
 export function createAuth(config: AuthConfig) {
@@ -26,6 +40,18 @@ export function createAuth(config: AuthConfig) {
       schema: { user, session, account, verification, rateLimit },
     }),
     emailAndPassword: { enabled: true, minPasswordLength: 10 },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => ({ data: { ...user, name: checkedName(user.name) } }),
+        },
+        update: {
+          before: async (user) => ({
+            data: user.name === undefined ? user : { ...user, name: checkedName(user.name) },
+          }),
+        },
+      },
+    },
     // In the database, so several API processes count the same attempts.
     rateLimit: {
       enabled: true,

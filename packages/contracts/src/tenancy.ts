@@ -9,5 +9,11 @@ export const workspaceInput = z.object({ name });
 export const memberRoleInput = z.object({ role: organizationRole });
 export const workspaceMemberInput = z.object({ memberId: z.string(), role: workspaceRole });
 export const workspaceMemberRoleInput = z.object({ role: workspaceRole });
-export const invitationInput = z.object({ email: z.email().max(254), role: organizationRole });
+export const invitationInput = z.object({
+  email: z.email().max(254),
+  role: organizationRole,
+  /** A workspace of the organization to join on accepting. */
+  workspace: z.object({ workspaceId: z.string(), role: workspaceRole }).optional(),
+});
 export const acceptInvitationInput = z.object({ token: z.string().min(1).max(200) });
+export const previewInvitationInput = acceptInvitationInput;

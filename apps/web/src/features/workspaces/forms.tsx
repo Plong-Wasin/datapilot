@@ -1,37 +1,42 @@
 import { WORKSPACE_ROLES, type WorkspaceRole } from '@datapilot/contracts';
-import { type FormEvent, useRef } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Field, Select } from '@/components/ui/field';
 import { ErrorText, Notice } from '@/components/ui/states';
 import { useI18n } from '@/i18n';
 import { call, client } from '@/lib/api';
+import { focusHeading } from '@/lib/navigation';
 import { useAction } from '@/lib/use-action';
+import { useForm } from '@/lib/use-form';
+import { nameRule } from '@/lib/validate';
 
 export function CreateWorkspaceForm(props: {
   organizationId: string;
   onCreated: (id: string) => void;
 }) {
   const { t } = useI18n();
-  const { busy, error, run } = useAction();
+  const { busy, errors, formError, submit } = useForm({ name: nameRule });
   const form = useRef<HTMLFormElement>(null);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = String(new FormData(event.currentTarget).get('name') ?? '');
-    let id = '';
-    const done = await run(async () => {
-      const api = client.api.organizations({ organizationId: props.organizationId });
-      id = (await call(api.workspaces.post({ name }))).id;
-    });
-    if (!done) return;
-    form.current?.reset();
-    props.onCreated(id);
-  }
-
   return (
-    <form ref={form} method="post" onSubmit={submit} className="grid max-w-sm gap-4">
-      <Field name="name" label={t.workspaces.name} maxLength={100} required />
-      <ErrorText error={error} />
+    <form
+      ref={form}
+      method="post"
+      noValidate
+      onSubmit={async (event) => {
+        let id = '';
+        const done = await submit(event, async ({ name }) => {
+          const api = client.api.organizations({ organizationId: props.organizationId });
+          id = (await call(api.workspaces.post({ name }))).id;
+        });
+        if (!done) return;
+        form.current?.reset();
+        props.onCreated(id);
+      }}
+      className="grid max-w-sm gap-4"
+    >
+      <Field name="name" label={t.workspaces.name} required error={errors.name} />
+      <ErrorText error={formError} />
       <Button type="submit" disabled={busy}>
         {t.workspaces.create}
       </Button>
@@ -48,28 +53,36 @@ export function JoinWorkspaceForm(props: {
 }) {
   const { t } = useI18n();
   const { busy, error, run } = useAction();
+  const [role, setRole] = useState<WorkspaceRole>('admin');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const role = String(new FormData(event.currentTarget).get('role')) as WorkspaceRole;
     const done = await run(async () => {
       const api = client.api
         .organizations({ organizationId: props.organizationId })
         .workspaces({ workspaceId: props.workspaceId });
       await call(api.members.post({ memberId: props.memberId, role }));
     });
-    if (done) props.onJoined();
+    if (!done) return;
+    // This notice is about to go, and the focus with it.
+    focusHeading();
+    props.onJoined();
   }
 
   return (
     <Notice>
       <h2 className="font-semibold">{t.workspaces.notJoinedTitle}</h2>
       <p>{t.workspaces.notJoinedHelp}</p>
-      <form method="post" onSubmit={submit} className="flex flex-wrap items-end gap-3">
-        <Select name="role" label={t.workspaces.joinAs} defaultValue="viewer" className="min-w-44">
-          {WORKSPACE_ROLES.map((role) => (
-            <option key={role} value={role}>
-              {t.roles[role]}
+      <form method="post" onSubmit={submit} className="grid justify-items-start gap-3">
+        <Select
+          label={t.workspaces.joinAs}
+          hint={t.roleHelp.workspace[role]}
+          value={role}
+          onChange={(event) => setRole(event.target.value as WorkspaceRole)}
+        >
+          {WORKSPACE_ROLES.map((each) => (
+            <option key={each} value={each}>
+              {t.roles[each]}
             </option>
           ))}
         </Select>

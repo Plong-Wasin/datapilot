@@ -3,8 +3,18 @@ import type { ReactNode } from 'react';
 import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { errorMessage } from '@/lib/errors';
+import { useHeading } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
+
+export function Heading({ children }: { children: string }) {
+  const ref = useHeading(children);
+  return (
+    <h1 ref={ref} tabIndex={-1} className="text-2xl font-semibold break-words outline-none">
+      {children}
+    </h1>
+  );
+}
 
 export function Page({
   title,
@@ -18,7 +28,7 @@ export function Page({
   return (
     <div className="grid max-w-3xl gap-10">
       <header className="grid gap-1">
-        <h1 className="text-2xl font-semibold break-words">{title}</h1>
+        <Heading>{title}</Heading>
         {help ? <p className="max-w-prose text-muted-foreground">{help}</p> : null}
       </header>
       {children}
@@ -101,7 +111,7 @@ export function LoadFailure({ error, onRetry }: { error: unknown; onRetry: () =>
 function Blocked({ title, help }: { title: string; help: string }) {
   return (
     <div className="grid max-w-prose gap-2">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <Heading>{title}</Heading>
       <p className="text-muted-foreground">{help}</p>
     </div>
   );

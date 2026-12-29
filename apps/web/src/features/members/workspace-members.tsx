@@ -1,5 +1,5 @@
 import { WORKSPACE_ROLES, type WorkspaceRole } from '@datapilot/contracts';
-import { type FormEvent, useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/confirm';
 import { Select } from '@/components/ui/field';
@@ -7,6 +7,8 @@ import { Empty, ErrorText, Rows } from '@/components/ui/states';
 import { fill, useI18n } from '@/i18n';
 import { call, client } from '@/lib/api';
 import { useAction } from '@/lib/use-action';
+import { useForm } from '@/lib/use-form';
+import { chosenRule } from '@/lib/validate';
 import { Person } from './organization-members';
 import { RoleSelect } from './role-select';
 
@@ -45,6 +47,7 @@ export function WorkspaceMemberList(props: {
               you={member.email === props.selfEmail}
             />
             <RoleSelect
+              scope="workspace"
               name={member.name}
               role={member.role}
               options={WORKSPACE_ROLES}
@@ -56,10 +59,11 @@ export function WorkspaceMemberList(props: {
             <Confirm
               label={t.members.remove}
               name={fill(t.members.removeNamed, { name: member.name })}
+              consequence={t.members.removeWorkspaceHelp}
               confirmLabel={fill(t.members.removeConfirm, { name: member.name })}
               disabled={busy}
               onConfirm={() =>
-                void run(async () => {
+                run(async () => {
                   await call(api.members({ memberId: member.memberId }).delete());
                   props.onChanged();
                 })
@@ -79,29 +83,37 @@ export function AddWorkspaceMemberForm(props: {
   onAdded: () => void;
 }) {
   const { t } = useI18n();
-  const { busy, error, run } = useAction();
+  const { busy, errors, formError, submit } = useForm(
+    { memberId: chosenRule },
+    { ALREADY_MEMBER: 'memberId' },
+  );
+  const [role, setRole] = useState<WorkspaceRole>('viewer');
   const form = useRef<HTMLFormElement>(null);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const done = await run(async () => {
-      const api = workspaceApi(props.organizationId, props.workspaceId);
-      await call(
-        api.members.post({
-          memberId: String(data.get('memberId')),
-          role: String(data.get('role')) as WorkspaceRole,
-        }),
-      );
-    });
-    if (!done) return;
-    form.current?.reset();
-    props.onAdded();
-  }
-
   return (
-    <form ref={form} method="post" onSubmit={submit} className="grid max-w-sm gap-4">
-      <Select name="memberId" label={t.members.person} required defaultValue="">
+    <form
+      ref={form}
+      method="post"
+      noValidate
+      onSubmit={async (event) => {
+        const done = await submit(event, async ({ memberId }) => {
+          const api = workspaceApi(props.organizationId, props.workspaceId);
+          await call(api.members.post({ memberId, role }));
+        });
+        if (!done) return;
+        form.current?.reset();
+        setRole('viewer');
+        props.onAdded();
+      }}
+      className="grid max-w-sm gap-4"
+    >
+      <Select
+        name="memberId"
+        label={t.members.person}
+        required
+        defaultValue=""
+        error={errors.memberId}
+      >
         <option value="" disabled>
           {t.members.choosePerson}
         </option>
@@ -111,14 +123,19 @@ export function AddWorkspaceMemberForm(props: {
           </option>
         ))}
       </Select>
-      <Select name="role" label={t.members.role} defaultValue="viewer">
-        {WORKSPACE_ROLES.map((role) => (
-          <option key={role} value={role}>
-            {t.roles[role]}
+      <Select
+        label={t.members.role}
+        hint={t.roleHelp.workspace[role]}
+        value={role}
+        onChange={(event) => setRole(event.target.value as WorkspaceRole)}
+      >
+        {WORKSPACE_ROLES.map((each) => (
+          <option key={each} value={each}>
+            {t.roles[each]}
           </option>
         ))}
       </Select>
-      <ErrorText error={error} />
+      <ErrorText error={formError} />
       <Button type="submit" disabled={busy}>
         {t.members.add}
       </Button>

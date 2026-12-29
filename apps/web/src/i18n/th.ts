@@ -1,6 +1,43 @@
 import type { Messages } from './en';
 
-export const th: Messages = {
+// Compounds that Thai line breaking splits mid-word, with `|` at syllable boundaries.
+const COMPOUNDS = [
+  'บท|สนทนา',
+  'ผู้|ดู|แล',
+  'ผู้|ชม',
+  'กู้|คืน',
+  'บท|บาท',
+  'พื้น|ที่|ทำ|งาน',
+  'แหล่ง|ข้อ|มูล',
+  'ฐาน|ข้อ|มูล',
+  'ข้อ|มูล',
+  'สมา|ชิก',
+  'เจ้า|ของ',
+  'คำ|เชิญ',
+  'รหัส|ผ่าน',
+  'ตรวจ|สอบ',
+  'ประ|วัติ',
+  'รับ|รอง',
+  'ทั้ง|หมด',
+];
+
+const WORD_JOINER = '\u2060';
+
+/** Puts a word joiner inside each compound, so a line never breaks there. */
+function keepTogether<T>(messages: T): T {
+  if (typeof messages === 'string') {
+    return COMPOUNDS.reduce(
+      (text, compound) =>
+        text.replaceAll(compound.replaceAll('|', ''), compound.replaceAll('|', WORD_JOINER)),
+      messages as string,
+    ) as T;
+  }
+  return Object.fromEntries(
+    Object.entries(messages as object).map(([key, value]) => [key, keepTogether(value)]),
+  ) as T;
+}
+
+const written: Messages = {
   app: {
     loading: 'กำลังโหลด…',
     retry: 'ลองอีกครั้ง',
@@ -23,7 +60,7 @@ export const th: Messages = {
   auth: {
     signInTitle: 'เข้าสู่ระบบ',
     signUpTitle: 'สร้างบัญชีของคุณ',
-    tagline: 'ถามคำถามกับฐานข้อมูลของคุณ ด้วยนิยามที่คนอนุมัติแล้ว',
+    tagline: 'ถามคำถามกับฐานข้อมูลของคุณ ด้วยนิยามข้อมูลที่ทีมของคุณรับรองแล้ว',
     name: 'ชื่อของคุณ',
     email: 'อีเมล',
     password: 'รหัสผ่าน',
@@ -41,6 +78,27 @@ export const th: Messages = {
     member: 'สมาชิก',
     analyst: 'นักวิเคราะห์',
     viewer: 'ผู้ชม',
+  },
+  fields: {
+    required: 'กรุณากรอกช่องนี้',
+    blank: 'ใส่แต่ช่องว่างไม่ได้',
+    tooLong: 'ยาวได้ไม่เกิน {max} ตัวอักษร',
+    email: 'กรอกอีเมลให้ถูกรูปแบบ เช่น name@company.com',
+    passwordShort: 'รหัสผ่านต้องมีอย่างน้อย 10 ตัวอักษร',
+    passwordLong: 'รหัสผ่านยาวได้ไม่เกิน {max} ตัวอักษร',
+    choose: 'กรุณาเลือกหนึ่งรายการ',
+  },
+  roleHelp: {
+    organization: {
+      owner: 'ทำได้ทุกอย่าง รวมถึงอ่านข้อมูลทุกพื้นที่ทำงานและลบองค์กร',
+      admin: 'จัดการสมาชิก คำเชิญ และพื้นที่ทำงาน แต่อ่านข้อมูลไม่ได้จนกว่าจะอยู่ในพื้นที่ทำงานนั้น',
+      member: 'เห็นเฉพาะพื้นที่ทำงานที่ถูกเพิ่มเข้าไป',
+    },
+    workspace: {
+      admin: 'จัดการสมาชิกและแหล่งข้อมูล อนุมัติความรู้ และรันคิวรีได้',
+      analyst: 'ถามคำถาม รันคิวรี และร่างความรู้ได้',
+      viewer: 'อ่านความรู้ของพื้นที่ทำงานได้ แต่รันคิวรีไม่ได้',
+    },
   },
   nav: {
     organization: 'องค์กร',
@@ -67,6 +125,8 @@ export const th: Messages = {
     leaveHelp: 'คุณจะเข้าถึงข้อมูลในองค์กรนี้ไม่ได้อีก',
     leaveConfirm: 'ออกจาก {name}',
     yourRole: 'บทบาทของคุณ: {role}',
+    deleteType: 'พิมพ์ {name} เพื่อยืนยัน',
+    onlyOwnerLeave: 'คุณเป็นเจ้าของคนเดียว ต้องตั้งสมาชิกอีกคนเป็นเจ้าของก่อนจึงจะออกได้',
   },
   workspaces: {
     title: 'พื้นที่ทำงาน',
@@ -74,13 +134,14 @@ export const th: Messages = {
     name: 'ชื่อพื้นที่ทำงาน',
     create: 'สร้างพื้นที่ทำงาน',
     emptyAdmin: 'ยังไม่มีพื้นที่ทำงาน สร้างพื้นที่แรกได้เลย',
-    emptyMember: 'คุณยังไม่อยู่ในพื้นที่ทำงานใด ขอให้เจ้าของหรือผู้ดูแลองค์กรเพิ่มคุณเข้าพื้นที่ทำงาน',
+    emptyMember: 'คุณยังไม่อยู่ในพื้นที่ทำงานใด ขอให้คนใดคนหนึ่งต่อไปนี้เพิ่มคุณ:',
+    yourRole: 'บทบาทของคุณในพื้นที่นี้: {role}',
     overviewMember: 'คุณอยู่ในพื้นที่ทำงานนี้ ผู้ดูแลพื้นที่เป็นผู้กำหนดสิ่งที่คุณทำได้',
     overviewManage: 'ขั้นต่อไป: เพิ่มคนที่จะทำงานในพื้นที่ทำงานนี้',
     goToMembers: 'จัดการสมาชิกพื้นที่ทำงาน',
     notJoinedTitle: 'คุณไม่ได้เป็นสมาชิกของพื้นที่ทำงานนี้',
     notJoinedHelp:
-      'บทบาทในองค์กรให้คุณจัดการพื้นที่นี้ได้ แต่อ่านข้อมูลไม่ได้ คุณเพิ่มตัวเองได้ และการเพิ่มจะถูกบันทึกในบันทึกการตรวจสอบ',
+      'บทบาทในองค์กรให้คุณจัดการพื้นที่นี้ได้ แต่อ่านข้อมูลไม่ได้ คุณเพิ่มตัวเองได้ และระบบจะเก็บการเพิ่มนี้ไว้ในประวัติการตรวจสอบ',
     joinAs: 'บทบาทของคุณในพื้นที่ทำงานนี้',
     join: 'เพิ่มตัวเอง',
     settingsTitle: 'ตั้งค่าพื้นที่ทำงาน',
@@ -97,6 +158,10 @@ export const th: Messages = {
     add: 'เพิ่มเข้าพื้นที่ทำงาน',
     person: 'บุคคล',
     choosePerson: 'เลือกสมาชิก',
+    onlyOwner: 'เป็นเจ้าของคนเดียว ต้องตั้งคนอื่นเป็นเจ้าของก่อนจึงจะเปลี่ยนได้',
+    removeHelp: 'คนนี้จะเข้าถึงข้อมูลใดในองค์กรไม่ได้อีก',
+    removeWorkspaceHelp: 'คนนี้จะเข้าพื้นที่ทำงานนี้ไม่ได้ แต่ยังอยู่ในองค์กร',
+    inviteMore: 'เชิญคนเข้าองค์กร',
     everyoneAdded: 'สมาชิกองค์กรอยู่ในพื้นที่นี้ครบแล้ว เชิญคนเพิ่มก่อน',
     emptyWorkspace: 'ยังไม่มีใครในพื้นที่ทำงานนี้',
   },
@@ -104,8 +169,22 @@ export const th: Messages = {
     title: 'เชิญคนเข้าองค์กร',
     email: 'อีเมลของผู้รับเชิญ',
     role: 'บทบาทในองค์กร',
+    workspace: 'พื้นที่ทำงาน (ไม่บังคับ)',
+    noWorkspace: 'ยังไม่เลือกพื้นที่ทำงาน',
+    workspaceRole: 'บทบาทในพื้นที่ทำงานนั้น',
+    inWorkspace: '{workspace}: {role}',
+    revokeHelp: 'ลิงก์จะใช้ไม่ได้ทันที',
+    preview: '{inviter} เชิญคุณเข้าร่วม {organization} ในบทบาท{role}',
+    previewWorkspace: 'คุณจะเข้าพื้นที่ทำงาน {workspace} ในบทบาท{role}ด้วย',
+    emailLocked: 'อีเมลที่ได้รับเชิญ คำเชิญใช้ได้กับอีเมลนี้เท่านั้น',
+    wrongAccount: 'คุณเข้าสู่ระบบด้วย {current} แต่คำเชิญนี้เป็นของ {email}',
+    switchAccount: 'เปลี่ยนบัญชี',
+    invalidTitle: 'ลิงก์คำเชิญนี้ใช้ไม่ได้',
+    invalidHelp: 'ลิงก์อาจถูกใช้แล้ว ถูกยกเลิกหรือแทนด้วยลิงก์ใหม่ หมดอายุหลัง 7 วัน หรือคัดลอกมาไม่ครบ',
+    invalidAsk: 'ขอลิงก์ใหม่จากคนที่เชิญคุณ',
     send: 'สร้างลิงก์คำเชิญ',
-    linkTitle: 'ส่งลิงก์นี้ให้ {email}',
+    linkTitle: 'ส่งลิงก์นี้ให้',
+    replaced: 'ลิงก์เดิมของอีเมลนี้ใช้ไม่ได้แล้ว',
     linkWarning:
       'ระบบไม่ส่งอีเมล ใครก็ตามที่มีลิงก์นี้และใช้อีเมลที่ได้รับเชิญจะเข้าร่วมได้ จึงควรส่งให้เจ้าของอีเมลเท่านั้น ลิงก์แสดงครั้งเดียวและหมดอายุใน 7 วัน',
     link: 'ลิงก์คำเชิญ',
@@ -120,7 +199,6 @@ export const th: Messages = {
     acceptHelp: 'เข้าสู่ระบบหรือสร้างบัญชีด้วยอีเมลที่ได้รับเชิญ',
     accept: 'ตอบรับคำเชิญ',
     noToken: 'หน้านี้ต้องเปิดจากลิงก์คำเชิญ ให้เปิดลิงก์เต็มที่คุณได้รับ',
-    otherAccount: 'ใช้บัญชีอื่น',
   },
   errors: {
     generic: 'เกิดข้อผิดพลาด ลองอีกครั้ง',
@@ -143,6 +221,10 @@ export const th: Messages = {
     INVALID_EMAIL: 'กรอกอีเมลให้ถูกต้อง',
     PASSWORD_TOO_SHORT: 'รหัสผ่านต้องมีอย่างน้อย 10 ตัวอักษร',
     PASSWORD_TOO_LONG: 'รหัสผ่านยาวเกินไป',
+    NAME_REQUIRED: 'ใส่แต่ช่องว่างไม่ได้',
+    NAME_TOO_LONG: 'ยาวได้ไม่เกิน 100 ตัวอักษร',
     TOO_MANY_REQUESTS: 'ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่',
   },
 };
+
+export const th: Messages = keepTogether(written);
