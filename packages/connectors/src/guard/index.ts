@@ -11,6 +11,7 @@ export type {
   GuardResult,
   ParserService,
   RefusalCode,
+  RefusalReason,
   Table,
   TableName,
 } from './types.ts';
@@ -27,7 +28,7 @@ export async function guard(sql: string, options: GuardOptions): Promise<GuardRe
     if (sql.length > MAX_LENGTH) throw new Refusal('too_long');
     // A NUL ends the text early for the parser, and a lone surrogate changes on the wire.
     if (sql.includes('\0') || !sql.isWellFormed()) {
-      throw new Refusal('syntax', 'it holds characters that cannot be sent to a database');
+      throw new Refusal('syntax', 'it holds characters that cannot be sent to a database', 'unsendable_characters');
     }
     if (options.dialect === 'postgres') {
       return { ok: true, tables: await guardPostgres(sql, options.tables) };
@@ -36,7 +37,11 @@ export async function guard(sql: string, options: GuardOptions): Promise<GuardRe
     return { ok: true, tables: await guardTsql(sql, options.tables, options.parser) };
   } catch (error) {
     // Fail closed: whatever cannot be checked is refused.
-    const refusal = error instanceof Refusal ? error : new Refusal('unsupported', 'this statement');
-    return { ok: false, code: refusal.code, message: refusal.message };
+    const refusal =
+      error instanceof Refusal
+        ? error
+        : new Refusal('unsupported', 'this statement', 'statement');
+    const { code, reason, data: name, message } = refusal;
+    return { ok: false, code, reason, ...(name !== undefined && { name }), message };
   }
 }

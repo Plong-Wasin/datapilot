@@ -10,6 +10,8 @@ CREATE TABLE "answer_feedback" (
 	"reason" "feedback_reason",
 	"note" text,
 	"question" text,
+	"closed_by_user_id" text,
+	"closed_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );

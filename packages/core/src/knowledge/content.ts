@@ -28,7 +28,8 @@ const DETAILS: Partial<Record<KnowledgeType, string[]>> = {
   query: ['sql'],
 };
 
-const invalid = (code: string, message: string) => new AppError(422, code, message);
+const invalid = (code: string, message: string, details?: Record<string, string>) =>
+  new AppError(422, code, message, details);
 
 /** Parses content as a route would, for callers that are not routes. */
 export function parse<Schema extends z.ZodType>(
@@ -114,10 +115,14 @@ export async function checkContent(
   for (const reference of wanted) {
     const dataSourceId = reference.dataSourceId ?? scope.dataSourceId;
     if (!dataSourceId) {
-      throw invalid('KNOWLEDGE_REFERENCE', 'Say which data source each table belongs to');
+      throw invalid('KNOWLEDGE_REFERENCE', 'Say which data source each table belongs to', {
+        reason: 'source_missing',
+      });
     }
     if (scope.dataSourceId && dataSourceId !== scope.dataSourceId) {
-      throw invalid('KNOWLEDGE_REFERENCE', 'This item speaks about its own data source only');
+      throw invalid('KNOWLEDGE_REFERENCE', 'This item speaks about its own data source only', {
+        reason: 'other_source',
+      });
     }
     let objects = known.get(dataSourceId);
     if (!objects) {
@@ -138,7 +143,10 @@ export async function checkContent(
     const column = reference.column;
     if (!table || (column !== undefined && !table.columns.some((each) => each.name === column))) {
       const name = [reference.schema, reference.table, column].filter(Boolean).join('.');
-      throw invalid('KNOWLEDGE_REFERENCE', `"${name}" is not in the latest schema`);
+      throw invalid('KNOWLEDGE_REFERENCE', `"${name}" is not in the latest schema`, {
+        reason: 'not_in_schema',
+        name,
+      });
     }
     add({
       dataSourceId,
@@ -166,7 +174,12 @@ export async function checkContent(
         columns: columns.map((column) => column.name),
       })),
     });
-    if (!verdict.ok) throw invalid('SQL_REFUSED', verdict.message);
+    if (!verdict.ok) {
+      throw invalid('SQL_REFUSED', verdict.message, {
+        reason: verdict.reason,
+        ...(verdict.name !== undefined && { name: verdict.name }),
+      });
+    }
     for (const { schema, name } of verdict.tables) {
       add({ dataSourceId: source.id, schema, table: name });
     }

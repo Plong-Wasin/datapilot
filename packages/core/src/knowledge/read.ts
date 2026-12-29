@@ -144,11 +144,11 @@ function present(
   if (rank === 'reader' && !approved) return undefined;
   if (rank !== 'approver' && blocked(current)) return undefined;
 
-  const needsReview = current.references.some((reference) => {
-    const columns = sources
-      .get(reference.dataSourceId)
-      ?.tables.get(tableKey({ schema: reference.schema, name: reference.table }));
-    return columns !== undefined && !!reference.column && !columns.has(reference.column);
+  const missingColumns = current.references.flatMap(({ dataSourceId, schema, table, column }) => {
+    const columns = sources.get(dataSourceId)?.tables.get(tableKey({ schema, name: table }));
+    return columns !== undefined && column && !columns.has(column)
+      ? [`${schema}.${table}.${column}`]
+      : [];
   });
   const shown = versions.filter(
     (version) =>
@@ -156,7 +156,8 @@ function present(
   );
   return {
     hidden: blocked(current),
-    needsReview,
+    needsReview: missingColumns.length > 0,
+    missingColumns,
     current,
     versions: shown.map((version) => ({ ...version, hidden: blocked(version) })),
   };
@@ -219,6 +220,7 @@ export async function getKnowledge(
     ...item,
     hidden: view.hidden,
     needsReview: view.needsReview,
+    missingColumns: view.missingColumns,
     sourceNames: Object.fromEntries(
       spoken.flatMap((id) => {
         const source = id ? view.sources.get(id) : undefined;
@@ -287,7 +289,10 @@ export async function listKnowledge(
 
   const names = await namesOf(
     db,
-    views.flatMap((view) => view.current.reviewerUserId),
+    views.flatMap((view) => [
+      view.current.reviewerUserId,
+      ...view.versions.map((version) => version.authorUserId),
+    ]),
   );
 
   return views
@@ -325,8 +330,14 @@ export async function listKnowledge(
               status: waiting.status,
               origin: waiting.origin,
               title: waiting.title,
+              discoveryId: waiting.discoveryId,
+              authorName: names.get(waiting.authorUserId ?? '') ?? null,
             }
           : null,
+        /** The first line of what it means, for a list. */
+        summary: current.body.trim().split('\n')[0]?.slice(0, 200) ?? '',
+        /** Turned down with a note, so that it can be started again. */
+        sentBack: current.status === 'rejected' && current.reviewNote !== null,
         hidden,
         needsReview,
         overriddenByItemId: narrower?.item.id ?? null,
@@ -362,9 +373,17 @@ export async function retrievableKnowledge(
         !entry.overriddenByItemId
           ? [{ ...entry, versionId: entry.approvedVersionId }]
           : [],
-      // Who approved is for the screens, never for a model.
     )
-    .map(({ approvedByName, ...entry }) => entry);
+    // Names of people, and what only the screens show, never go to a model.
+    .map(({ approvedByName, summary, sentBack, openVersion, ...entry }) => ({
+      ...entry,
+      openVersion: openVersion && {
+        id: openVersion.id,
+        status: openVersion.status,
+        origin: openVersion.origin,
+        title: openVersion.title,
+      },
+    }));
 }
 
 /**
@@ -378,7 +397,15 @@ export async function openVersions(
   workspaceId: string,
   versionIds: string[],
 ) {
-  type Open = { itemId: string; title: string; approvedAt: Date | null; current: boolean };
+  type Open = {
+    itemId: string;
+    title: string;
+    approvedAt: Date | null;
+    current: boolean;
+    /** `null` for an item of the organization. */
+    workspaceId: string | null;
+    deprecated: boolean;
+  };
   const open = new Map<string, Open>();
   if (versionIds.length === 0) return open;
   const rows = await db
@@ -402,6 +429,8 @@ export async function openVersions(
         title: version.title,
         approvedAt: wasApproved(version) ? version.reviewedAt : null,
         current: item.state === 'active' && item.approvedVersionId === version.id,
+        workspaceId: item.workspaceId,
+        deprecated: item.state === 'deprecated',
       });
     }
   }
@@ -419,5 +448,6 @@ export async function getKnowledgeVersion(
   const id = parseId(versionId);
   const found = (await openVersions(db, actor, workspaceId, [id])).get(id);
   if (!found) throw notFound();
-  return found;
+  const { workspaceId: at, deprecated, ...cited } = found;
+  return cited;
 }

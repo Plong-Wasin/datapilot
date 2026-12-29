@@ -1,4 +1,4 @@
-import type { RefusalCode } from './types.ts';
+import type { RefusalCode, RefusalReason } from './types.ts';
 
 /** Each message names the refused thing and says what to do instead. */
 const messages: Record<RefusalCode, (name: string) => string> = {
@@ -33,10 +33,18 @@ const messages: Record<RefusalCode, (name: string) => string> = {
 };
 
 export class Refusal extends Error {
+  readonly reason: RefusalReason;
+  /** Only where it is data: a phrase of ours has a `reason` instead. */
+  readonly data: string | undefined;
+
   constructor(
     readonly code: RefusalCode,
     name = '',
+    reason?: RefusalReason,
   ) {
     super(messages[code](name));
+    this.reason = reason ?? code;
+    // Why the parser cannot be asked is a phrase of ours too.
+    this.data = reason || code === 'parser_unavailable' ? undefined : name || undefined;
   }
 }

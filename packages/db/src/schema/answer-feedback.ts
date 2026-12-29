@@ -35,6 +35,9 @@ export const answerFeedback = pgTable(
     note: text('note'),
     /** A copy of the question, kept only when the member sends it by saying what was wrong. */
     question: text('question'),
+    /** “Done” by someone who may approve: closed for all of them. */
+    closedByUserId: text('closed_by_user_id'),
+    closedAt: moment('closed_at'),
     createdAt: moment('created_at').notNull().defaultNow(),
     updatedAt: moment('updated_at').notNull().defaultNow(),
   },
