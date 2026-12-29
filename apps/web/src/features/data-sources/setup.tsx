@@ -134,11 +134,14 @@ export function SetupSource(
     <Page title={fill(words.title, { name: source.name })}>
       <Steps current={4} />
       {source.status === 'write_capable' ? (
-        <Failure title={t.dataSources.result.writable}>
-          {tested.current?.ok ? (
+        <div className="grid gap-3">
+          {tested.current?.ok && tested.current.canWrite ? (
             <TestOutcome result={tested.current} type={source.type} database={source.database} />
           ) : (
-            <ReadOnlyHelp type={source.type} database={source.database} />
+            // After a reload only the status is kept, not what the test found.
+            <Failure title={t.dataSources.result.writable}>
+              <ReadOnlyHelp type={source.type} database={source.database} />
+            </Failure>
           )}
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" disabled={action.busy} onClick={() => void test()}>
@@ -146,7 +149,7 @@ export function SetupSource(
             </Button>
             {props.editLink}
           </div>
-        </Failure>
+        </div>
       ) : null}
       <ErrorText error={action.error} />
       {action.error ? (

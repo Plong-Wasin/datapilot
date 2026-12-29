@@ -73,7 +73,7 @@ export const dataSourcesEn = {
     failed: 'The connection test failed.',
     writable: 'This user can write to the database',
     writableHelp:
-      'DataPilot refuses every query while the credential can write. Create a read-only user with this SQL, then enter it above.',
+      'DataPilot refuses every query while the credential can write. Create a read-only user with this SQL, then connect with that user.',
     writableAnyway: 'Continue anyway (queries stay refused)',
     found: 'What it can do:',
     on: '{privilege} on {object}',

@@ -240,6 +240,37 @@ try {
   await see(admin, words.status.ready);
   await shoot(admin, '21-overview-sources');
 
+  // Saved with a user that can write: setup says so, and the source stays unfinished.
+  await admin.goto(`${workspaceUrl}/data-sources/new`);
+  await button(admin, words.form.next).click();
+  await fill(words.form.name, 'Writer');
+  await fill(words.form.host, writer.host);
+  await fill(words.form.port, String(writer.port));
+  await fill(words.form.database, writer.database);
+  await fill(words.form.user, writer.user);
+  await fill(words.form.password, writer.password);
+  await admin.getByLabel(words.form.tls).selectOption('off');
+  await button(admin, words.form.test).click();
+  await button(admin, words.result.writableAnyway).click();
+  await admin.getByRole('radio', { name: words.sharing.schema_only, exact: true }).check();
+  await button(admin, words.form.save).click();
+  await see(admin, words.tables.legend);
+  await see(admin, words.result.writableHelp);
+  await shoot(admin, '22-setup-write-capable');
+  const writerUrl = new URL(admin.url()).pathname.replace(/\/setup$/, '');
+  await admin.goto(writerUrl);
+  await see(admin, words.detail.finishHelp);
+  await shoot(admin, '23-setup-unfinished');
+
+  // A password that no longer works: the test on the setup page says what to check.
+  await link(admin, words.detail.edit).click();
+  await fill(words.form.password, 'wrong password');
+  await button(admin, en.app.save).click();
+  await heading(admin, 'Writer');
+  await link(admin, words.detail.finish).click();
+  await see(admin, words.reasons.auth_failed);
+  await shoot(admin, '24-setup-test-failed');
+
   // The analyst sees the source and no way to change it.
   await analyst.goto(workspaceUrl);
   await link(analyst, 'Shop').click();
@@ -249,7 +280,7 @@ try {
     check((await button(analyst, name).count()) === 0, `an analyst sees ${name}`);
   }
   check((await link(analyst, words.detail.edit).count()) === 0, 'an analyst sees Edit');
-  await shoot(analyst, '22-data-source-analyst');
+  await shoot(analyst, '25-data-source-analyst');
 
   check(problems.length === 0, `\n${[...new Set(problems)].join('\n')}`);
   console.log(`flow passed, ${taken()} screenshots in ${shots}`);
