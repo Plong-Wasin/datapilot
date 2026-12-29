@@ -41,6 +41,9 @@ test('dates read in the language, and a first-of-month column as months', () => 
     text: '14 Jul 2026, 02:30',
     full: '2026-07-14 09:30:12+07',
   });
+  // A lone first of a month is a day, unless the column says it is a month.
+  expect(read('2024-03-01', 'date', 'placed')?.text).toBe('1 Mar 2024');
+  expect(read('2024-03-01', 'date', 'month')?.text).toBe('Mar 2024');
   expect(read('infinity', 'date')?.text).toBe('infinity');
 });
 

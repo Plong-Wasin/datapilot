@@ -84,6 +84,8 @@ function formatDate(value: string, language: Language) {
   return { text: shown, ...(cut ? { full: value } : {}) };
 }
 
+const MONTH_COLUMN = /month|เดือน/i;
+
 export interface Shown {
   text: string;
   /** The stored value, when `text` shows less than it. */
@@ -96,7 +98,9 @@ export interface Shown {
  */
 export function formatter(column: Column, values: Value[], language: Language) {
   const present = values.filter((value) => value !== null);
-  const months = present.length ? monthLabels(present, column, language) : null;
+  // One lone date on the first of a month may be a day: it takes the column's name to say month.
+  const series = new Set(present).size > 1 || MONTH_COLUMN.test(column.name);
+  const months = series ? monthLabels(present, column, language) : null;
   const byMonth = new Map(present.map((value, at) => [value, months?.[at]]));
   return (value: Value): Shown | null => {
     if (value === null) return null;
