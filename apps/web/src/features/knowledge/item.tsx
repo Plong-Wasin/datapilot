@@ -20,7 +20,7 @@ import { ContentView } from './content-view';
 import { Disagreements } from './disagreements';
 import { History } from './history';
 import type { Nav } from './nav';
-import { backLink, Flag, useTrust, useWhere } from './parts';
+import { backLink, Flag, useNotUsed, useTrust, useWhere } from './parts';
 import { refusalText } from './refusal';
 
 export function KnowledgeItem({
@@ -41,6 +41,7 @@ export function KnowledgeItem({
   const k = t.knowledge;
   const where = useWhere();
   const trust = useTrust();
+  const notUsed = useNotUsed();
   const { busy, error, run } = useAction();
   const loaded = useLoad(`item/${itemId}`, () => getItem(place, itemId));
   if (loaded.error) {
@@ -97,7 +98,33 @@ export function KnowledgeItem({
               : k.notApproved}
         </p>
         {item.hidden ? <Flag>{k.hidden}</Flag> : null}
-        {item.needsReview ? (
+        {item.notUsed && active ? (
+          <div className="grid min-w-0 justify-items-start gap-2">
+            <Flag>
+              {notUsed(
+                item.notUsed.reason === 'column_removed'
+                  ? { ...item.notUsed, column: item.missingColumns.join(', ') }
+                  : item.notUsed,
+              )}
+            </Flag>
+            {!access.approve ? (
+              <p className="text-sm text-muted-foreground">{k.review.waits}</p>
+            ) : (
+              <Confirm
+                trigger="outline"
+                calm
+                label={k.check.stillRight}
+                consequence={fill(k.check.consequence, { name: current.title })}
+                confirmLabel={k.check.confirm}
+                disabled={busy}
+                onConfirm={() =>
+                  act(() => call(api.confirm.post({ versionId: item.approvedVersionId as string })))
+                }
+              />
+            )}
+          </div>
+        ) : null}
+        {item.needsReview && item.notUsed?.reason !== 'column_removed' ? (
           <Flag>{fill(k.missingColumns, { names: item.missingColumns.join(', ') })}</Flag>
         ) : null}
         {workspaceId ? (

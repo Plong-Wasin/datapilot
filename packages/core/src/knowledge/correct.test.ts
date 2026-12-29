@@ -2,10 +2,15 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { agentRuns, dataSources, queryExecutions, queryResults } from '@datapilot/db';
 import { createTestDatabase, type TestDatabase } from '@datapilot/db/testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { answeredRun } from '../answer-feedback/testing.ts';
 import { getAnswerKnowledge, keepExample } from './correct.ts';
-import { approveKnowledgeVersion, deprecateKnowledge, saveKnowledgeVersion } from './index.ts';
+import {
+  approveKnowledgeVersion,
+  deprecateKnowledge,
+  rejectKnowledgeVersion,
+  saveKnowledgeVersion,
+} from './index.ts';
 import { proposeKnowledge } from './propose.ts';
 import { createKnowledgeWorld, readOf, refused, term, write } from './testing.ts';
 
@@ -287,5 +292,38 @@ describe('the queries an answer offers to keep as an example', () => {
     expect(await keep(example(source.id, executionIds[0] as string, 'approve'))).toBe(
       '403 FORBIDDEN',
     );
+  });
+});
+
+describe('what stands under an answer about a definition that is not used', () => {
+  test('says why on the definition, and that a proposal was sent back', async () => {
+    const world = await createKnowledgeWorld(database);
+    const source = await world.source();
+    const made = await write(world, term('Order', { dataSourceId: source.id }));
+    const runId = await answeredRun(world, world.people.analyst, { used: [made.versionId] });
+    const proposal = await proposeKnowledge(
+      world.deps,
+      world.people.analyst,
+      world.workspaceId,
+      { type: 'term', title: 'Repeat buyer', body: 'Two orders.', confidence: 'low' },
+      { agentRunId: runId },
+    );
+    await rejectKnowledgeVersion(
+      world.db,
+      world.people.admin,
+      world.workspaceId,
+      proposal.id,
+      proposal.versionId,
+      { note: 'Over which period?' },
+    );
+    await world.db
+      .update(dataSources)
+      .set({ repointedAt: sql`clock_timestamp()` })
+      .where(eq(dataSources.id, source.id));
+    const found = await read(world, runId);
+    expect(found.used).toMatchObject([{ notUsed: { reason: 'database_changed' } }]);
+    expect(found.proposals).toMatchObject([
+      { status: 'rejected', reviewNote: 'Over which period?' },
+    ]);
   });
 });

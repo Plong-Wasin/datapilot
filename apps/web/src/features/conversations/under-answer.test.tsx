@@ -8,12 +8,14 @@ import {
   createWorkspace,
   loadActor,
   proposeKnowledge,
+  rejectKnowledgeVersion,
   saveKnowledgeVersion,
   startConversation,
 } from '@datapilot/core';
 import {
   agentRuns,
   allowedTables,
+  dataSources,
   organizationMembers,
   queryExecutions,
   queryResults,
@@ -21,7 +23,7 @@ import {
   workspaceMembers,
 } from '@datapilot/db';
 import { createDataSource } from '@datapilot/db/testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { ReactNode } from 'react';
 import { fill, I18nProvider } from '../../i18n';
 import { en } from '../../i18n/en';
@@ -570,5 +572,47 @@ describe('“Was this right?”', () => {
     );
     await see('Refunds are missing.');
     await see('How much were net sales?');
+  });
+});
+
+describe('under an answer, what is no longer used or was turned down', () => {
+  test('a definition written for another database says so', async () => {
+    const at = await world();
+    const run = await at.queried(at.actor, { sql: 'select total from shop.orders' });
+    const made = await createKnowledge(at.deps, at.actor, at.place.workspaceId, {
+      type: 'term',
+      title: 'Total',
+      body: 'The sum.',
+      dataSourceId: run.source.id,
+      save: 'approve',
+    });
+    await at.db
+      .update(agentRuns)
+      .set({ knowledgeVersionIds: [made.versionId] })
+      .where(eq(agentRuns.id, run.runId));
+    await at.db
+      .update(dataSources)
+      .set({ repointedAt: sql`clock_timestamp()` })
+      .where(eq(dataSources.id, run.source.id));
+    thread(at.place, run.conversationId);
+    await see(k.notUsed.database_changed);
+  });
+
+  test('a proposal sent back with a note says “sent back”, not “rejected”', async () => {
+    const at = await world();
+    const run = await at.answered();
+    const made = await proposeKnowledge(
+      at.deps,
+      at.actor,
+      at.place.workspaceId,
+      { type: 'term', title: 'Repeat customer', body: 'Two orders.', confidence: 'medium' },
+      { agentRunId: run.runId },
+    );
+    await rejectKnowledgeVersion(at.db, at.actor, at.place.workspaceId, made.id, made.versionId, {
+      note: 'Over which period?',
+    });
+    thread(at.place, run.conversationId);
+    await see(k.states.sentBack);
+    expect(screen.queryByText(k.states.rejected)).toBeNull();
   });
 });

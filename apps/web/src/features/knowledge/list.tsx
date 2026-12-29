@@ -7,7 +7,8 @@ import { useLoad } from '@/lib/use-load';
 import { type Access, type Entry, listItems, type Place } from './api';
 import { Disagreements } from './disagreements';
 import type { Nav } from './nav';
-import { Flag, useTrust, useWhere } from './parts';
+import { Flag, useNotUsed, useTrust, useWhere } from './parts';
+import { movedSourcesOf, Waiting } from './waiting';
 
 export function stateOf(entry: Entry) {
   if (entry.state === 'deprecated') return 'deprecated';
@@ -20,8 +21,13 @@ export function stateOf(entry: Entry) {
       : 'rejected';
 }
 
+/** Approved, and waiting for a person to say it still holds. */
+const toCheck = (entry: Entry) => entry.state === 'active' && !!entry.notUsed;
+
 const hasState = (entry: Entry, state: string) =>
-  stateOf(entry) === state || (entry.state === 'active' && entry.openVersion?.status === state);
+  (state === 'check' && toCheck(entry)) ||
+  stateOf(entry) === state ||
+  (entry.state === 'active' && entry.openVersion?.status === state);
 
 const whereOf = (entry: Entry) =>
   entry.dataSourceId ?? (entry.workspaceId ? 'workspace' : 'organization');
@@ -44,23 +50,38 @@ export function KnowledgeList({
   access,
   nav,
   discovery,
+  check,
 }: {
   place: Place;
   access: Access;
   nav: Nav;
   /** The place of the button that starts a discovery. */
   discovery?: ReactNode;
+  /** Opens on what waits for a check after this data source moved. */
+  check?: string;
 }) {
   const { t } = useI18n();
   const k = t.knowledge;
   const where = useWhere();
   const trust = useTrust();
+  const notUsed = useNotUsed();
   const loaded = useLoad(`knowledge/${place.organizationId}/${place.workspaceId}`, () =>
     listItems(place),
   );
-  const [filter, setFilter] = useState({ text: '', type: '', state: '', where: '' });
-  const set = (name: keyof typeof filter) => (event: { target: { value: string } }) =>
+  const [filter, setFilter] = useState({
+    text: '',
+    type: '',
+    state: check ? 'check' : '',
+    where: '',
+  });
+  const [focus, setFocus] = useState(check);
+  // Kept after all are checked, so that what was done stays said.
+  const [checked, setChecked] = useState<{ id: string; name: string }[]>([]);
+  const set = (name: keyof typeof filter) => (event: { target: { value: string } }) => {
+    // Another choice of state is no longer about that one data source.
+    if (name === 'state') setFocus(undefined);
     setFilter({ ...filter, [name]: event.target.value });
+  };
 
   const title = place.workspaceId ? k.title : k.organizationTitle;
   const help = place.workspaceId ? k.help : k.organizationHelp;
@@ -72,6 +93,7 @@ export function KnowledgeList({
     (entry) =>
       (!filter.type || entry.type === filter.type) &&
       (!filter.state || hasState(entry, filter.state)) &&
+      (!focus || entry.movedSources.some((source) => source.id === focus)) &&
       (!filter.where || whereOf(entry) === filter.where) &&
       [entry.title, entry.openVersion?.title ?? ''].some((name) =>
         plain(name).includes(plain(filter.text)),
@@ -129,6 +151,27 @@ export function KnowledgeList({
               {discovery}
             </div>
           ) : null}
+          {place.workspaceId
+            ? [
+                ...new Map(
+                  [...checked, ...movedSourcesOf(entries)].map((source) => [source.id, source]),
+                ).values(),
+              ]
+                .filter((source) => !focus || source.id === focus)
+                .map((source) => (
+                  <Waiting
+                    key={source.id}
+                    place={{ ...place, workspaceId: place.workspaceId as string }}
+                    source={source}
+                    entries={entries}
+                    access={access}
+                    onConfirmed={async () => {
+                      setChecked((done) => [...done, source]);
+                      await loaded.reload();
+                    }}
+                  />
+                ))
+            : null}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Field
               className="col-span-2 md:col-span-1"
@@ -154,6 +197,9 @@ export function KnowledgeList({
                     {k.states[state]}
                   </option>
                 ))}
+              {filter.state === 'check' || entries.some(toCheck) ? (
+                <option value="check">{k.check.filter}</option>
+              ) : null}
             </Select>
             <Select label={k.filterWhere} value={filter.where} onChange={set('where')}>
               <option value="">{k.all}</option>
@@ -200,7 +246,11 @@ export function KnowledgeList({
                         </span>
                       ) : null}
                       {entry.hidden ? <Flag>{k.hidden}</Flag> : null}
-                      {entry.needsReview ? <Flag>{k.needsReview}</Flag> : null}
+                      {entry.notUsed ? (
+                        <Flag>{notUsed(entry.notUsed)}</Flag>
+                      ) : entry.needsReview ? (
+                        <Flag>{k.needsReview}</Flag>
+                      ) : null}
                       {entry.overriddenByItemId ? <Flag>{k.overridden}</Flag> : null}
                     </>,
                     'row',

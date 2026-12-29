@@ -350,7 +350,8 @@ export function entriesOf(all: KnowledgeView[], dataSourceId?: string) {
   }
   for (const others of inUse.values()) others.sort((a, b) => width(b.item) - width(a.item));
 
-  return views.map(({ item, sources, current, versions, hidden, needsReview, notUsed }) => {
+  return views.map((view) => {
+    const { item, sources, current, versions, hidden, needsReview, notUsed } = view;
     const open = versions.filter(
       (version) => version.status === 'draft' || version.status === 'pending',
     );
@@ -379,6 +380,8 @@ export function entriesOf(all: KnowledgeView[], dataSourceId?: string) {
       hidden,
       needsReview,
       notUsed,
+      /** The data sources that moved after a person last vouched for the version in use. */
+      movedSources: view.moved.map((id) => ({ id, name: sources.get(id)?.name ?? '' })),
       overriddenByItemId: instead?.item.id ?? null,
       overriddenFor: dataSourceId
         ? []
@@ -493,6 +496,8 @@ export async function openVersions(
     approvedAt: Date | null;
     current: boolean;
     moved: boolean;
+    /** Why the item is not used, on the version in use only. */
+    notUsed: KnowledgeNotUsed | null;
     /** `null` for an item of the organization. */
     workspaceId: string | null;
     deprecated: boolean;
@@ -521,6 +526,7 @@ export async function openVersions(
         approvedAt: wasApproved(version) ? version.reviewedAt : null,
         current: item.state === 'active' && item.approvedVersionId === version.id && !notUsed,
         moved: version.moved,
+        notUsed: item.approvedVersionId === version.id ? notUsed : null,
         workspaceId: item.workspaceId,
         deprecated: item.state === 'deprecated',
       });

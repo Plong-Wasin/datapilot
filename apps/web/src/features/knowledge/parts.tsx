@@ -1,3 +1,4 @@
+import type { KnowledgeNotUsed } from '@datapilot/contracts';
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTimeZone } from '@/components/shell/organization-context';
@@ -43,6 +44,15 @@ export function useAuthor() {
           : t.history.byAi;
     return fill(message, { name: version.authorName ?? t.someone });
   };
+}
+
+/** Why answers do not use an approved item now, in the reader's words. */
+export function useNotUsed() {
+  const t = useI18n().t.knowledge.notUsed;
+  return (notUsed: KnowledgeNotUsed) =>
+    notUsed.reason === 'column_removed'
+      ? fill(t.column_removed, { column: notUsed.column })
+      : t.database_changed;
 }
 
 /** Something that keeps answers from using an item, or wants a second look. */

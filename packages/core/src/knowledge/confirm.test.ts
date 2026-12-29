@@ -236,3 +236,13 @@ test('versions are indexed by the run that proposed them', async () => {
   );
   expect(rows.map((row) => row.indexdef).join('\n')).toContain('(agent_run_id)');
 });
+
+test('the list and a cited version say what to check', async () => {
+  const { w, source } = await setup();
+  const item = await write(w, term('t', { dataSourceId: source.id }));
+  await move(w, source);
+  const [entry] = await listKnowledge(w.db, w.people.admin, w.workspaceId);
+  expect(entry?.movedSources).toEqual([{ id: source.id, name: expect.any(String) }]);
+  const cited = await getKnowledgeVersion(w.db, w.people.analyst, w.workspaceId, item.versionId);
+  expect(cited.notUsed).toEqual(changed);
+});

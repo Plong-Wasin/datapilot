@@ -452,7 +452,7 @@ try {
   // A removed column wants a look; a closed table hides.
   await snapshot(['id', 'customer_id', 'total'], Date.now());
   await manager.goto(netSales);
-  await see(manager, fill(words.missingColumns, { names: 'shop.orders.refund' }));
+  await see(manager, fill(words.notUsed.column_removed, { column: 'shop.orders.refund' }));
   await shoot(manager, '37-needs-review');
   await db.delete(allowedTables).where(eq(allowedTables.name, 'orders'));
   await manager.reload();

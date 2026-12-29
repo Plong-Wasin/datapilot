@@ -462,6 +462,10 @@ export async function restoreKnowledgeVersion(
     const old = found.version(versionId);
     active(item);
     if (old.status === 'draft' || old.status === 'pending') throw moved();
+    // One sent back says in its note what to change. One rejected is finished with.
+    if (old.status === 'rejected' && !old.reviewNote) {
+      throw new AppError(409, 'KNOWLEDGE_REJECTED', 'It was rejected: write it anew instead');
+    }
     const open = requireRead(item, found.versions, read);
     if (open) throw waiting(item.id, open.id);
     await refuseConflict(tx, current, item, [stored.title]);

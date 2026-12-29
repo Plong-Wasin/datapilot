@@ -10,6 +10,8 @@ export type Target = {
   within?: string;
   /** For `edit`, the version to start from. */
   versionId?: string;
+  /** For `list`, the data source whose items wait for a check. */
+  check?: string;
   /** For `new` and `edit`, the feedback on an answer that asked for it. */
   feedbackId?: string;
 };

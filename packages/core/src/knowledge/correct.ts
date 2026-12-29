@@ -176,6 +176,7 @@ export async function getAnswerKnowledge(db: Db, actor: Actor, workspaceId: stri
       approvedByName: version.reviewerName,
       approvedAt: version.reviewedAt,
       deprecated,
+      notUsed: deprecated ? null : item.notUsed,
       changed: deprecated || item.approvedVersionId !== id,
     });
   }
@@ -189,6 +190,7 @@ export async function getAnswerKnowledge(db: Db, actor: Actor, workspaceId: stri
       versionId: found.version.id,
       title: found.version.title,
       status: found.version.status,
+      reviewNote: found.version.reviewNote,
     });
   }
 

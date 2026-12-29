@@ -1,5 +1,6 @@
 // The rows behind an answer. A component names a result; the rows are fetched through the
 // caller's loader, which goes to an endpoint that checks access again (ADR 0004).
+import type { KnowledgeNotUsed } from '@datapilot/contracts';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ApiError } from '@/lib/api';
@@ -29,6 +30,8 @@ export interface KnowledgeVersion {
   approvedAt: string | null;
   /** False once another version is in use or the item was deprecated. */
   current: boolean;
+  /** Why answers do not use it now, when this is the version in use. */
+  notUsed?: KnowledgeNotUsed | null;
 }
 
 export type ResultState =

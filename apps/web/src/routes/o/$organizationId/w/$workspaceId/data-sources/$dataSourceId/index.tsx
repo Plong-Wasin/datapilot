@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { NoPermission } from '@/components/ui/states';
 import { SourceDetail } from '@/features/data-sources/detail';
 import { SourceLink, useSources } from '@/features/data-sources/screens';
+import { SourceKnowledge } from '@/features/knowledge/screens';
 import { useI18n } from '@/i18n';
 
 export const Route = createFileRoute(
@@ -30,6 +31,7 @@ function DataSource() {
           {t.dataSources.detail.finish}
         </SourceLink>
       }
+      knowledge={<SourceKnowledge dataSourceId={dataSourceId} />}
       onDeleted={() =>
         void navigate({ to: '/o/$organizationId/w/$workspaceId/data-sources', params: place })
       }

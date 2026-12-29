@@ -412,3 +412,18 @@ describe('saving names what was read', () => {
     expect(await refused(call)).toBe('422 VALIDATION');
   });
 });
+
+test('a version that was rejected, not sent back, cannot be started again', async () => {
+  const w = await world();
+  const item = await write(w, term('CAC', { save: 'submit' }), w.people.analyst);
+  await rejectKnowledgeVersion(w.db, w.people.admin, w.workspaceId, item.id, item.versionId, {});
+  const again = restoreKnowledgeVersion(
+    w.deps,
+    w.people.admin,
+    w.workspaceId,
+    item.id,
+    item.versionId,
+    { save: 'draft', read: await readOf(w.db, item.id) },
+  );
+  expect(await refused(again)).toBe('409 KNOWLEDGE_REJECTED');
+});

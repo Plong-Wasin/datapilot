@@ -10,6 +10,7 @@ import {
 import { ArrowDown, ArrowUp, BookOpen, Minus } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { fill, useI18n } from '@/i18n';
+import { useNotUsed } from '../knowledge/parts';
 import { Chart } from './chart';
 import { type Column, compare, formatNumber, formatter, type Value } from './format';
 import { Markdown } from './markdown';
@@ -188,6 +189,7 @@ function KnowledgeCard({ versionId }: Props<'KnowledgeCard'>) {
   const { language } = useI18n();
   const timeZone = useAnswerTimeZone();
   const found = useKnowledge(versionId);
+  const notUsed = useNotUsed();
   if (found === 'loading') return <Waiting label={t.loading} />;
   const known = found === 'missing' ? undefined : found;
   return (
@@ -205,7 +207,11 @@ function KnowledgeCard({ versionId }: Props<'KnowledgeCard'>) {
             })}
           </p>
         ) : null}
-        {known && !known.current ? <p className="text-sm">{t.knowledgeChanged}</p> : null}
+        {known?.notUsed ? (
+          <p className="text-sm break-words">{notUsed(known.notUsed)}</p>
+        ) : known && !known.current ? (
+          <p className="text-sm">{t.knowledgeChanged}</p>
+        ) : null}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import '../../test/dom';
 import { afterEach, describe, expect, mock, test } from 'bun:test';
 import { I18nProvider } from '../../i18n';
+import { en } from '../../i18n/en';
 import { ApiError } from '../../lib/api';
 import { cleanup, fireEvent, render, screen, waitFor } from '../../test/dom';
 import { Answer, type AnswerProps } from './answer';
@@ -302,6 +303,23 @@ describe('the card of a definition', () => {
       loadKnowledge: async () => ({ title: 'Net sales', approvedAt, current: false }),
     });
     expect(await screen.findByText(t.knowledgeChanged)).toBeTruthy();
+  });
+
+  test('says why answers do not use it now', async () => {
+    show(program, {
+      loadKnowledge: async () => ({
+        title: 'Net sales',
+        approvedAt,
+        current: false,
+        notUsed: { reason: 'column_removed', column: 'shop.orders.total' },
+      }),
+    });
+    expect(
+      await screen.findByText(
+        en.knowledge.notUsed.column_removed.replace('{column}', 'shop.orders.total'),
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(t.knowledgeChanged)).toBeNull();
   });
 
   test('says when the reader cannot see it', async () => {

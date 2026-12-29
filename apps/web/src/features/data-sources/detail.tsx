@@ -22,6 +22,8 @@ export function SourceDetail(
     manage: boolean;
     editLink: ReactNode;
     setupLink: ReactNode;
+    /** What waits for a check among its definitions. */
+    knowledge?: ReactNode;
     onDeleted: () => void;
     pollMs?: number;
   },
@@ -84,6 +86,7 @@ export function SourceDetail(
         </p>
         {source.sample ? <Notice>{t.dataSources.sample.madeUp}</Notice> : null}
       </div>
+      {props.knowledge}
 
       {managed ? (
         <Section title={words.connection}>

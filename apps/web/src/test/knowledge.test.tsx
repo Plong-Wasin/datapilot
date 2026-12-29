@@ -12,12 +12,13 @@ import {
 import {
   agentRuns,
   allowedTables,
+  dataSources,
   organizationMembers,
   schemaSnapshots,
   workspaceMembers,
 } from '@datapilot/db';
 import { createDataSource } from '@datapilot/db/testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { ReactNode } from 'react';
 import {
   getItem,
@@ -31,6 +32,7 @@ import { KnowledgeItem } from '../features/knowledge/item';
 import { KnowledgeList } from '../features/knowledge/list';
 import type { Nav, Target } from '../features/knowledge/nav';
 import { ReviewQueue } from '../features/knowledge/review';
+import { SourceCheck } from '../features/knowledge/waiting';
 import { fill, I18nProvider } from '../i18n';
 import { en } from '../i18n/en';
 import { call } from '../lib/api';
@@ -473,7 +475,7 @@ describe('one item', () => {
     });
     await at.snapshot(['id']);
     item(at, 'admin', id);
-    await see(fill(words.missingColumns, { names: 'shop.orders.total' }));
+    await see(fill(words.notUsed.column_removed, { column: 'shop.orders.total' }));
     cleanup();
     await at.closeTables();
     item(at, 'admin', id);
@@ -954,7 +956,7 @@ describe('the small things', () => {
     });
     await at.snapshot(['id']);
     item(at, 'admin', id);
-    await see(fill(words.missingColumns, { names: 'shop.orders.total' }));
+    await see(fill(words.notUsed.column_removed, { column: 'shop.orders.total' }));
   });
 
   test('restore is not red', async () => {
@@ -1025,5 +1027,97 @@ describe('feedback beside the queue', () => {
     const closed = await screen.findByText(fill(words.feedback.closed, { count: '1' }));
     expect(closed.closest('details')?.textContent).toContain('Wan Admin');
     expect(screen.queryByRole('button', { name: words.feedback.done })).toBeNull();
+  });
+});
+
+describe('knowledge that is not used until someone checks it', () => {
+  const k = words.check;
+  const moved = (at: World) =>
+    api.database.db
+      .update(dataSources)
+      .set({ repointedAt: sql`clock_timestamp()` })
+      .where(eq(dataSources.id, at.source.id));
+  const changed = words.notUsed.database_changed;
+  const gone = fill(words.notUsed.column_removed, { column: 'shop.orders.total' });
+  const total = (at: World) => ({
+    references: [{ dataSourceId: at.source.id, schema: 'shop', table: 'orders', column: 'total' }],
+  });
+
+  test('says why on the list, for both reasons', async () => {
+    const at = await world();
+    await at.add('Old host', { dataSourceId: at.source.id });
+    await moved(at);
+    await at.add('Order total', total(at));
+    await at.snapshot(['id']);
+    list(at, 'viewer');
+    await see(changed);
+    await see(gone);
+  });
+
+  test('is used again once an approver says it is still right, on its own page', async () => {
+    const at = await world();
+    const { id } = await at.add('Order total', total(at));
+    await at.snapshot(['id']);
+    item(at, 'analyst', id);
+    await see(gone);
+    absent(k.stillRight);
+    await see(words.review.waits);
+    cleanup();
+    item(at, 'admin', id);
+    await press(k.stillRight);
+    await see(fill(k.consequence, { name: 'Order total' }));
+    await press(k.confirm);
+    // Compared as a boolean: printing an element on each failed look takes seconds.
+    await waitFor(() => expect(screen.queryByText(gone) === null).toBe(true), { timeout: 5000 });
+    absent(k.stillRight);
+  }, 20_000);
+
+  test('is counted for its data source, and checked all at once by an approver', async () => {
+    const at = await world();
+    await at.add('One', { dataSourceId: at.source.id });
+    await at.add('Two', { dataSourceId: at.source.id });
+    await moved(at);
+    const waiting = fill(k.waitingMany, { count: '2', source: 'Shop' });
+    const notice = (who: 'admin' | 'analyst') => {
+      at.as(who);
+      show(
+        <SourceCheck
+          place={{ ...at.place, workspaceId: at.place.workspaceId as string }}
+          dataSourceId={at.source.id}
+          access={at.access[who]}
+          nav={nav().value}
+        />,
+      );
+    };
+    notice('analyst');
+    await see(waiting);
+    expect(screen.getByRole('link', { name: k.see })).toBeDefined();
+    absent(fill(k.all, { count: '2' }));
+    cleanup();
+    notice('admin');
+    await press(fill(k.all, { count: '2' }));
+    await see(fill(k.allConsequence, { count: '2', source: 'Shop' }));
+    await press(k.allConfirm);
+    await see(fill(k.done, { count: '2' }));
+    expect(screen.queryByText(waiting)).toBeNull();
+  });
+
+  test('the list offers the same for each data source, and shows only what waits when asked', async () => {
+    const at = await world();
+    await at.add('One', { dataSourceId: at.source.id });
+    await moved(at);
+    await at.add('Unaffected');
+    at.as('admin');
+    show(
+      <KnowledgeList
+        place={at.place}
+        access={at.access.admin}
+        nav={nav().value}
+        check={at.source.id}
+      />,
+    );
+    await see(fill(k.waitingOne, { source: 'Shop' }));
+    expect(screen.queryByText('Unaffected')).toBeNull();
+    expect(screen.getByRole('button', { name: fill(k.all, { count: '1' }) })).toBeDefined();
   });
 });

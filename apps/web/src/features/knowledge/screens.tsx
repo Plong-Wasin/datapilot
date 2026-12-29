@@ -10,11 +10,13 @@ import { KnowledgeItem } from './item';
 import { KnowledgeList } from './list';
 import type { Nav, Target } from './nav';
 import { ReviewQueue } from './review';
+import { SourceCheck } from './waiting';
 
 const WORKSPACE = '/o/$organizationId/w/$workspaceId/knowledge';
 const ORGANIZATION = '/o/$organizationId/knowledge';
 
-function destination({ screen, place, itemId = '', versionId, feedbackId, within }: Target) {
+function destination(target: Target) {
+  const { screen, place, itemId = '', versionId, feedbackId, within, check } = target;
   if (screen === 'models') {
     return { to: '/o/$organizationId/w/$workspaceId/models', params: place } as never;
   }
@@ -42,7 +44,9 @@ function destination({ screen, place, itemId = '', versionId, feedbackId, within
           ? { feedback: feedbackId }
           : screen === 'item' && within
             ? { within }
-            : {};
+            : screen === 'list' && check
+              ? { check }
+              : {};
   // The router's types want each path spelled out; these are built from its own.
   return { to: path, params: { ...place, itemId }, search } as never;
 }
@@ -87,9 +91,29 @@ function useDiscoveryLink({ place, nav, access }: ReturnType<typeof useKnowledge
     : undefined;
 }
 
-export function ListScreen() {
+export function ListScreen({ check }: { check?: string }) {
   const knowledge = useKnowledge();
-  return <KnowledgeList {...knowledge} discovery={useDiscoveryLink(knowledge)} />;
+  return (
+    <KnowledgeList
+      key={check}
+      check={check}
+      {...knowledge}
+      discovery={useDiscoveryLink(knowledge)}
+    />
+  );
+}
+
+/** On a data source's page: what waits for a check after it was pointed elsewhere. */
+export function SourceKnowledge({ dataSourceId }: { dataSourceId: string }) {
+  const { place, access, nav } = useKnowledge();
+  return place.workspaceId ? (
+    <SourceCheck
+      place={{ ...place, workspaceId: place.workspaceId }}
+      dataSourceId={dataSourceId}
+      access={access}
+      nav={nav}
+    />
+  ) : null;
 }
 
 export function DiscoveryScreen() {

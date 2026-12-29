@@ -142,6 +142,28 @@ export const knowledgeEn = {
   editTitle: 'Edit “{title}”',
   edit: 'Edit',
   startAgain: 'Start again from this',
+  notUsed: {
+    database_changed:
+      'Written for another database: answers do not use it until someone checks it.',
+    column_removed: 'Not used in answers: column {column} no longer exists.',
+  },
+  check: {
+    stillRight: 'Still right',
+    consequence: 'Answers use “{name}” again. Its text does not change.',
+    confirm: 'It still holds',
+    filter: 'Waiting for a check',
+    waitingOne:
+      '1 definition waits for a check: it was written before “{source}” pointed to another database. Answers do not use it.',
+    waitingMany:
+      '{count} definitions wait for a check: they were written before “{source}” pointed to another database. Answers do not use them.',
+    see: 'Show them',
+    all: 'Still right: all {count}',
+    allConsequence:
+      'Do this when “{source}” still holds the same data, such as after a server move. Answers then use these definitions again: {count}. Their text does not change.',
+    allConfirm: 'Use them again',
+    done: 'Used in answers again: {count}',
+    oneByOne: 'To check one by one: {count}',
+  },
   moved: {
     help: 'Someone changed this while you were writing. What you wrote is kept. Compare it with what is there now; saving again replaces that.',
     there: 'There now',
@@ -311,6 +333,7 @@ export const knowledgeErrorsEn = {
   KNOWLEDGE_CONFLICT: 'A definition with this name is already here.',
   KNOWLEDGE_PENDING: 'Another change to this is waiting for review.',
   KNOWLEDGE_MOVED: 'This changed since you read it. Read it again.',
+  KNOWLEDGE_REJECTED: 'It was rejected. Write it anew instead.',
   KNOWLEDGE_DEPRECATED: 'Make it true again first.',
   KNOWLEDGE_APPROVED: 'It was approved once. Mark it as no longer true instead.',
   KNOWLEDGE_NOT_APPROVED: 'It was never approved. Delete it instead.',

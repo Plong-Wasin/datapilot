@@ -9,7 +9,7 @@ import { call } from '@/lib/api';
 import { useLoad } from '@/lib/use-load';
 import type { Access, Place as KnowledgePlace } from '../knowledge/api';
 import type { Nav } from '../knowledge/nav';
-import { Flag, useTrust } from '../knowledge/parts';
+import { Flag, useNotUsed, useTrust, versionState } from '../knowledge/parts';
 import { conversationsApi, type Place, type Run } from './api';
 import { Correct, type Example, type Saved } from './correct';
 import { Feedback } from './feedback';
@@ -35,6 +35,7 @@ export function UnderAnswer({
   const words = t.conversations.used;
   const k = t.knowledge;
   const trust = useTrust();
+  const notUsed = useNotUsed();
   const { nav, access } = knowledge;
   const loaded = useLoad(`used/${run.id}`, () =>
     call(conversationsApi(place).runs({ runId: run.id }).knowledge.get()),
@@ -172,6 +173,7 @@ export function UnderAnswer({
                       <p className="text-sm text-muted-foreground">
                         {trust(each.approvedByName, each.approvedAt as unknown as string | null)}
                       </p>
+                      {each.notUsed ? <Flag>{notUsed(each.notUsed)}</Flag> : null}
                       {each.changed ? (
                         <Flag>{each.deprecated ? words.deprecated : words.changed}</Flag>
                       ) : null}
@@ -219,7 +221,7 @@ export function UnderAnswer({
               {fill(words.proposed, { title: each.title })}{' '}
               {each.status !== 'pending' ? (
                 <>
-                  <span className="text-muted-foreground">{k.states[each.status]}</span>{' '}
+                  <span className="text-muted-foreground">{k.states[versionState(each)]}</span>{' '}
                   {nav.link({ screen: 'item', place, itemId: each.itemId }, k.pendingOpen)}
                 </>
               ) : access.approve ? (
