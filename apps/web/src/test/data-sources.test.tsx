@@ -30,6 +30,8 @@ let customer: Awaited<ReturnType<typeof createPostgresFixture>>;
 let held = Promise.resolve();
 /** What the worker finds when it runs a sync: a test turns this off to make one fail. */
 let reachable = true;
+/** A test turns this off to have the queue refuse a sync. */
+let queueing = true;
 let sampleUrl: string | undefined;
 
 beforeAll(async () => {
@@ -38,6 +40,7 @@ beforeAll(async () => {
     allow: ['127.0.0.1/32'],
     limits: { maxRows: 1 },
     enqueue: async (syncId, data) => {
+      if (!queueing) throw new Error('no queue');
       const network = reachable ? data.network : async () => ({ allow: [] });
       const run = () => runSync({ ...data, network }, syncId, { lastAttempt: true });
       void held.then(run);
@@ -48,6 +51,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   reachable = true;
+  queueing = true;
   held = Promise.resolve();
   sampleUrl = undefined;
 });
@@ -424,6 +428,29 @@ describe('the sample shop', () => {
     );
     expect(tables).toHaveLength(3);
   }, 20_000);
+});
+
+test('a sync the server refused stays refused on screen, and trying again asks for a new one', async () => {
+  const { place } = await workspace();
+  const { tls, ca, ...connection } = await customer.reader();
+  const { id } = await call(
+    sourcesApi(place)['data-sources'].post({
+      ...connection,
+      type: 'postgresql',
+      tls: 'off',
+      name: 'Shop',
+      modelSharing: 'schema_only',
+    }),
+  );
+  queueing = false;
+  show(setup(place, id, () => {}));
+  await screen.findByRole('button', { name: en.app.retry }, { timeout: 5000 });
+  // Several turns of a poll, had there been one.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(screen.queryByText(words.setup.syncFailed)).toBeNull();
+  queueing = true;
+  press(en.app.retry);
+  await see(words.tables.legend);
 });
 
 // The reload that fails is the first one after the sync was asked for, or one of the poll's.

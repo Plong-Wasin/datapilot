@@ -74,8 +74,9 @@ export function SetupSource(
     started.current = true;
     void sync();
   }, [needsSync]);
-  // Also before the sync is seen to run: the reload that would show it may have failed.
-  usePoll(waiting, loaded.reload, props.pollMs);
+  // Also before the sync is seen to run: the reload that would show it may have failed. A sync
+  // that was refused is not on its way, and its refusal stays until someone tries again.
+  usePoll(running || (needsSync && !action.error), loaded.reload, props.pollMs);
 
   if (loaded.error) return <LoadFailure error={loaded.error} onRetry={loaded.reload} />;
   if (!data) return <Loading />;
