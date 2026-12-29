@@ -142,3 +142,10 @@ test('the person connecting must choose what may reach a model provider (D8)', a
   const renamed = await call('PATCH', `${sources}/${created.body.id}`, { name: 'Renamed' });
   expect(renamed.body).toMatchObject({ modelSharing: 'schema_and_results', tls: 'verify' });
 });
+
+test('the sample endpoint answers 404 when no sample is set', async () => {
+  const { call, sources } = await setup();
+  for (const method of ['GET', 'POST']) {
+    expect((await call(method, `${sources}/sample`)).status).toBe(404);
+  }
+});

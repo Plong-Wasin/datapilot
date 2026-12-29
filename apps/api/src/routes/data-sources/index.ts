@@ -5,6 +5,7 @@ import {
   dataSourceUpdateInput,
 } from '@datapilot/contracts';
 import {
+  connectSample,
   createDataSource,
   type DataDeps,
   deleteDataSource,
@@ -15,6 +16,7 @@ import {
   listSyncs,
   requestSync,
   type SyncQueue,
+  sampleOffered,
   setAllowedTables,
   testConnectionSettings,
   testDataSource,
@@ -50,6 +52,13 @@ export function dataSourceRoutes(deps: DataRouteDeps) {
           body,
         ),
       { body: dataSourceTestInput },
+    )
+    .get('/sample', async ({ actorFor, params }) => {
+      await sampleOffered(data, await actorFor(params.organizationId), params.workspaceId);
+      return { offered: true };
+    })
+    .post('/sample', async ({ actorFor, params }) =>
+      connectSample(data, syncQueue, await actorFor(params.organizationId), params.workspaceId),
     )
     .get('/:dataSourceId', async ({ actorFor, params }) =>
       getDataSource(

@@ -1,7 +1,7 @@
 // Drives the running stack through the web container, as a browser would.
 //   bun docker/smoke.ts            signs up, connects the sample and proves the refusals
 //   bun docker/smoke.ts --verify   signs in again and finds the same data, for after a restart
-// Reads APP_URL/WEB_PORT and SAMPLE_DB_PASSWORD from .env. COMPOSE_PROJECT_NAME picks the stack.
+// Reads APP_URL/WEB_PORT and SAMPLE_DB_PASSWORD from .env, which must set SAMPLE_DATA_SOURCE_URL. COMPOSE_PROJECT_NAME picks the stack.
 import { $ } from 'bun';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -56,9 +56,10 @@ const sample = {
   tls: 'off',
 };
 
-const source = verify
-  ? (await call('GET', sources))[0]
-  : await call('POST', sources, { ...sample, name: 'Sample shop', modelSharing: 'schema_only' });
+// One call connects the sample, as the button does: saved, tested, synced, tables allowed.
+const connected = verify ? undefined : await call('POST', `${sources}/sample`);
+if (!verify) check(connected.ready, 'the sample shop connects in one step');
+const source = verify ? (await call('GET', sources))[0] : connected;
 check(source?.id, 'the sample data source is saved');
 
 const tested = await call('POST', `${sources}/${source.id}/test`);
@@ -66,19 +67,6 @@ check(
   tested.ok && tested.canWrite === false,
   'the sample connects and its credential cannot write',
 );
-
-if (!verify) {
-  await call('POST', `${sources}/${source.id}/syncs`);
-  let status = '';
-  for (let i = 0; i < 60 && !['succeeded', 'failed'].includes(status); i++) {
-    await Bun.sleep(1000);
-    status = (await call('GET', `${sources}/${source.id}/syncs`))[0].status;
-  }
-  check(status === 'succeeded', `the worker synced the sample schema (${status})`);
-  await call('PUT', `${sources}/${source.id}/allowed-tables`, {
-    tables: [{ schema: 'shop', name: 'orders' }],
-  });
-}
 
 const run = await call('POST', `${sources}/${source.id}/queries`, {
   sql: 'select count(*) as orders from shop.orders',

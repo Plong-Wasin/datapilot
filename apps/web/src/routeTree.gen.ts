@@ -21,6 +21,11 @@ import { Route as OOrganizationIdSettingsRouteImport } from './routes/o/$organiz
 import { Route as OOrganizationIdWWorkspaceIdIndexRouteImport } from './routes/o/$organizationId/w/$workspaceId/index'
 import { Route as OOrganizationIdWWorkspaceIdMembersRouteImport } from './routes/o/$organizationId/w/$workspaceId/members'
 import { Route as OOrganizationIdWWorkspaceIdSettingsRouteImport } from './routes/o/$organizationId/w/$workspaceId/settings'
+import { Route as OOrganizationIdWWorkspaceIdDataSourcesIndexRouteImport } from './routes/o/$organizationId/w/$workspaceId/data-sources/index'
+import { Route as OOrganizationIdWWorkspaceIdDataSourcesNewRouteImport } from './routes/o/$organizationId/w/$workspaceId/data-sources/new'
+import { Route as OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRouteImport } from './routes/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/index'
+import { Route as OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRouteImport } from './routes/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit'
+import { Route as OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRouteImport } from './routes/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -85,6 +90,36 @@ const OOrganizationIdWWorkspaceIdSettingsRoute =
     path: '/w/$workspaceId/settings',
     getParentRoute: () => OOrganizationIdRouteRoute,
   } as any)
+const OOrganizationIdWWorkspaceIdDataSourcesIndexRoute =
+  OOrganizationIdWWorkspaceIdDataSourcesIndexRouteImport.update({
+    id: '/w/$workspaceId/data-sources/',
+    path: '/w/$workspaceId/data-sources/',
+    getParentRoute: () => OOrganizationIdRouteRoute,
+  } as any)
+const OOrganizationIdWWorkspaceIdDataSourcesNewRoute =
+  OOrganizationIdWWorkspaceIdDataSourcesNewRouteImport.update({
+    id: '/w/$workspaceId/data-sources/new',
+    path: '/w/$workspaceId/data-sources/new',
+    getParentRoute: () => OOrganizationIdRouteRoute,
+  } as any)
+const OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRoute =
+  OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRouteImport.update({
+    id: '/w/$workspaceId/data-sources/$dataSourceId/',
+    path: '/w/$workspaceId/data-sources/$dataSourceId/',
+    getParentRoute: () => OOrganizationIdRouteRoute,
+  } as any)
+const OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRoute =
+  OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRouteImport.update({
+    id: '/w/$workspaceId/data-sources/$dataSourceId/edit',
+    path: '/w/$workspaceId/data-sources/$dataSourceId/edit',
+    getParentRoute: () => OOrganizationIdRouteRoute,
+  } as any)
+const OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRoute =
+  OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRouteImport.update({
+    id: '/w/$workspaceId/data-sources/$dataSourceId/setup',
+    path: '/w/$workspaceId/data-sources/$dataSourceId/setup',
+    getParentRoute: () => OOrganizationIdRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -99,6 +134,11 @@ export interface FileRoutesByFullPath {
   '/o/$organizationId/w/$workspaceId/members': typeof OOrganizationIdWWorkspaceIdMembersRoute
   '/o/$organizationId/w/$workspaceId/settings': typeof OOrganizationIdWWorkspaceIdSettingsRoute
   '/o/$organizationId/w/$workspaceId/': typeof OOrganizationIdWWorkspaceIdIndexRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/new': typeof OOrganizationIdWWorkspaceIdDataSourcesNewRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/': typeof OOrganizationIdWWorkspaceIdDataSourcesIndexRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -112,6 +152,11 @@ export interface FileRoutesByTo {
   '/o/$organizationId/w/$workspaceId/members': typeof OOrganizationIdWWorkspaceIdMembersRoute
   '/o/$organizationId/w/$workspaceId/settings': typeof OOrganizationIdWWorkspaceIdSettingsRoute
   '/o/$organizationId/w/$workspaceId': typeof OOrganizationIdWWorkspaceIdIndexRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/new': typeof OOrganizationIdWWorkspaceIdDataSourcesNewRoute
+  '/o/$organizationId/w/$workspaceId/data-sources': typeof OOrganizationIdWWorkspaceIdDataSourcesIndexRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -127,6 +172,11 @@ export interface FileRoutesById {
   '/o/$organizationId/w/$workspaceId/members': typeof OOrganizationIdWWorkspaceIdMembersRoute
   '/o/$organizationId/w/$workspaceId/settings': typeof OOrganizationIdWWorkspaceIdSettingsRoute
   '/o/$organizationId/w/$workspaceId/': typeof OOrganizationIdWWorkspaceIdIndexRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/new': typeof OOrganizationIdWWorkspaceIdDataSourcesNewRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/': typeof OOrganizationIdWWorkspaceIdDataSourcesIndexRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRoute
+  '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/': typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -143,6 +193,11 @@ export interface FileRouteTypes {
     | '/o/$organizationId/w/$workspaceId/members'
     | '/o/$organizationId/w/$workspaceId/settings'
     | '/o/$organizationId/w/$workspaceId/'
+    | '/o/$organizationId/w/$workspaceId/data-sources/new'
+    | '/o/$organizationId/w/$workspaceId/data-sources/'
+    | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit'
+    | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup'
+    | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -156,6 +211,11 @@ export interface FileRouteTypes {
     | '/o/$organizationId/w/$workspaceId/members'
     | '/o/$organizationId/w/$workspaceId/settings'
     | '/o/$organizationId/w/$workspaceId'
+    | '/o/$organizationId/w/$workspaceId/data-sources/new'
+    | '/o/$organizationId/w/$workspaceId/data-sources'
+    | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit'
+    | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup'
+    | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId'
   id:
     | '__root__'
     | '/'
@@ -170,6 +230,11 @@ export interface FileRouteTypes {
     | '/o/$organizationId/w/$workspaceId/members'
     | '/o/$organizationId/w/$workspaceId/settings'
     | '/o/$organizationId/w/$workspaceId/'
+    | '/o/$organizationId/w/$workspaceId/data-sources/new'
+    | '/o/$organizationId/w/$workspaceId/data-sources/'
+    | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit'
+    | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup'
+    | '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -267,6 +332,41 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OOrganizationIdWWorkspaceIdSettingsRouteImport
       parentRoute: typeof OOrganizationIdRouteRoute
     }
+    '/o/$organizationId/w/$workspaceId/data-sources/': {
+      id: '/o/$organizationId/w/$workspaceId/data-sources/'
+      path: '/w/$workspaceId/data-sources'
+      fullPath: '/o/$organizationId/w/$workspaceId/data-sources/'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesIndexRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
+    '/o/$organizationId/w/$workspaceId/data-sources/new': {
+      id: '/o/$organizationId/w/$workspaceId/data-sources/new'
+      path: '/w/$workspaceId/data-sources/new'
+      fullPath: '/o/$organizationId/w/$workspaceId/data-sources/new'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesNewRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
+    '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/': {
+      id: '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/'
+      path: '/w/$workspaceId/data-sources/$dataSourceId'
+      fullPath: '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
+    '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit': {
+      id: '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit'
+      path: '/w/$workspaceId/data-sources/$dataSourceId/edit'
+      fullPath: '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/edit'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
+    '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup': {
+      id: '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup'
+      path: '/w/$workspaceId/data-sources/$dataSourceId/setup'
+      fullPath: '/o/$organizationId/w/$workspaceId/data-sources/$dataSourceId/setup'
+      preLoaderRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRouteImport
+      parentRoute: typeof OOrganizationIdRouteRoute
+    }
   }
 }
 
@@ -277,6 +377,11 @@ interface OOrganizationIdRouteRouteChildren {
   OOrganizationIdWWorkspaceIdMembersRoute: typeof OOrganizationIdWWorkspaceIdMembersRoute
   OOrganizationIdWWorkspaceIdSettingsRoute: typeof OOrganizationIdWWorkspaceIdSettingsRoute
   OOrganizationIdWWorkspaceIdIndexRoute: typeof OOrganizationIdWWorkspaceIdIndexRoute
+  OOrganizationIdWWorkspaceIdDataSourcesNewRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesNewRoute
+  OOrganizationIdWWorkspaceIdDataSourcesIndexRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesIndexRoute
+  OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRoute
+  OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRoute
+  OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRoute: typeof OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRoute
 }
 
 const OOrganizationIdRouteRouteChildren: OOrganizationIdRouteRouteChildren = {
@@ -288,6 +393,16 @@ const OOrganizationIdRouteRouteChildren: OOrganizationIdRouteRouteChildren = {
   OOrganizationIdWWorkspaceIdSettingsRoute:
     OOrganizationIdWWorkspaceIdSettingsRoute,
   OOrganizationIdWWorkspaceIdIndexRoute: OOrganizationIdWWorkspaceIdIndexRoute,
+  OOrganizationIdWWorkspaceIdDataSourcesNewRoute:
+    OOrganizationIdWWorkspaceIdDataSourcesNewRoute,
+  OOrganizationIdWWorkspaceIdDataSourcesIndexRoute:
+    OOrganizationIdWWorkspaceIdDataSourcesIndexRoute,
+  OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRoute:
+    OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdEditRoute,
+  OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRoute:
+    OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdSetupRoute,
+  OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRoute:
+    OOrganizationIdWWorkspaceIdDataSourcesDataSourceIdIndexRoute,
 }
 
 const OOrganizationIdRouteRouteWithChildren =

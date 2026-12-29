@@ -46,6 +46,8 @@ export type DataDeps = {
   network: () => Promise<NetworkPolicy>;
   parser?: ParserService;
   limits: Limits;
+  /** The bundled sample database, when there is one. Holds its password: never shown or logged. */
+  sample?: string;
 };
 
 /**
@@ -74,6 +76,7 @@ export function createDataDeps(env: Env, db: Db): DataDeps {
       [env.DATABASE_URL, env.REDIS_URL, env.SQL_PARSER_URL].filter((url) => url !== undefined),
     ),
     parser: env.SQL_PARSER_URL ? { url: env.SQL_PARSER_URL } : undefined,
+    sample: env.SAMPLE_DATA_SOURCE_URL,
     limits: {
       ...DEFAULT_DATA_LIMITS,
       concurrency: env.QUERY_CONCURRENCY,

@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { isOrganizationAdmin, useWorkspace } from '@/components/shell/organization-context';
+import { useWorkspace } from '@/components/shell/organization-context';
 import { Button } from '@/components/ui/button';
 import { Page } from '@/components/ui/states';
+import { cannotReadData } from '@/features/data-sources/access';
+import { WorkspaceSources } from '@/features/data-sources/screens';
 import { JoinWorkspaceForm } from '@/features/workspaces/forms';
 import { fill, useI18n } from '@/i18n';
 
@@ -22,7 +24,7 @@ function Overview() {
           <p>{t.roleHelp.workspace[role]}</p>
         </div>
       ) : null}
-      {isOrganizationAdmin(organization.role) && !role ? (
+      {cannotReadData(organization.role, role) ? (
         <JoinWorkspaceForm
           organizationId={organization.id}
           workspaceId={workspace.id}
@@ -30,6 +32,8 @@ function Overview() {
           onJoined={() => void reload()}
         />
       ) : null}
+      {/* Someone who only manages members has no role that reads data. */}
+      {role || organization.role === 'owner' ? <WorkspaceSources /> : null}
       {manage ? (
         <div className="grid justify-items-start gap-3">
           <p className="text-muted-foreground">{t.workspaces.overviewManage}</p>

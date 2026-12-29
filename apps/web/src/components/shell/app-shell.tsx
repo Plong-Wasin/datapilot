@@ -25,7 +25,7 @@ export function AppShell({ state, children }: { state: OrganizationState; childr
       >
         {t.app.skipToContent}
       </a>
-      <aside className="sticky top-0 hidden h-dvh overflow-y-auto bg-sidebar text-sidebar-foreground md:block">
+      <aside className="sticky top-0 hidden h-dvh bg-sidebar text-sidebar-foreground md:block">
         <Sidebar state={state} onNavigate={close} />
       </aside>
       <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -52,7 +52,7 @@ export function AppShell({ state, children }: { state: OrganizationState; childr
               event.preventDefault();
               focusHeading();
             }}
-            className="fixed inset-y-0 left-0 z-30 w-[min(20rem,100vw)] overflow-y-auto bg-sidebar text-sidebar-foreground data-[state=open]:animate-in data-[state=open]:slide-in-from-left"
+            className="fixed inset-y-0 left-0 z-30 w-[min(20rem,100vw)] bg-sidebar text-sidebar-foreground data-[state=open]:animate-in data-[state=open]:slide-in-from-left"
           >
             <Dialog.Title className="sr-only">{t.nav.main}</Dialog.Title>
             <Dialog.Close asChild>

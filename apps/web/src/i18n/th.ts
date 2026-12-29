@@ -1,3 +1,4 @@
+import { dataSourceErrorsTh, dataSourcesTh } from '../features/data-sources/messages.th';
 import type { Messages } from './en';
 
 // Compounds that Thai line breaking splits mid-word, with `|` at syllable boundaries.
@@ -19,6 +20,11 @@ const COMPOUNDS = [
   'ประ|วัติ',
   'รับ|รอง',
   'ทั้ง|หมด',
+  'คิว|รี',
+  'ตา|ราง',
+  'คอ|ลัมน์',
+  'สคี|มา',
+  'เซิร์ฟ|เวอร์',
 ];
 
 const WORD_JOINER = '\u2060';
@@ -200,7 +206,9 @@ const written: Messages = {
     accept: 'ตอบรับคำเชิญ',
     noToken: 'หน้านี้ต้องเปิดจากลิงก์คำเชิญ ให้เปิดลิงก์เต็มที่คุณได้รับ',
   },
+  dataSources: dataSourcesTh,
   errors: {
+    ...dataSourceErrorsTh,
     generic: 'เกิดข้อผิดพลาด ลองอีกครั้ง',
     network: 'ติดต่อเซิร์ฟเวอร์ไม่ได้ ตรวจการเชื่อมต่อแล้วลองอีกครั้ง',
     noPermissionTitle: 'คุณไม่มีสิทธิ์เข้าหน้านี้',
