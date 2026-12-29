@@ -1,5 +1,64 @@
 // Factories live here. Each ticket that adds a table adds its factory beside this one.
 import { randomUUID } from 'node:crypto';
+import type { Database } from '../client.ts';
+import { user } from '../schema/auth.ts';
+import {
+  organizationMembers,
+  organizations,
+  workspaceMembers,
+  workspaces,
+} from '../schema/tenancy.ts';
 
 /** A value no other test, file or run produces: use it for names, emails and Redis prefixes. */
 export const unique = (label: string) => `${label}-${randomUUID().slice(0, 8)}`;
+
+type Db = Database['db'];
+
+function one<T>(rows: T[]): T {
+  const [row] = rows;
+  if (!row) throw new Error('factory inserted nothing');
+  return row;
+}
+
+export async function createUser(db: Db, values: Partial<typeof user.$inferInsert> = {}) {
+  const name = unique('user');
+  return one(
+    await db
+      .insert(user)
+      .values({ id: randomUUID(), name, email: `${name}@test.local`, ...values })
+      .returning(),
+  );
+}
+
+export async function createOrganization(db: Db) {
+  return one(
+    await db
+      .insert(organizations)
+      .values({ name: unique('organization') })
+      .returning(),
+  );
+}
+
+export async function createMember(
+  db: Db,
+  organizationId: string,
+  role: (typeof organizationMembers.$inferInsert)['role'] = 'member',
+) {
+  const { id: userId } = await createUser(db);
+  return one(
+    await db.insert(organizationMembers).values({ organizationId, userId, role }).returning(),
+  );
+}
+
+export async function createWorkspace(db: Db, organizationId: string) {
+  return one(
+    await db
+      .insert(workspaces)
+      .values({ organizationId, name: unique('workspace') })
+      .returning(),
+  );
+}
+
+export async function createWorkspaceMember(db: Db, values: typeof workspaceMembers.$inferInsert) {
+  return one(await db.insert(workspaceMembers).values(values).returning());
+}

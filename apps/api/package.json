@@ -13,6 +13,7 @@
     "dev": "bun --watch --env-file=../../.env src/index.ts"
   },
   "dependencies": {
+    "@better-auth/drizzle-adapter": "1.7.32",
     "@datapilot/contracts": "workspace:*",
     "@datapilot/core": "workspace:*",
     "@datapilot/db": "workspace:*",
@@ -21,6 +22,7 @@
     "ioredis": "6.2.0"
   },
   "devDependencies": {
-    "@elysiajs/eden": "1.4.9"
+    "@elysiajs/eden": "1.4.9",
+    "drizzle-orm": "0.45.4"
   }
 }
